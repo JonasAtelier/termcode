@@ -88,7 +88,8 @@ pub fn save_for_reload(app: &App) -> Option<PathBuf> {
     Some(file)
 }
 
-/// The session file of launch folder `key` in the plugin state directory.
+/// The session file of workspace root `key` (an older launcher's tab: its launch folder)
+/// in the plugin state directory.
 pub fn path(state_dir: &Path, key: &Path) -> PathBuf {
     state_dir.join("sessions").join(format!("{}.json", crate::parse::lock_key("session", &key.to_string_lossy())))
 }

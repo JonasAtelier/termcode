@@ -72,7 +72,7 @@ const USAGE: &str = "usage: termcode [--tab|--new] [PATH[:LINE[:COL]]]
 Open PATH like `code PATH`, in this terminal; quitting returns to the shell.
   FOLDER        the workspace root (Explorer, Search, Quick Open); git from its repo
   FILE[:L[:C]]  open it at line L, column C; the root is its git repo (else its folder)
-  (no PATH)     this folder's git repo, or the folder
+  (no PATH)     this folder, like `.`
   --tab         in a 'Code: <name>' tab of this herdr workspace instead (reused if open);
                 also used when there is no terminal
   --new         a new termcode even in a termcode's terminal (there, PATH otherwise
@@ -177,8 +177,9 @@ fn main() -> ExitCode {
             let (root, _) = target(path.as_deref(), &cwd)?;
             panel::run_headless(root, stdio)
         }
-        // The launcher opens the pane with the workspace root as its cwd, and hands over
-        // the launch folder (the session's key) when it is not the root.
+        // The launcher opens the pane with the workspace root as its cwd. A tab from an
+        // older launcher may hand over its launch folder (the session's key) instead, and
+        // keeps it in its env across a reload: read so its session and reload file are found.
         Cmd::Panel => env::current_dir().and_then(fs::canonicalize).map_err(|e| e.to_string()).and_then(|root| {
             let key = env::var_os("TERMCODE_KEY").map(PathBuf::from).filter(|k| k.is_absolute()).unwrap_or_else(|| root.clone());
             panel::run(root, key, env::var("TERMCODE_OPEN").ok(), true)
@@ -225,8 +226,7 @@ fn open_here(tab: bool, path: Option<String>) -> Result<(), String> {
         (false, _) => {
             let cwd = env::current_dir().map_err(|e| e.to_string())?;
             let (root, file) = target(path.as_deref(), &cwd)?;
-            let key = session_key(path.as_deref(), &cwd, &root);
-            panel::run(root, key, file.map(|(p, l, c)| format!("open:{}:{l}:{c}", p.display())), false)
+            panel::run(root.clone(), root, file.map(|(p, l, c)| format!("open:{}:{l}:{c}", p.display())), false)
         }
     }
 }
@@ -401,10 +401,10 @@ type FilePos = (PathBuf, usize, usize);
 
 /// The workspace root and the file to open, VS Code style: a
 /// folder is its own root; a file opens in its git worktree, else in its folder.
-/// No argument: the caller's worktree, else its folder.
+/// No argument: the caller's folder, as `.` (git still from its repo).
 fn target(arg: Option<&str>, cwd: &Path) -> Result<(PathBuf, Option<FilePos>), String> {
     let Some(arg) = arg else {
-        let root = repo_root(cwd).or_else(|| fs::canonicalize(cwd).ok()).ok_or_else(|| format!("{}: no such directory", cwd.display()))?;
+        let root = fs::canonicalize(cwd).map_err(|_| format!("{}: no such directory", cwd.display()))?;
         return Ok((root, None));
     };
     let (p, line, col) = parse_target(arg, cwd)?;
@@ -416,15 +416,6 @@ fn target(arg: Option<&str>, cwd: &Path) -> Result<(PathBuf, Option<FilePos>), S
     }
     let dir = p.parent().unwrap_or(&p).to_path_buf();
     Ok((repo_root(&dir).unwrap_or(dir), Some((p, line, col))))
-}
-
-/// The session's key: the folder termcode was started from, so a no-argument launch
-/// from arch/sh has its own session though its root is the repo; with a PATH, the root.
-fn session_key(arg: Option<&str>, cwd: &Path, root: &Path) -> PathBuf {
-    match arg {
-        None => fs::canonicalize(cwd).unwrap_or_else(|_| root.to_path_buf()),
-        Some(_) => root.to_path_buf(),
-    }
 }
 
 /// Open (creating) `path` and take a non-blocking exclusive flock. `Some(file)`
@@ -460,8 +451,8 @@ pub fn lock_wait(path: &Path, wait: Duration) -> Result<fs::File, String> {
     }
 }
 
-/// Our pane for `root` in `herdr pane list` output: labelled "Code", with the
-/// worktree root as its cwd. Returns (tab_id, pane_id).
+/// Our pane for `root` in `herdr pane list` output: labelled "Code", with `root`
+/// as its cwd. Returns (tab_id, pane_id).
 fn find_code_pane(list: &Value, root: &Path) -> Option<(String, String)> {
     let same = |c: &Value| c.as_str().is_some_and(|c| Path::new(c) == root || fs::canonicalize(c).is_ok_and(|p| p == root));
     list["result"]["panes"]
@@ -474,7 +465,7 @@ fn find_code_pane(list: &Value, root: &Path) -> Option<(String, String)> {
 /// `herdr plugin pane open` for a new Code tab. The CLI focuses by default
 /// (focus = true unless `--no-focus`), which would make the new tab the
 /// workspace's active tab; `--no-focus` leaves every client and the active tab alone.
-/// `envs` (`TERMCODE_OPEN=<request>`, `TERMCODE_KEY=<launch folder>`) go to the new panel.
+/// `envs` (`TERMCODE_OPEN=<request>`) go to the new panel.
 fn open_args<'a>(ws: &'a str, root: &'a str, envs: &[&'a str]) -> Vec<&'a str> {
     let mut a = vec!["plugin", "pane", "open", "--plugin", PLUGIN_ID, "--entrypoint", "panel", "--placement", "tab", "--workspace", ws];
     for e in envs {
@@ -484,10 +475,10 @@ fn open_args<'a>(ws: &'a str, root: &'a str, envs: &[&'a str]) -> Vec<&'a str> {
     a
 }
 
-/// Find or open the Code tab for the caller's worktree in the caller's workspace,
-/// without focusing anything: herdr 0.9.1 can only focus a tab for every client
-/// attached to the session (`tab focus`), and other clients must not move. Even the
-/// workspace's active tab stays as it was; the user clicks the new tab.
+/// Find or open the Code tab for the target's root (with no PATH, the caller's folder)
+/// in the caller's workspace, without focusing anything: herdr 0.9.1 can only focus a
+/// tab for every client attached to the session (`tab focus`), and other clients must
+/// not move. Even the workspace's active tab stays as it was; the user clicks the new tab.
 fn launch(arg: Option<&str>) -> Result<(), String> {
     let socket = env::var("HERDR_SOCKET_PATH")
         .map_err(|_| "a Code tab needs herdr: run termcode --tab from a herdr pane (HERDR_SOCKET_PATH is not set)")?;
@@ -502,7 +493,6 @@ fn launch(arg: Option<&str>) -> Result<(), String> {
         env::current_dir().map_err(|e| e.to_string())?
     };
     let (root, file) = target(arg, &cwd)?;
-    let key = session_key(arg, &cwd, &root);
     let root_s = root.to_string_lossy().into_owned();
     // The panel's request body; a control character could end the bracketed paste early.
     let req = file.as_ref().map(|(p, l, c)| format!("open:{}:{l}:{c}", p.display()));
@@ -517,11 +507,9 @@ fn launch(arg: Option<&str>) -> Result<(), String> {
         let panes = herdr(&["pane", "list", "--workspace", &ws])?;
         let found = find_code_pane(&panes, &root);
         if found.is_none() {
-            // A new panel opens the file itself, from its environment, and keys its
-            // session by the launch folder.
+            // A new panel opens the file itself, from its environment.
             let open = req.as_ref().map(|r| format!("TERMCODE_OPEN={r}"));
-            let keyed = (key != root).then(|| format!("TERMCODE_KEY={}", key.display()));
-            let envs: Vec<&str> = [open.as_deref(), keyed.as_deref()].into_iter().flatten().collect();
+            let envs: Vec<&str> = open.as_deref().into_iter().collect();
             let v = herdr(&open_args(&ws, &root_s, &envs))?;
             let tab = v["result"]["plugin_pane"]["pane"]["tab_id"].as_str().ok_or("plugin pane open: no tab_id")?;
             // Cosmetic: the tab still works under herdr's default label.
@@ -565,7 +553,7 @@ mod tests {
 
     #[test]
     fn opens_the_tab_without_focus() {
-        for envs in [vec![], vec!["TERMCODE_OPEN=open:/r/a.c:3:1", "TERMCODE_KEY=/r/sub"]] {
+        for envs in [vec![], vec!["TERMCODE_OPEN=open:/r/a.c:3:1"]] {
             let a = open_args("w1", "/r", &envs);
             assert!(a.contains(&"--no-focus") && !a.contains(&"--focus"), "{a:?}");
             assert_eq!(&a[a.len() - 3..], ["--cwd", "/r", "--no-focus"]);
@@ -612,27 +600,11 @@ mod tests {
         assert_eq!(target(Some("."), &plain), Ok((plain.clone(), None)), "a non-git dir is allowed");
         assert_eq!(target(Some("sub/f.rs:3"), &repo), Ok((repo.clone(), Some((repo.join("sub/f.rs"), 3, 1)))), "a file: its repo");
         assert_eq!(target(Some("p.txt:2:4"), &plain), Ok((plain.clone(), Some((plain.join("p.txt"), 2, 4)))), "else its folder");
-        assert_eq!(target(None, &repo.join("sub")), Ok((repo.clone(), None)), "no argument: the caller's repo");
-        assert_eq!(target(None, &plain), Ok((plain.clone(), None)));
+        assert_eq!(target(None, &repo.join("sub")), Ok((repo.join("sub"), None)), "no argument: this folder, not its repo");
+        for dir in [&repo, &repo.join("sub"), &plain] {
+            assert_eq!(target(None, dir), target(Some("."), dir), "no argument is `.`");
+        }
         assert!(target(Some("/dev/null"), &d).unwrap_err().contains("not a regular file"));
-        fs::remove_dir_all(&d).unwrap();
-    }
-
-    /// Sessions are per launch folder: two no-argument launches under one repo, from the
-    /// repo and from a subfolder of it, share the root yet keep two session files.
-    #[test]
-    fn each_launch_folder_keeps_its_own_session() {
-        let d = scratch("key");
-        let (repo, sub) = (d.join("repo"), d.join("repo/sub"));
-        let (root_a, root_b) = (target(None, &repo).unwrap().0, target(None, &sub).unwrap().0);
-        assert_eq!((&root_a, &root_b), (&repo, &repo), "one root: the repo");
-        let (ka, kb) = (session_key(None, &repo, &root_a), session_key(None, &sub, &root_b));
-        let state = d.join("state");
-        assert_ne!(session::path(&state, &ka), session::path(&state, &kb), "two launch folders, two session files");
-        assert_eq!((ka, kb), (repo.clone(), sub.clone()));
-        // With a PATH the key is the root: a folder (its own root) or a file's repo.
-        assert_eq!(session_key(Some("sub"), &repo, &sub), sub);
-        assert_eq!(session_key(Some("sub/f.rs:3"), &repo, &repo), repo);
         fs::remove_dir_all(&d).unwrap();
     }
 

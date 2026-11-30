@@ -14,6 +14,13 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   again on the same branch, the folder or file shown and the folders open in its tree
   staying so.
 
+### Changed
+
+- `termcode` with no PATH opens the folder it is run in, as `termcode .` does: it opened
+  that folder's git repository. So do `termcode --tab` and the herdr action, for the pane's
+  folder. Git still comes from the folder's repository. In a Code tab's terminal, `termcode`
+  from a subfolder opens a `Code: sub` tab, as `termcode .` does.
+
 ## [1.3.2] - 2026-11-27
 
 ### Fixed

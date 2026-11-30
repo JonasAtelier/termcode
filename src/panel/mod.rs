@@ -1523,7 +1523,7 @@ pub struct App {
     pub gitui: crate::scm::GitUi,
     /// Problems from shellcheck and the C/C++ compiler (`lint`).
     pub lints: crate::lint::Lints,
-    /// The saved session of the launch folder (`session`).
+    /// The saved session of the root (`session`).
     pub session: crate::session::State,
 }
 
@@ -1556,8 +1556,8 @@ pub fn run(root: PathBuf, key: PathBuf, req: Option<String>, tab: bool) -> Resul
     // A first start leaves a settings.json to edit, every option listed at its default.
     let _ = settings::create(&settings::path());
     app.check_settings();
-    // In place and in a tab alike: the same state dir, one session per launch folder
-    // (`key`: where termcode was started; the root itself for a PATH).
+    // In place and in a tab alike: the same state dir, one session per root (`key`; a
+    // tab from an older launcher may name its launch folder instead).
     app.session.file = Some(crate::session::path(&state, &key));
     // A reload brings the session back whatever the settings say, and is not a new launch:
     // its FILE:L was opened already.
