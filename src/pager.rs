@@ -722,7 +722,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let (branch, repo) = where_git_runs();
     let command = args.iter().position(|a| a == "--command").and_then(|i| args.get(i + 1)).cloned();
     // The user's own pager.<command> wins: false pages not at all, a program (delta…) is theirs.
-    match command.as_deref().and_then(|c| own_pager(c, &|k| std::env::var(k).ok(), None)).as_deref().map(choice) {
+    match command.as_deref().and_then(|c| own_git(&["config", "--get", &format!("pager.{c}")], &|k| std::env::var(k).ok(), None)).as_deref().map(choice) {
         Some(Own::AsIs) => return std::io::copy(&mut std::io::stdin(), &mut std::io::stdout()).map(|_| ()).map_err(|e| e.to_string()),
         Some(Own::Run(p)) => return std::process::Command::new("sh").args(["-c", &p]).status().map(|_| ()).map_err(|e| e.to_string()),
         Some(Own::Window) | None => {}
@@ -786,27 +786,33 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// The git command this pager pages for, as typed ("git diff --stat"): the nearest git
-/// above it (git starts a pager with arguments through `sh -c`), cut to 60 characters.
-fn git_command() -> String {
+/// The git command this pager (or editor) is for, as typed ("git diff --stat"), cut to 60
+/// characters.
+pub(crate) fn git_command() -> String {
+    let line = git_args().join(" ");
+    if line.chars().count() > 60 { line.chars().take(59).collect::<String>() + "…" } else { line }
+}
+
+/// The nearest git above this process (git starts a pager or an editor with arguments
+/// through `sh -c`): its arguments, "git" first.
+pub(crate) fn git_args() -> Vec<String> {
     // SAFETY: getppid has no preconditions.
     let mut pid = unsafe { libc::getppid() };
     for _ in 0..3 {
         let args = crate::api::cmdline(pid);
         if let Some((_, rest)) = args.split_first().filter(|(f, _)| f.rsplit('/').next() == Some("git")) {
-            let line = std::iter::once("git").chain(rest.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
-            return if line.chars().count() > 60 { line.chars().take(59).collect::<String>() + "…" } else { line };
+            return std::iter::once("git".to_string()).chain(rest.iter().cloned()).collect();
         }
         match crate::api::proc_stat(pid) {
             Some((_, parent, _)) if parent > 1 => pid = parent,
             _ => break,
         }
     }
-    "git".into()
+    vec!["git".into()]
 }
 
 /// Where git runs: its branch (or the commit it is detached at) and its repository's name.
-fn where_git_runs() -> (String, String) {
+pub(crate) fn where_git_runs() -> (String, String) {
     let git = |args: &[&str]| {
         std::process::Command::new("git")
             .args(args)
@@ -843,18 +849,25 @@ fn choice(v: &str) -> Own {
     }
 }
 
-/// The user's own pager.<command> in git's configuration, termcode's (git_env's entries,
-/// the last in GIT_CONFIG_COUNT) left out; `get` reads the environment, `dir` is where git
-/// runs (none: here).
-fn own_pager(command: &str, get: &dyn Fn(&str) -> Option<String>, dir: Option<&std::path::Path>) -> Option<String> {
+/// What git `args` print as without termcode (`config --get pager.log`, `var GIT_EDITOR`):
+/// termcode's entries (git_env's, the last in GIT_CONFIG_COUNT) left out; `get` reads the
+/// environment, `dir` is where git runs (none: here).
+pub(crate) fn own_git(args: &[&str], get: &dyn Fn(&str) -> Option<String>, dir: Option<&std::path::Path>) -> Option<String> {
     let n: usize = get("GIT_CONFIG_COUNT").and_then(|c| c.parse().ok()).unwrap_or(0);
-    let ours = (0..n).find(|i| get(&format!("GIT_CONFIG_VALUE_{i}")).is_some_and(|v| v.contains(" pager --command "))).unwrap_or(n);
+    let ours = |v: String| v.contains(" pager --command ");
+    let ours = (0..n).find(|i| get(&format!("GIT_CONFIG_VALUE_{i}")).is_some_and(ours)).unwrap_or(n);
     let mut git = std::process::Command::new("git");
     if let Some(d) = dir {
         git.current_dir(d);
     }
+    // The entries as `get` has them (in a terminal: as inherited), cut before termcode's.
+    for (i, k) in (0..n).flat_map(|i| [(i, "KEY"), (i, "VALUE")]) {
+        if let Some(v) = get(&format!("GIT_CONFIG_{k}_{i}")) {
+            git.env(format!("GIT_CONFIG_{k}_{i}"), v);
+        }
+    }
     let out = git
-        .args(["config", "--get", &format!("pager.{command}")])
+        .args(args)
         .env("GIT_CONFIG_COUNT", ours.to_string())
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -1186,7 +1199,8 @@ mod tests {
             "GIT_CONFIG_VALUE_0" => Some("'/t/termcode' pager --command branch".to_string()),
             _ => None,
         };
-        assert_eq!((own_pager("branch", &env, Some(&dir)), own_pager("log", &env, Some(&dir))), (Some("false".to_string()), None), "theirs, or none set");
+        let own = |c: &str| own_git(&["config", "--get", &format!("pager.{c}")], &env, Some(&dir));
+        assert_eq!((own("branch"), own("log")), (Some("false".to_string()), None), "theirs, or none set");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
