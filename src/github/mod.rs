@@ -227,16 +227,16 @@ enum Msg {
     Year(i32, Option<Activity>),
     /// An action finished: what to say.
     Done(Result<String, String>),
-    /// A repository page's folder: the repository, the revision, the folder, what came.
-    Dir(String, String, String, Result<page::Dir, String>),
-    /// A file of a repository page: the repository, the revision, its path, its lines.
-    Blob(String, String, String, Result<Vec<String>, String>),
+    /// A repository page's folder: the repository, the page's gen (a later reload drops it), the folder, what came.
+    Dir(String, u64, String, Result<page::Dir, String>),
+    /// A file of a repository page: the repository, the page's gen, its path, its lines.
+    Blob(String, u64, String, Result<Vec<String>, String>),
     /// A repository's branches, for the page's branch pick.
     Branches(String, Result<Vec<String>, String>),
-    /// A repository page's insights.
-    Stats(String, Result<page::Stats, String>),
-    /// A repository page's About, lists and traffic: the repository, the revision, what came.
-    About(String, String, Result<Box<page::About>, String>),
+    /// A repository page's insights: the repository, the page's gen, what came.
+    Stats(String, u64, Result<page::Stats, String>),
+    /// A repository page's About, lists and traffic: the repository, the page's gen, the revision, what came.
+    About(String, u64, String, Result<Box<page::About>, String>),
     /// Pictures of a repository page's README came (into `GitHub::pictures`).
     Pics(String),
 }
@@ -1033,11 +1033,11 @@ pub fn tick(app: &mut App) -> bool {
                 // A year that did not come shows as empty (a click on ‹ › asks again).
                 gh.years.insert(y, a.unwrap_or_default());
             }
-            Msg::Dir(repo, rev, path, d) => page::dir_came(app, repo, rev, path, d),
-            Msg::Blob(repo, rev, path, text) => page::blob_came(app, repo, rev, path, text),
+            Msg::Dir(repo, gen, path, d) => page::dir_came(app, repo, gen, path, d),
+            Msg::Blob(repo, gen, path, text) => page::blob_came(app, repo, gen, path, text),
             Msg::Branches(repo, b) => page::branches_came(app, repo, b),
-            Msg::Stats(repo, st) => page::stats_came(app, repo, st),
-            Msg::About(repo, rev, a) => page::about_came(app, repo, rev, a),
+            Msg::Stats(repo, gen, st) => page::stats_came(app, repo, gen, st),
+            Msg::About(repo, gen, rev, a) => page::about_came(app, repo, gen, rev, a),
             Msg::Pics(repo) => page::pics_came(app, &repo),
             Msg::Done(res) => {
                 app.gh.acting = None;

@@ -34,6 +34,9 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
 
 - In a headless termcode, git in its terminal pages with git's own pager: `git log` waited
   on a window no one could see.
+- A GitHub repository page switched to another branch and back keeps only what the last
+  fetch brought, its spinner turning until all of it came: a reply from before could land
+  after a newer one and replace it, or stop the spinner early.
 
 ## [1.3.2] - 2026-11-27
 

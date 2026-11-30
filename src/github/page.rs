@@ -51,6 +51,8 @@ pub struct Entry {
 #[derive(Default)]
 pub struct Page {
     pub branch: Option<String>,
+    /// Bumped by `reload`: a reply asked for before it is dropped.
+    gen: u64,
     pub dirs: HashMap<String, Result<Dir, String>>,
     asked: HashSet<String>,
     pub open: HashSet<String>,
@@ -434,17 +436,21 @@ fn want_about(app: &mut App, repo: &str) {
         return;
     }
     page.about_asked = Some(rev.clone());
+    let gen = page.gen;
     let (bin, root, tx) = (app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
     let repo = repo.to_string();
     std::thread::spawn(move || {
         let a = load_about(&bin, &root, &repo, &rev).map(Box::new);
-        let _ = tx.send(Msg::About(repo, rev, a));
+        let _ = tx.send(Msg::About(repo, gen, rev, a));
     });
 }
 
-/// The About came (`tick`).
-pub(super) fn about_came(app: &mut App, repo: String, rev: String, a: Result<Box<About>, String>) {
+/// The About came (`tick`): dropped if the page was fetched again meanwhile.
+pub(super) fn about_came(app: &mut App, repo: String, gen: u64, rev: String, a: Result<Box<About>, String>) {
     let page = app.gh.pages.entry(repo).or_default();
+    if page.gen != gen {
+        return;
+    }
     if page.about_asked.as_ref() == Some(&rev) {
         page.about_asked = None;
     }
@@ -574,18 +580,20 @@ fn want_stats(app: &mut App, repo: &str) {
     if page.stats.is_some() || std::mem::replace(&mut page.stats_asked, true) {
         return;
     }
-    let (bin, root, tx) = (app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
+    let (gen, bin, root, tx) = (page.gen, app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
     let repo = repo.to_string();
     std::thread::spawn(move || {
         let st = load_stats(&bin, &root, &repo);
-        let _ = tx.send(Msg::Stats(repo, st));
+        let _ = tx.send(Msg::Stats(repo, gen, st));
     });
 }
 
-/// The insights came (`tick`).
-pub(super) fn stats_came(app: &mut App, repo: String, st: Result<Stats, String>) {
+/// The insights came (`tick`): dropped if the page was fetched again meanwhile.
+pub(super) fn stats_came(app: &mut App, repo: String, gen: u64, st: Result<Stats, String>) {
     let page = app.gh.pages.entry(repo).or_default();
-    (page.stats, page.stats_asked) = (Some(st), false);
+    if page.gen == gen {
+        (page.stats, page.stats_asked) = (Some(st), false);
+    }
 }
 
 /// GitHub's colour for merged pull requests and closed issues.
@@ -1023,19 +1031,19 @@ fn want_dir(app: &mut App, repo: &str, path: &str) {
     if page.dirs.contains_key(path) || !page.asked.insert(path.to_string()) {
         return;
     }
-    let rev = page.rev();
+    let (rev, gen) = (page.rev(), page.gen);
     let (bin, root, tx) = (app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
     let (repo, path) = (repo.to_string(), path.to_string());
     std::thread::spawn(move || {
         let d = load_dir(&bin, &root, &repo, &rev, &path);
-        let _ = tx.send(Msg::Dir(repo, rev, path, d));
+        let _ = tx.send(Msg::Dir(repo, gen, path, d));
     });
 }
 
-/// A folder came (`tick`): kept unless the branch changed meanwhile.
-pub(super) fn dir_came(app: &mut App, repo: String, rev: String, path: String, d: Result<Dir, String>) {
+/// A folder came (`tick`): kept unless the page was fetched again meanwhile (a branch, Refresh).
+pub(super) fn dir_came(app: &mut App, repo: String, gen: u64, path: String, d: Result<Dir, String>) {
     let page = app.gh.pages.entry(repo).or_default();
-    if page.rev() == rev {
+    if page.gen == gen {
         page.asked.remove(&path);
         page.dirs.insert(path, d);
     }
@@ -1052,19 +1060,19 @@ fn show_file(app: &mut App, repo: &str, path: &str) {
     if !page.files_asked.insert(path.to_string()) {
         return;
     }
-    let rev = page.rev();
+    let (rev, gen) = (page.rev(), page.gen);
     let (bin, root, tx) = (app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
     let (repo, path) = (repo.to_string(), path.to_string());
     std::thread::spawn(move || {
         let text = load_blob(&bin, &root, &repo, &rev, &path).map(|t| t.lines().map(str::to_string).collect());
-        let _ = tx.send(Msg::Blob(repo, rev, path, text));
+        let _ = tx.send(Msg::Blob(repo, gen, path, text));
     });
 }
 
-/// A file came (`tick`): shown when it is still the one asked for, on the same branch.
-pub(super) fn blob_came(app: &mut App, repo: String, rev: String, path: String, text: Result<Vec<String>, String>) {
+/// A file came (`tick`): shown when it is still the one asked for, the page not fetched again.
+pub(super) fn blob_came(app: &mut App, repo: String, gen: u64, path: String, text: Result<Vec<String>, String>) {
     let page = app.gh.pages.entry(repo.clone()).or_default();
-    if page.rev() != rev {
+    if page.gen != gen {
         return;
     }
     page.files_asked.remove(&path);
@@ -1169,7 +1177,7 @@ pub fn switch_branch(app: &mut App, repo: &str, name: &str) {
 fn reload(app: &mut App, repo: &str, branch: Option<String>) {
     let Some(page) = app.gh.pages.get_mut(repo) else { return };
     let open = std::mem::take(&mut page.open);
-    *page = Page { branch, open: open.clone(), ..Page::default() };
+    *page = Page { branch, open: open.clone(), gen: page.gen + 1, ..Page::default() };
     show_main(app, repo, "");
     for path in open {
         want_dir(app, repo, &path);
@@ -1651,6 +1659,33 @@ mod tests {
         let dir = Path::new("/k");
         assert_eq!(pic_path(dir, &PicSource::File("o/r".into(), "fix/x".into(), "a/../b c.png".into())), Path::new("/k/o_r/fix_x/a/b_c.png"));
         assert_eq!(escaped("a b/ü.png"), "a%20b/%C3%BC.png");
+    }
+
+    #[test]
+    fn a_reply_asked_for_before_the_page_was_fetched_again_is_dropped() {
+        let mut app = App::new(std::env::temp_dir(), None);
+        let r = "tester/proj";
+        // Its folder, a file, insights and About (no gh in tests: each fails at once).
+        let ask = |app: &mut App| {
+            want_dir(app, r, "");
+            show_file(app, r, "a.txt");
+            want_stats(app, r);
+            want_about(app, r);
+        };
+        ask(&mut app);
+        let old: Vec<Msg> = (0..4).map(|_| app.gh.rx.recv_timeout(std::time::Duration::from_secs(10)).expect("a reply")).collect();
+        // A branch switch there and back: the same revision asked for again.
+        reload(&mut app, r, Some("dev".into()));
+        reload(&mut app, r, None);
+        ask(&mut app);
+        // Only the old replies land (the new ones' channel swapped out).
+        let (tx, rx) = std::sync::mpsc::channel();
+        (app.gh.tx, app.gh.rx) = (tx.clone(), rx);
+        old.into_iter().for_each(|m| tx.send(m).unwrap());
+        crate::github::tick(&mut app);
+        let p = &app.gh.pages[r];
+        assert!(p.dirs.is_empty() && p.files.is_empty() && p.stats.is_none() && p.about.is_none(), "nothing old shown");
+        assert!(p.asked.contains("") && p.files_asked.contains("a.txt") && p.stats_asked && p.about_asked.is_some(), "still fetching: the spinner turns");
     }
 
     #[test]
