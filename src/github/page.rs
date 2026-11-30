@@ -1156,15 +1156,22 @@ pub(super) fn branches_came(app: &mut App, repo: String, b: Result<Vec<String>, 
 /// Branch `name` shown: everything fetched again from it, its main page first; the folders
 /// open in the tree stay open.
 pub fn switch_branch(app: &mut App, repo: &str, name: &str) {
-    let Some(page) = app.gh.pages.get_mut(repo) else { return };
+    let Some(page) = app.gh.pages.get(repo) else { return };
     let default = page.dirs.get("").and_then(|d| d.as_ref().ok()).map(|d| d.default_branch.clone());
+    reload(app, repo, (default.as_deref() != Some(name)).then(|| name.to_string()));
+    app.msg = format!("{repo}: {name}");
+}
+
+/// Everything fetched again on `branch` (None: the default one), its main page first; the
+/// folders open in the tree stay open.
+fn reload(app: &mut App, repo: &str, branch: Option<String>) {
+    let Some(page) = app.gh.pages.get_mut(repo) else { return };
     let open = std::mem::take(&mut page.open);
-    *page = Page { branch: (default.as_deref() != Some(name)).then(|| name.to_string()), open: open.clone(), ..Page::default() };
+    *page = Page { branch, open: open.clone(), ..Page::default() };
     show_main(app, repo, "");
     for path in open {
         want_dir(app, repo, &path);
     }
-    app.msg = format!("{repo}: {name}");
 }
 
 /// A row of the tree: its depth, then an entry (name, path, a folder, open) or a note.
