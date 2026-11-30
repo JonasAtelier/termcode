@@ -39,6 +39,8 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   after a newer one and replace it, or stop the spinner early.
 - git's window no longer opens empty after git gave up on it: when termcode took 15 s or
   more to answer, git paged with its own pager, and the window came up later anyway.
+- A headless termcode answers `ui.prompt`, `ui.input` and `ui.pick` at once with an
+  error, as no one can answer them: they waited for their timeout (120 s).
 
 ## [1.3.2] - 2026-11-27
 

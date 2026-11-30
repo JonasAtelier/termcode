@@ -76,6 +76,11 @@ pub fn tier(method: &str, p: &Value) -> crate::api::Tier {
 const STATE: &str = "/workspace, /editors, /buffers/<path>, /diagnostics[/<path>], /git, /terminals, /ui/screen";
 
 pub fn call(app: &mut App, method: &str, p: &Value) -> Result<Out, String> {
+    call_as(app, method, p, crate::panel::HEADLESS.load(std::sync::atomic::Ordering::SeqCst))
+}
+
+/// `call`, `headless` given (tests set it without the global).
+fn call_as(app: &mut App, method: &str, p: &Value, headless: bool) -> Result<Out, String> {
     let now = |v: Value| Ok(Out::Now(v));
     match method {
         "hello" => now(json!({
@@ -151,6 +156,8 @@ pub fn call(app: &mut App, method: &str, p: &Value) -> Result<Out, String> {
             let text = p["text"].as_str().ok_or("ui.notify: give \"text\"")?;
             Ok(Out::Notify(text.chars().take(200).collect()))
         }
+        // No one to see the question (headless): an error now, as its timeout would give.
+        "ui.prompt" | "ui.input" | "ui.pick" if headless => Err(format!("{method}: a headless termcode has no one to ask")),
         "ui.prompt" => {
             let text = p["text"].as_str().ok_or("ui.prompt: give \"text\" (and \"buttons\")")?.chars().take(300).collect();
             let mut buttons: Vec<String> = p["buttons"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|b| b.chars().take(24).collect()).take(4).collect();
@@ -487,5 +494,15 @@ mod tests {
         app.pager = None;
         let r = call_now(&mut app, "pager.feed", json!({"id": r["id"], "text": "more\n"})).unwrap();
         assert_eq!(r["open"], false);
+    }
+
+    #[test]
+    fn a_headless_termcode_answers_a_question_at_once_as_no_one_can() {
+        let mut app = App::new(std::env::temp_dir(), None);
+        for (m, p) in [("ui.prompt", json!({"text": "Sure?"})), ("ui.input", json!({"text": "Name?"})), ("ui.pick", json!({"text": "Which?", "items": ["a"]}))] {
+            let e = call_as(&mut app, m, &p, true).err().expect("answered at once, not at the timeout");
+            assert!(e.contains("headless"), "{m}: {e}");
+            assert!(matches!(call_as(&mut app, m, &p, false), Ok(Out::Ask { .. } | Out::Input { .. })), "{m}: with a screen, asked");
+        }
     }
 }
