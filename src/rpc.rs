@@ -48,6 +48,7 @@ pub const METHODS: &[&str] = &[
     "ui.decorate",
     "ui.clear",
     "pager.feed",
+    "git.edit",
 ];
 
 /// What `method` may do (`api::Gate` asks the user before `Edit` and `Run`): reading
@@ -101,6 +102,8 @@ pub fn call(app: &mut App, method: &str, p: &Value) -> Result<Out, String> {
         "state.get" => state(app, p["path"].as_str().unwrap_or("/workspace")),
         // git's pager in this termcode's terminal (`termcode pager`): its window.
         "pager.feed" => now(crate::pager::feed(app, p)?),
+        // git's editor in this termcode's terminal (`termcode git-editor`): the Commit popup.
+        "git.edit" => now(crate::gitedit::edit(app, p)?),
         "buffer.edit" => edit(app, p).map(Out::Now),
         "buffer.save" => {
             let rel = rel_path(app, p)?;

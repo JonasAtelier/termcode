@@ -1166,6 +1166,20 @@ mod tests {
     }
 
     #[test]
+    fn its_shell_hands_git_commit_and_rebase_to_termcode_unless_git_editor_is_set() {
+        let env = crate::pager::git_env(None, Path::new("/t/termcode"), &["commit", "rebase"]);
+        let mut t = Term::spawn("/bin/sh", &std::env::temp_dir(), 10, 200, &env).unwrap();
+        t.send(b"unset GIT_EDITOR GIT_SEQUENCE_EDITOR; echo \"e=$(git var GIT_EDITOR)\"; echo \"s=$(git var GIT_SEQUENCE_EDITOR)\"; echo \"g=$(GIT_EDITOR=vim git var GIT_EDITOR)\"\r");
+        let want = ["e='/t/termcode' git-editor --command commit", "s='/t/termcode' git-editor --command rebase", "g=vim"];
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !want.iter().all(|w| t.contents().contains(w)) {
+            assert!(Instant::now() < deadline, "{want:?}: {:?}", t.contents());
+            t.pump();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
     fn a_shell_runs_on_the_pty_and_its_output_is_drawn() {
         let mut t = Term::spawn("/bin/sh", &std::env::temp_dir(), 5, 40, &[]).unwrap();
         assert!(fds().contains(&t.master.as_raw_fd()));

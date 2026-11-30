@@ -854,7 +854,7 @@ fn choice(v: &str) -> Own {
 /// environment, `dir` is where git runs (none: here).
 pub(crate) fn own_git(args: &[&str], get: &dyn Fn(&str) -> Option<String>, dir: Option<&std::path::Path>) -> Option<String> {
     let n: usize = get("GIT_CONFIG_COUNT").and_then(|c| c.parse().ok()).unwrap_or(0);
-    let ours = |v: String| v.contains(" pager --command ");
+    let ours = |v: String| v.contains(" pager --command ") || v.contains(" git-editor --command ");
     let ours = (0..n).find(|i| get(&format!("GIT_CONFIG_VALUE_{i}")).is_some_and(ours)).unwrap_or(n);
     let mut git = std::process::Command::new("git");
     if let Some(d) = dir {
@@ -901,9 +901,10 @@ fn fallback() -> Result<(), String> {
 }
 
 /// The environment a termcode terminal's shell gets so git pages here: git's pager for
-/// each of `commands` (pager.<command>, the assist keys turned on), after any configuration
-/// already in GIT_CONFIG_COUNT (`count` is its value). None turned on: nothing, so git is
-/// as in any terminal; one off: its own pager, as is.
+/// each of `commands` (pager.<command>, the assist keys turned on; commit and rebase: its
+/// editors, core.editor and sequence.editor), after any configuration already in
+/// GIT_CONFIG_COUNT (`count` is its value). None turned on: nothing, so git is as in any
+/// terminal; one off: its own pager (or editor), as is.
 pub fn git_env(count: Option<&str>, exe: &std::path::Path, commands: &[&str]) -> Vec<(String, String)> {
     if commands.is_empty() {
         return Vec::new();
@@ -915,8 +916,14 @@ pub fn git_env(count: Option<&str>, exe: &std::path::Path, commands: &[&str]) ->
     let quoted = format!("'{}'", exe.replace('\'', r"'\''"));
     let mut env = vec![("GIT_CONFIG_COUNT".to_string(), (n + commands.len()).to_string())];
     for (k, c) in commands.iter().enumerate() {
-        env.push((format!("GIT_CONFIG_KEY_{}", n + k), format!("pager.{c}")));
-        env.push((format!("GIT_CONFIG_VALUE_{}", n + k), format!("{quoted} pager --command {c}")));
+        // commit and rebase: git's editors (gitedit.rs); the others, its pager.
+        let (key, value) = match *c {
+            "commit" => ("core.editor".to_string(), format!("{quoted} git-editor --command commit")),
+            "rebase" => ("sequence.editor".to_string(), format!("{quoted} git-editor --command rebase")),
+            c => (format!("pager.{c}"), format!("{quoted} pager --command {c}")),
+        };
+        env.push((format!("GIT_CONFIG_KEY_{}", n + k), key));
+        env.push((format!("GIT_CONFIG_VALUE_{}", n + k), value));
     }
     env
 }
@@ -1173,11 +1180,16 @@ mod tests {
         let env = git_env(Some("2"), std::path::Path::new("/t"), &["log"]);
         assert_eq!((env[0].1.as_str(), env[1].0.as_str()), ("3", "GIT_CONFIG_KEY_2"), "after the two already set");
         assert!(git_env(None, std::path::Path::new("/t"), &[]).is_empty(), "all off: git as in any terminal");
+        // commit and rebase: git's editors, not a pager (gitedit.rs).
+        let env = git_env(None, std::path::Path::new("/t"), &["log", "commit", "rebase"]);
+        assert_eq!((env[3].1.as_str(), env[4].1.as_str()), ("core.editor", "'/t' git-editor --command commit"));
+        assert_eq!((env[5].1.as_str(), env[6].1.as_str()), ("sequence.editor", "'/t' git-editor --command rebase"));
         // From the settings: Git off, or one command off.
         let mut s = crate::settings::Settings::default();
         assert_eq!(s.git_assisted_commands(), crate::settings::GIT_ASSIST, "all on at first");
+        assert!(s.git_assisted("commit") && s.git_assisted("rebase"), "git's editors on at first too");
         s.assist_git_off = vec!["blame".into()];
-        assert!(s.git_assisted("log") && !s.git_assisted("blame") && !s.git_assisted("commit"));
+        assert!(s.git_assisted("log") && !s.git_assisted("blame") && !s.git_assisted("push"));
         s.assist_git = false;
         assert!(s.git_assisted_commands().is_empty());
     }

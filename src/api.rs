@@ -946,10 +946,10 @@ pub fn respond(app: &mut App, req: &Value, client: &Client, allowed: bool) -> Re
             None => return Reply::Later(Box::new(Wait { id, until: std::time::Instant::now() + ASK, what: Waiting::Grant { client: client.clone(), tier, req: req.clone(), shown: false, once: false } })),
         }
     }
-    // A pager's window: only for programs started in this termcode's terminals (git log
-    // typed there), so nothing else can put a window over the user's work.
-    if method == "pager.feed" && !client.own && !descends(client.key.0) {
-        return Reply::Now(envelope(&id, Err("pager.feed: only from this termcode's terminals".into())));
+    // A pager's window, git's editor: only for programs started in this termcode's terminals
+    // (git log typed there), so nothing else can put a window over the user's work.
+    if matches!(method, "pager.feed" | "git.edit") && !client.own && !descends(client.key.0) {
+        return Reply::Now(envelope(&id, Err(format!("{method}: only from this termcode's terminals"))));
     }
     if tier != Tier::Read && !client.own && client.ext.is_none() {
         app.msg = format!("API: {} — {method}", client.label);

@@ -214,7 +214,8 @@ const FIELDS: &[Field] = &[
     Field { category: 7, label: "Quick keys", key: "termcode.prefixKeys", kind: Json(crate::settings::DEFAULT_PREFIX_KEYS) },
     Field { category: 7, label: "Keybindings (JSON)", key: "termcode.keybindings", kind: Json("{}") },
     Field { category: 8, label: "Programs may", key: "termcode.api", kind: Choice(&["ask", "read-only", "off"]) },
-    // Terminal pane assist keys: git's pager in a window, each command on its own.
+    // Terminal pane assist keys: git's pager in a window, its editor the Commit popup, each
+    // command on its own.
     Field { category: 9, label: "Git", key: "termcode.assist.git", kind: Check(true) },
     Field { category: 9, label: "git log", key: "termcode.assist.git.log", kind: Check(true) },
     Field { category: 9, label: "git diff", key: "termcode.assist.git.diff", kind: Check(true) },
@@ -225,6 +226,8 @@ const FIELDS: &[Field] = &[
     Field { category: 9, label: "git grep", key: "termcode.assist.git.grep", kind: Check(true) },
     Field { category: 9, label: "git reflog", key: "termcode.assist.git.reflog", kind: Check(true) },
     Field { category: 9, label: "git stash", key: "termcode.assist.git.stash", kind: Check(true) },
+    Field { category: 9, label: "git commit", key: "termcode.assist.git.commit", kind: Check(true) },
+    Field { category: 9, label: "git rebase -i", key: "termcode.assist.git.rebase", kind: Check(true) },
 ];
 
 /// What a setting does, under its name (and what the search box also finds).
@@ -291,7 +294,9 @@ fn describe(key: &str) -> &'static str {
         "files.insertFinalNewline" => "End the file with a newline when saving.",
         "termcode.restoreSession" => "Reopen the tabs and layout a folder had last time.",
         "termcode.api" => "What other programs (scripts, AI agents) may do through `termcode api`: ask you before they change files or run anything, only read, or nothing.",
-        "termcode.assist.git" => "Terminal pane assist keys for git: in termcode's terminal, git's output opens in a window over termcode, read as less (search, & to filter, copy, the branch above). Off: git pages as in any terminal.",
+        "termcode.assist.git" => "Terminal pane assist keys for git: in termcode's terminal, git's output opens in a window over termcode, read as less (search, & to filter, copy, the branch above), and git commit and git rebase -i write in termcode's Commit popup. Off: git pages and edits as in any terminal.",
+        "termcode.assist.git.commit" => "git commit's message (and a merge's, a revert's, a rebase's reword and squash) in the Commit popup, git's notes and --verbose diff beside it; Cancel aborts the commit. Off, or GIT_EDITOR set: your own editor, as in any terminal.",
+        "termcode.assist.git.rebase" => "git rebase -i's todo in the same popup: Alt+Up/Down moves a line, Alt+P/R/E/S/F/D sets its verb; Cancel aborts the rebase. Off, or your own sequence.editor or GIT_EDITOR: your editor.",
         k if k.starts_with("termcode.assist.git.") => "This git command's output in the window (with Git on). Off: git's own pager for it, as in any terminal.",
         "workbench.editor.restoreViewState" => "Reopened files come back where you were in them.",
         "workbench.tree.enableStickyScroll" => "Keep the folders of the top row in view while scrolling.",

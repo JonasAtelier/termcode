@@ -93,6 +93,7 @@ user -->
 - **Side-by-side diff.** Press **Ctrl+G** and select the changed file. The red and green lines show the heat threshold moving from 32 to 30.
 - **Commit graph.** Expand a commit under **Graph**, then select a file to read the changes introduced by that commit.
 - **git's pager in a window.** In termcode's terminal, `git log`, `git diff` or `git show` opens over the editor, with its branch above. Page it as in less: **/** searches, **&** keeps matching lines, a drag and **Ctrl+C** copy, a click on a commit hash copies it, **q** closes it and returns to the prompt. Settings › Assist Key turns it off, or off for single commands.
+- **git's editor in the Commit popup.** In termcode's terminal, `git commit` (and a merge's, a revert's, or a rebase's reword and squash message) opens the Commit popup with git's notes and `--verbose` diff above the message; **Ctrl+Enter** commits, **Esc** aborts. `git rebase -i` edits its todo there: **Alt+↑↓** moves a line, **Alt+P/R/E/S/F/D** sets its verb. Your own `GIT_EDITOR` (or `sequence.editor`) still wins, and Settings › Assist Key turns each off.
 
 <!-- dev -->
 ![Side-by-side diff of station.c. Line 4 changes HEAT_LIMIT from 32 to 30.](doc/media/heat-limit-diff.png)

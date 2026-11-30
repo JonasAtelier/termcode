@@ -10,6 +10,15 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
 
 ### Added
 
+- In termcode's terminal, git's editor is the Commit popup: `git commit` (and a merge's,
+  a revert's, a rebase's reword and squash message) writes its message there, beside git's
+  notes and its `--verbose` diff; Commit hands it to git, Cancel aborts the commit, Sign Off
+  signs as the repository git runs in. `git rebase -i` edits its todo in the same popup
+  (Alt+Up/Down moves a line, as it now does in the Commit dialog too; Alt+P/R/E/S/F/D sets
+  its verb; Cancel aborts the rebase). A tag's message, an exported `GIT_EDITOR`, your own
+  `sequence.editor`, a `commit.cleanup` other than strip, a message not in UTF-8, or no
+  termcode: your editor, as before. Settings, **Assist Key**: git commit and git rebase -i,
+  both on.
 - A GitHub repository page has a Refresh button right of its branch: the page is fetched
   again on the same branch, the folder or file shown and the folders open in its tree
   staying so.

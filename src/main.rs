@@ -42,6 +42,7 @@ mod md5;
 mod media;
 mod logview;
 mod pager;
+mod gitedit;
 mod patch;
 mod size;
 mod mdpreview;
@@ -83,6 +84,7 @@ Open PATH like `code PATH`, in this terminal; quitting returns to the shell.
   mcp               the API as an MCP server on stdio, for agents (`termcode mcp --help`)
   ext COMMAND       install, list, remove or start an extension (`termcode ext --help`)
   pager             git's pager in termcode's terminal (Settings, Assist Key): a window
+  git-editor        git's editor there: commit messages and rebase's todo in the Commit popup
   --headless        no terminal: driven through the API alone (--api-stdio: on stdio too)
 Relative paths resolve against this folder. Settings: ~/.config/termcode/settings.json.
 (`termcode panel` is the plugin's pane entrypoint.)";
@@ -97,6 +99,7 @@ enum Cmd {
     Mcp(Vec<String>),
     Ext(Vec<String>),
     Pager(Vec<String>),
+    GitEditor(Vec<String>),
     Headless { path: Option<String>, stdio: bool },
     Open { tab: bool, new: bool, path: Option<String> },
 }
@@ -114,6 +117,9 @@ fn parse_args(args: &[String]) -> Result<Cmd, String> {
         }
         if a == "pager" {
             return Ok(Cmd::Pager(rest.to_vec()));
+        }
+        if a == "git-editor" {
+            return Ok(Cmd::GitEditor(rest.to_vec()));
         }
     }
     if let [a] = args {
@@ -172,6 +178,7 @@ fn main() -> ExitCode {
         Cmd::Mcp(args) => mcp::run(&args),
         Cmd::Ext(args) => ext::cli(&args),
         Cmd::Pager(args) => pager::run(&args),
+        Cmd::GitEditor(args) => gitedit::run(&args),
         Cmd::Headless { path, stdio } => {
             let cwd = env::current_dir().map_err(|e| e.to_string())?;
             let (root, _) = target(path.as_deref(), &cwd)?;
@@ -654,6 +661,7 @@ mod tests {
         assert_eq!(a(&["--headless", "src"]), Ok(Cmd::Headless { path: Some("src".into()), stdio: false }));
         assert_eq!(a(&["--api-stdio"]), Ok(Cmd::Headless { path: None, stdio: true }), "stdio implies headless");
         assert_eq!(a(&["mcp", "--to", "12"]), Ok(Cmd::Mcp(vec!["--to".into(), "12".into()])));
+        assert_eq!(a(&["git-editor", "--command", "commit", ".git/COMMIT_EDITMSG"]), Ok(Cmd::GitEditor(vec!["--command".into(), "commit".into(), ".git/COMMIT_EDITMSG".into()])));
     }
 
     #[test]

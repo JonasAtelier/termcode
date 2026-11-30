@@ -242,6 +242,9 @@ pub struct GitUi {
     pub dlg_split: commitdlg::Ratios,
     /// The commit message draft, also kept on disk (`commitdlg`).
     pub draft: Option<String>,
+    /// The dialog's answer as git's editor, until its `termcode git-editor` asks (gitedit.rs):
+    /// its id, the text (None: cancelled).
+    pub edit_done: Option<(u64, Option<String>)>,
     /// GRAPH header (or its sash) pressed at this row; whether it was dragged since (a
     /// sash press counts as one: releasing it never toggles GRAPH); the grabbed row's
     /// distance below the CHANGES list's end.
@@ -285,6 +288,7 @@ impl GitUi {
             dlg: None,
             dlg_split: [None; 3],
             draft: None,
+            edit_done: None,
             drag: None,
             hits: Hits::default(),
             cmds: crate::gitcmds::State::default(),

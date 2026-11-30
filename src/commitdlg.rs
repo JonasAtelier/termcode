@@ -5,11 +5,15 @@
 //! [Commit & Push] [Cancel]. The draft survives Cancel, Esc and restarts.
 //! The splitters between the panes drag (VS Code's sashes); their positions
 //! are kept as ratios in layout.json, and a double click resets one.
+//! As git's editor (`git commit` or `git rebase -i` in termcode's terminal; gitedit.rs)
+//! it edits git's message or todo only, git's notes and diff above it in place of the
+//! lists, and its Commit or Cancel goes back to the waiting git.
 
 use crate::ui::kit::Look;
 use crate::diff;
 use crate::editor::{self, Buffer, Pos, View};
 use crate::git::{self, ScmFile, Section};
+use crate::gitedit::Kind;
 use crate::gitops::{self, CommitOpts};
 use crate::panel::{App, DiffDoc, PAct, Prompt};
 use crate::scm::{GitAct, Msg as ScmMsg};
@@ -205,6 +209,27 @@ pub struct CommitDlg {
     pub msg_drag: bool,
     /// A mouse selection in the diff is being dragged.
     pub diff_drag: bool,
+    /// The dialog as git's editor (`git commit` typed in the terminal; gitedit.rs).
+    pub edit: Option<Edit>,
+}
+
+/// git's editor: the file git handed `termcode git-editor`, who waits for the answer.
+pub struct Edit {
+    pub id: u64,
+    /// The waiting `termcode git-editor`.
+    pub pid: u32,
+    pub kind: Kind,
+    /// The git command as typed, its branch and repository.
+    pub title: String,
+    pub branch: String,
+    pub repo: String,
+    /// git's comment lines (their mark off), and the --verbose diff: shown, not edited.
+    pub notes: Vec<String>,
+    pub diff: Vec<String>,
+    /// Sign Off's trailer, from git's repository (it may not be termcode's).
+    pub signoff: String,
+    /// git commit --allow-empty-message: an empty message is git's to take.
+    pub allow_empty: bool,
 }
 
 fn editable(text: &str) -> (Buffer, View) {
@@ -220,8 +245,12 @@ fn draft_path(app: &App) -> Option<PathBuf> {
     Some(dir.join("drafts").join(format!("{key}.txt")))
 }
 
-/// Keep the draft in memory and in the state dir (an empty one is removed).
+/// Keep the draft in memory and in the state dir (an empty one is removed); git's message
+/// (the dialog as git's editor) is none.
 fn set_draft(app: &mut App, text: &str) {
+    if app.gitui.dlg.as_ref().is_some_and(|d| d.edit.is_some()) {
+        return;
+    }
     app.gitui.draft = Some(text.to_string());
     let Some(p) = draft_path(app) else { return };
     if text.trim().is_empty() {
@@ -241,9 +270,27 @@ pub fn open(app: &mut App) {
         app.msg = app.no_git_msg();
         return;
     }
-    let (msg, view) = editable(&draft(app));
     app.gitui.card = None;
-    app.gitui.dlg = Some(CommitDlg {
+    app.gitui.dlg = Some(dlg(&draft(app)));
+    relist(app);
+    if let Some(d) = app.gitui.dlg.as_mut() {
+        d.side = usize::from(d.lists[0].is_empty() && !d.lists[1].is_empty());
+    }
+    show_diff(app);
+}
+
+/// As git's editor (gitedit.rs): `message` to edit beside git's notes, in any repository;
+/// git waits for Commit (or Start Rebase) or Cancel.
+pub fn open_editor(app: &mut App, e: Edit, message: &str) {
+    app.gitui.card = None;
+    let mut d = dlg(message);
+    d.edit = Some(e);
+    app.gitui.dlg = Some(d);
+}
+
+fn dlg(text: &str) -> CommitDlg {
+    let (msg, view) = editable(text);
+    CommitDlg {
         amend: false,
         msg,
         view,
@@ -264,12 +311,8 @@ pub fn open(app: &mut App) {
         hdrag: None,
         msg_drag: false,
         diff_drag: false,
-    });
-    relist(app);
-    if let Some(d) = app.gitui.dlg.as_mut() {
-        d.side = usize::from(d.lists[0].is_empty() && !d.lists[1].is_empty());
+        edit: None,
     }
-    show_diff(app);
 }
 
 /// "Git: Commit (Amend)": the dialog in Amend Last Commit mode.
@@ -282,7 +325,8 @@ pub fn open_amend(app: &mut App) {
 pub fn relist(app: &mut App) {
     let pick = |s: Section| app.scm_files.iter().filter(|f| f.section == s).cloned().collect::<Vec<_>>();
     let new = [pick(Section::Changes), pick(Section::Staged)];
-    let Some(d) = app.gitui.dlg.as_mut() else { return };
+    // As git's editor: git's notes, not termcode's lists.
+    let Some(d) = app.gitui.dlg.as_mut().filter(|d| d.edit.is_none()) else { return };
     for (k, files) in new.into_iter().enumerate() {
         let keep = d.lists[k].get(d.sel[k]).map(|f| f.path.clone());
         let at = keep.and_then(|p| files.iter().position(|f| f.path == p)).unwrap_or(d.sel[k]);
@@ -357,8 +401,9 @@ pub fn drain(app: &mut App, m: Msg) {
             }
             app.refresh();
         }
+        // (Late from a normal dialog just closed: never onto git's editor's.)
         Msg::Amend(r) => {
-            let Some(d) = app.gitui.dlg.as_mut() else { return };
+            let Some(d) = app.gitui.dlg.as_mut().filter(|d| d.edit.is_none()) else { return };
             match r {
                 Ok(m) if !d.amend => {
                     d.stash = Some(d.msg.text());
@@ -369,6 +414,7 @@ pub fn drain(app: &mut App, m: Msg) {
                 Err(_) => d.note = "There is no commit to amend.".into(),
             }
         }
+        Msg::SignOff(_) if app.gitui.dlg.as_ref().is_some_and(|d| d.edit.is_some()) => {}
         Msg::SignOff(Ok(line)) => add_signoff(app, &line),
         Msg::SignOff(Err(e)) => {
             if let Some(d) = app.gitui.dlg.as_mut() {
@@ -393,6 +439,11 @@ fn write_job(app: &mut App, label: &str, job: impl FnOnce(&std::path::Path) -> M
 /// Esc / Cancel: close, keeping the draft (a New Commit message, not the amended one).
 fn cancel(app: &mut App) {
     let Some(d) = app.gitui.dlg.take() else { return };
+    // As git's editor: the commit (or rebase) aborts.
+    if let Some(e) = d.edit {
+        app.gitui.edit_done = Some((e.id, None));
+        return;
+    }
     let text = if d.amend { d.stash.unwrap_or_default() } else { d.msg.text() };
     set_draft(app, &text);
 }
@@ -422,8 +473,18 @@ fn set_amend(app: &mut App, on: bool) {
     d.amend = false;
 }
 
-/// git-gui's Sign Off: the committer identity comes from a job (`Msg::SignOff`).
+/// git-gui's Sign Off: the committer identity comes from a job (`Msg::SignOff`); as git's
+/// editor, from git's repository (a todo has none).
 fn sign_off(app: &mut App) {
+    if let Some(d) = app.gitui.dlg.as_mut().filter(|d| d.edit.is_some()) {
+        let line = d.edit.as_ref().filter(|e| e.kind == Kind::Commit).map(|e| e.signoff.clone());
+        match line {
+            Some(l) if !l.is_empty() => add_signoff(app, &l),
+            Some(_) => d.note = "no committer identity: set user.name and user.email".into(),
+            None => {}
+        }
+        return;
+    }
     job(app, |g| Msg::SignOff(gitops::signoff_trailer(g)));
 }
 
@@ -485,9 +546,21 @@ fn button(app: &mut App, b: Btn) {
 /// Commit (and push): refuse an empty message; with nothing staged offer to stage everything.
 fn commit(app: &mut App, push: bool) {
     let Some(d) = app.gitui.dlg.as_mut() else { return };
-    if d.msg.text().trim().is_empty() {
+    // (An empty todo is git's to refuse, an empty message too under --allow-empty-message.)
+    if d.edit.as_ref().is_none_or(|e| e.kind == Kind::Commit && !e.allow_empty) && d.msg.text().trim().is_empty() {
         d.note = "Please supply a commit message.".into();
         d.focus = Pane::Message;
+        return;
+    }
+    // As git's editor: the text goes back to git, which commits (or rebases).
+    if let Some(e) = &d.edit {
+        if !crate::api::process_alive(e.pid) {
+            d.note = "git is no longer waiting: the message was not used.".into();
+            return;
+        }
+        let done = (e.id, Some(d.msg.text()));
+        app.gitui.dlg = None;
+        app.gitui.edit_done = Some(done);
         return;
     }
     if !d.amend && d.lists[1].is_empty() {
@@ -538,6 +611,11 @@ pub fn run_commit(app: &mut App, push: bool, stage_all: bool) {
 
 // ---------------------------------------------------------------- input
 
+/// The rows above the message: the diff's, or (as git's editor) git's notes and diff.
+fn upper_rows(d: &CommitDlg) -> usize {
+    d.edit.as_ref().map_or_else(|| d.diff.as_ref().map_or(0, |x| x.rows.len()), |e| e.notes.len() + e.diff.len())
+}
+
 fn next_pane(p: Pane, back: bool) -> Pane {
     let order = [Pane::Message, Pane::Unstaged, Pane::Staged];
     let i = order.iter().position(|x| *x == p).unwrap_or(0);
@@ -556,12 +634,14 @@ pub fn key(app: &mut App, k: KeyEvent) {
         KeyCode::Esc => return cancel(app),
         // Ctrl+Enter is git-gui's commit key; legacy terminals send it as Enter, so Alt+Enter too.
         KeyCode::Enter if ctrl || alt => return commit(app, false),
-        KeyCode::F(5) => return rescan(app),
+        KeyCode::F(5) if d.edit.is_none() => return rescan(app),
         KeyCode::Char('s') if ctrl => return sign_off(app),
         KeyCode::Char('q') if ctrl => {
             cancel(app);
             return app.request_quit();
         }
+        // As git's editor: the message is all there is to edit.
+        KeyCode::Tab | KeyCode::BackTab if d.edit.is_some() => return,
         KeyCode::Tab | KeyCode::BackTab => {
             d.focus = next_pane(d.focus, k.code == KeyCode::BackTab);
             if d.focus != Pane::Message {
@@ -570,10 +650,10 @@ pub fn key(app: &mut App, k: KeyEvent) {
             }
             return;
         }
-        KeyCode::PageUp | KeyCode::PageDown if d.focus != Pane::Message => {
+        KeyCode::PageUp | KeyCode::PageDown if d.focus != Pane::Message || d.edit.is_some() => {
             let page = d.hits.diff.height.max(1) as isize;
             let dir = if k.code == KeyCode::PageUp { -page } else { page };
-            let n = d.diff.as_ref().map_or(0, |x| x.rows.len());
+            let n = upper_rows(d);
             d.diff_view.scroll = (d.diff_view.scroll as isize + dir).clamp(0, n.saturating_sub(1) as isize) as usize;
             return;
         }
@@ -617,6 +697,7 @@ pub fn key(app: &mut App, k: KeyEvent) {
             return clip_key(app, c.to_ascii_lowercase());
         }
     }
+    let todo = d.edit.as_ref().is_some_and(|e| e.kind == Kind::Todo);
     let (b, v) = (&mut d.msg, &mut d.view);
     let before = b.version();
     match k.code {
@@ -630,6 +711,7 @@ pub fn key(app: &mut App, k: KeyEvent) {
             }
             _ => return,
         },
+        KeyCode::Char(c) if alt && todo => set_verbs(b, v, c),
         KeyCode::Char(_) if alt => return,
         KeyCode::Char(c) => b.insert(v, &c.to_string()),
         KeyCode::Enter => b.insert(v, "\n"),
@@ -637,6 +719,7 @@ pub fn key(app: &mut App, k: KeyEvent) {
         KeyCode::Delete => b.delete(v),
         KeyCode::Left => b.left(v, shift, ctrl),
         KeyCode::Right => b.right(v, shift, ctrl),
+        KeyCode::Up | KeyCode::Down if alt => b.move_lines(v, k.code == KeyCode::Down),
         KeyCode::Up => b.vertical(v, -1, shift),
         KeyCode::Down => b.vertical(v, 1, shift),
         KeyCode::Home => b.home(v, shift),
@@ -646,6 +729,19 @@ pub fn key(app: &mut App, k: KeyEvent) {
     if b.version() != before && !d.amend {
         let t = b.text();
         set_draft(app, &t);
+    }
+}
+
+/// Alt+P/R/E/S/F/D in rebase's todo: pick, reword, edit, squash, fixup or drop on the
+/// caret's (or the selection's) lines that are a commit's.
+fn set_verbs(b: &mut Buffer, v: &mut View, key: char) {
+    let Some(verb) = crate::gitedit::VERBS.into_iter().find(|w| w.starts_with(key.to_ascii_lowercase())) else { return };
+    let (a, e) = v.selection().map_or((v.cursor.line, v.cursor.line), |(a, e)| (a.line, e.line));
+    for i in a..=e.min(b.lines.len() - 1) {
+        let Some(line) = crate::gitedit::set_verb(&b.lines[i], verb) else { continue };
+        b.move_to(v, Pos::new(i, 0), false);
+        b.move_to(v, Pos::new(i, b.lines[i].len()), true);
+        b.insert(v, &line);
     }
 }
 
@@ -812,7 +908,7 @@ pub fn wheel(app: &mut App, p: Position, delta: isize) {
     if let Some(sb) = d.hits.hscroll.filter(|s| s.track.contains(p)) {
         d.diff_view.hscroll = d.diff_view.hscroll.saturating_add_signed(delta).min(sb.max_off);
     } else if d.hits.diff.contains(p) {
-        let n = d.diff.as_ref().map_or(0, |x| x.rows.len());
+        let n = upper_rows(d);
         d.diff_view.scroll = step(d.diff_view.scroll, n);
     } else if d.hits.msg.contains(p) {
         d.view.scroll = step(d.view.scroll, d.msg.lines.len());
@@ -910,11 +1006,64 @@ pub fn draw(app: &mut App, f: &mut Frame, area: Rect) {
     }
     let inner = block.inner(outer);
     f.render_widget(block, outer);
-    let inner = crate::ui::kit::title_row(f, inner, Span::styled("Commit", Style::new().fg(P.widget_fg).bg(P.widget_bg).bold()));
-    // Lists | diff over the message splitter, the mode row, message, buttons.
-    let g = geometry(inner, ratios);
-    let diff = g.diff;
+    let todo = d.edit.as_ref().is_some_and(|e| e.kind == Kind::Todo);
+    let title = if todo { "Rebase" } else { "Commit" };
+    let inner = crate::ui::kit::title_row(f, inner, Span::styled(title, Style::new().fg(P.widget_fg).bg(P.widget_bg).bold()));
+    // Lists | diff over the message splitter, the mode row, message, buttons. As git's
+    // editor: git's notes over them, no splitter to drag; a todo gets two thirds.
+    let g = geometry(inner, if todo { [None, None, Some(0.66)] } else { ratios });
     d.hits.inner = inner;
+    let mode = g.mode;
+    let mut x = mode.x + 1;
+    if let Some(e) = &d.edit {
+        sash(f, g.sashes[2], false, P.widget_border, P.widget_bg);
+        let top = Rect::new(inner.x, inner.y, inner.width, g.sashes[2].y.saturating_sub(inner.y));
+        d.hits.diff = top;
+        notes(f, e, &mut d.diff_view.scroll, top);
+        // The git command as typed, where it runs.
+        let mut head = vec![Span::styled(format!(" {}", e.title), Style::new().fg(P.widget_fg).bold())];
+        if !e.branch.is_empty() {
+            head.push(Span::styled(format!("   {} {}", crate::theme::icons().branch, e.branch), Style::new().fg(P.focus_border).bold()));
+        }
+        if !e.repo.is_empty() {
+            head.push(Span::styled(format!("   {}", e.repo), Style::new().fg(P.dim)));
+        }
+        let head = Line::from(head);
+        x = mode.x + head.width() as u16 + 2;
+        f.render_widget(head, mode);
+    } else {
+        draw_upper(f, d, g, hover, comfy, gap);
+        for (label, b, on) in [("New Commit", Btn::New, !d.amend), ("Amend Last Commit", Btn::Amend, d.amend)] {
+            let radio = if on { "(•)" } else { "( )" };
+            let t = format!("{radio} {label}");
+            let r = Rect::new(x, mode.y, t.width() as u16, 1).intersection(mode);
+            f.render_widget(Span::styled(t.clone(), Style::new().fg(P.widget_fg)), r);
+            crate::ui::kit::radio_px(f, Rect::new(r.x, r.y, 3, 1).intersection(r), on);
+            d.hits.btns.push((r, b));
+            x += t.width() as u16 + 3;
+        }
+    }
+    let subject = d.msg.lines[0].chars().count();
+    let hint = format!("Subject {subject}/{SUBJECT} ");
+    let hc = if subject > SUBJECT { P.git_modified } else { P.dim };
+    if !todo && mode.width as usize > x.saturating_sub(mode.x) as usize + hint.width() {
+        f.render_widget(Span::styled(hint.clone(), Style::new().fg(hc)), Rect::new(mode.right() - hint.width() as u16, mode.y, hint.width() as u16, 1));
+    }
+    message(f, d, g.msg);
+    let items: &[(&str, Btn, bool)] = match d.edit.as_ref().map(|e| e.kind) {
+        None => &[("Rescan", Btn::Rescan, false), ("Sign Off", Btn::SignOff, false), ("Commit", Btn::Commit, true), ("Commit & Push", Btn::CommitPush, false), ("Cancel", Btn::Cancel, false)],
+        // git's command decides amend; git, not termcode, commits (so no push after it).
+        Some(Kind::Commit) => &[("Sign Off", Btn::SignOff, false), ("Commit", Btn::Commit, true), ("Cancel", Btn::Cancel, false)],
+        Some(Kind::Todo) => &[("Start Rebase", Btn::Commit, true), ("Cancel", Btn::Cancel, false)],
+    };
+    if g.buttons.height > 0 {
+        buttons(f, &mut d.hits.btns, g.buttons, items);
+    }
+}
+
+/// The splitters, the file lists and the selected file's diff.
+fn draw_upper(f: &mut Frame, d: &mut CommitDlg, g: Geo, hover: Option<Position>, comfy: bool, gap: u16) {
+    let diff = g.diff;
     d.hits.sashes = g.sashes;
     for (s, r) in SASHES.into_iter().zip(g.sashes) {
         sash(f, r, d.drag == Some(s) || hover.is_some_and(|p| r.contains(p)), P.widget_border, P.widget_bg);
@@ -938,33 +1087,23 @@ pub fn draw(app: &mut App, f: &mut Frame, area: Rect) {
             }
         }
     }
-    let mode = g.mode;
-    let radio = |on: bool| if on { "(•)" } else { "( )" };
-    let mut x = mode.x + 1;
-    for (label, b, on) in [("New Commit", Btn::New, !d.amend), ("Amend Last Commit", Btn::Amend, d.amend)] {
-        let t = format!("{} {label}", radio(on));
-        let r = Rect::new(x, mode.y, t.width() as u16, 1).intersection(mode);
-        f.render_widget(Span::styled(t.clone(), Style::new().fg(P.widget_fg)), r);
-        crate::ui::kit::radio_px(f, Rect::new(r.x, r.y, 3, 1).intersection(r), on);
-        d.hits.btns.push((r, b));
-        x += t.width() as u16 + 3;
-    }
-    let subject = d.msg.lines[0].chars().count();
-    let hint = format!("Subject {subject}/{SUBJECT} ");
-    let hc = if subject > SUBJECT { P.git_modified } else { P.dim };
-    if mode.width as usize > x.saturating_sub(mode.x) as usize + hint.width() {
-        f.render_widget(Span::styled(hint.clone(), Style::new().fg(hc)), Rect::new(mode.right() - hint.width() as u16, mode.y, hint.width() as u16, 1));
-    }
-    message(f, d, g.msg);
-    let items = [
-        ("Rescan", Btn::Rescan, false),
-        ("Sign Off", Btn::SignOff, false),
-        ("Commit", Btn::Commit, true),
-        ("Commit & Push", Btn::CommitPush, false),
-        ("Cancel", Btn::Cancel, false),
-    ];
-    if g.buttons.height > 0 {
-        buttons(f, &mut d.hits.btns, g.buttons, &items);
+}
+
+/// As git's editor: git's notes (dim) and its --verbose diff, read-only, from row `scroll`.
+fn notes(f: &mut Frame, e: &Edit, scroll: &mut usize, r: Rect) {
+    fill(f, r, P.editor_bg);
+    *scroll = (*scroll).min((e.notes.len() + e.diff.len()).saturating_sub(1));
+    let diff = |l: &str| match l.as_bytes().first() {
+        _ if l.starts_with("diff ") || l.starts_with("+++") || l.starts_with("---") => Style::new().fg(P.editor_fg).bold(),
+        Some(b'+') => Style::new().fg(P.git_added),
+        Some(b'-') => Style::new().fg(P.git_deleted),
+        Some(b'@') => Style::new().fg(P.focus_border),
+        _ => Style::new().fg(P.editor_fg),
+    };
+    let rows = e.notes.iter().map(|l| (l, Style::new().fg(P.dim))).chain(e.diff.iter().map(|l| (l, diff(l))));
+    for (k, (l, st)) in rows.skip(*scroll).take(r.height as usize).enumerate() {
+        let t = fit(&format!(" {}", l.replace('\t', "    ")), r.width as usize);
+        f.render_widget(Span::styled(t, st.bg(P.editor_bg)), Rect::new(r.x, r.y + k as u16, r.width, 1));
     }
 }
 
@@ -975,6 +1114,7 @@ fn message(f: &mut Frame, d: &mut CommitDlg, r: Rect) {
     if r.height == 0 || r.width < 3 {
         return;
     }
+    let todo = d.edit.as_ref().is_some_and(|e| e.kind == Kind::Todo);
     let (b, v) = (&d.msg, &mut d.view);
     let c = b.clamp(v.cursor);
     // A blank column each side: the box's rounded corners (ui::pixels) go there.
@@ -991,7 +1131,7 @@ fn message(f: &mut Frame, d: &mut CommitDlg, r: Rect) {
         v.hscroll = cx + 1 - w;
     }
     if b.text().is_empty() {
-        let ph = "Message (subject, blank line, body)";
+        let ph = if todo { "Empty: nothing left to do" } else { "Message (subject, blank line, body)" };
         f.render_widget(Span::styled(fit(&format!(" {ph}"), r.width as usize), Style::new().fg(P.placeholder)), r);
     }
     let sel = v.selection();
@@ -1008,7 +1148,7 @@ fn message(f: &mut Frame, d: &mut CommitDlg, r: Rect) {
         if !line.is_empty() {
             f.render_widget(render_line(line, None, &overlays, None, v.hscroll, w, Style::new().fg(P.input_fg).bg(P.input_bg)), lr);
         }
-        if RULER >= v.hscroll && RULER - v.hscroll < w {
+        if !todo && RULER >= v.hscroll && RULER - v.hscroll < w {
             let cell = &mut f.buffer_mut()[(lr.x + (RULER - v.hscroll) as u16, lr.y)];
             if cell.symbol() == " " {
                 cell.set_symbol("│").set_fg(P.guide);
@@ -1057,6 +1197,67 @@ mod tests {
         ctrl(&mut app, 'v');
         ctrl(&mut app, 'v');
         assert_eq!(text(&app), "fix the bugbug", "Ctrl+V pastes at the caret");
+    }
+
+    #[test]
+    fn as_gits_editor_it_edits_the_message_beside_gits_notes_and_answers_git() {
+        use crate::scm::ui_tests::{key, typ};
+        let mut app = App::new(std::env::temp_dir(), None);
+        let mut tm = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        let e = |kind| Edit {
+            id: 7,
+            pid: std::process::id(),
+            kind,
+            title: "git commit -v".into(),
+            branch: "main".into(),
+            repo: "proj".into(),
+            notes: vec!["On branch main".into(), "Changes to be committed:".into(), "\tmodified:   a.txt".into()],
+            diff: vec!["diff --git a/a.txt b/a.txt".into(), "+new".into()],
+            signoff: "Signed-off-by: T <t@t>".into(),
+            allow_empty: false,
+        };
+        open_editor(&mut app, e(Kind::Commit), "fix it\n\nbody");
+        let s = screen(&mut app, &mut tm);
+        for want in ["git commit -v", "main", "proj", "On branch main", "    modified:   a.txt", "+new", "fix it", "Sign Off", "Commit", "Cancel"] {
+            assert!(s.contains(want), "{want}: {s}");
+        }
+        for gone in ["Unstaged Changes", "Staged Changes", "Rescan", "Commit & Push", "Amend Last Commit"] {
+            assert!(!s.contains(gone), "no staging, no push, no amend here (git's command says): {gone}\n{s}");
+        }
+        // Sign Off: the trailer from git's repository; Alt+↑ moves a line; nothing is a draft.
+        let text = |app: &App| app.gitui.dlg.as_ref().unwrap().msg.text();
+        key(&mut app, KeyCode::Char('s'), KeyModifiers::CONTROL);
+        assert_eq!(text(&app), "fix it\n\nbody\n\nSigned-off-by: T <t@t>");
+        key(&mut app, KeyCode::Up, KeyModifiers::ALT);
+        assert_eq!(text(&app), "fix it\n\nbody\nSigned-off-by: T <t@t>\n");
+        assert!(app.gitui.draft.is_none(), "git's message, not the Commit dialog's draft");
+        // An empty message is refused (Cancel aborts); Commit hands the message to git.
+        key(&mut app, KeyCode::Char('a'), KeyModifiers::CONTROL);
+        key(&mut app, KeyCode::Backspace, KeyModifiers::NONE);
+        key(&mut app, KeyCode::Enter, KeyModifiers::CONTROL);
+        assert_eq!(app.gitui.dlg.as_ref().unwrap().note, "Please supply a commit message.");
+        typ(&mut app, "x");
+        key(&mut app, KeyCode::Enter, KeyModifiers::CONTROL);
+        assert!(app.gitui.dlg.is_none());
+        assert_eq!(app.gitui.edit_done, Some((7, Some("x".to_string()))));
+        // rebase's todo: Start Rebase; Alt+S makes the caret's line a squash, Alt+↓ moves it.
+        open_editor(&mut app, e(Kind::Todo), "pick 1111111 one\npick 2222222 two");
+        let s = screen(&mut app, &mut tm);
+        assert!(s.contains("Start Rebase") && !s.contains("Sign Off"), "{s}");
+        key(&mut app, KeyCode::Char('s'), KeyModifiers::ALT);
+        key(&mut app, KeyCode::Down, KeyModifiers::ALT);
+        key(&mut app, KeyCode::Char('s'), KeyModifiers::CONTROL);
+        assert_eq!(text(&app), "pick 2222222 two\nsquash 1111111 one", "no Signed-off-by in a todo");
+        key(&mut app, KeyCode::Enter, KeyModifiers::CONTROL);
+        assert_eq!(app.gitui.edit_done, Some((7, Some("pick 2222222 two\nsquash 1111111 one".to_string()))));
+        // git commit --allow-empty-message: an empty one goes to git.
+        open_editor(&mut app, Edit { allow_empty: true, ..e(Kind::Commit) }, "");
+        key(&mut app, KeyCode::Enter, KeyModifiers::CONTROL);
+        assert_eq!(app.gitui.edit_done, Some((7, Some(String::new()))));
+        // Esc: cancelled (git aborts).
+        open_editor(&mut app, e(Kind::Commit), "y");
+        key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+        assert_eq!((app.gitui.dlg.is_none(), app.gitui.edit_done.clone()), (true, Some((7, None))));
     }
 
     #[test]

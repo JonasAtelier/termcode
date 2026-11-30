@@ -180,9 +180,10 @@ pub struct Settings {
     pub auto_reveal: bool,
     /// `termcode.restoreSession`: the groups, tabs and sidebar of the last session.
     pub restore_session: bool,
-    /// Terminal pane assist keys, git: its pager a window over termcode (pager.rs).
+    /// Terminal pane assist keys, git: its pager a window over termcode (pager.rs), its
+    /// editor the Commit popup (gitedit.rs).
     pub assist_git: bool,
-    /// The git commands (of GIT_ASSIST) turned off one by one: git's own pager for those.
+    /// The git commands (of GIT_ASSIST) turned off one by one: git's own pager or editor for those.
     pub assist_git_off: Vec<String>,
     /// Parts that were skipped (a bad regex): shown, the rest still applies.
     pub warnings: Vec<String>,
@@ -197,9 +198,10 @@ pub struct ThemeData {
     pub extra_rules: Vec<Value>,
 }
 
-/// The git commands whose pager the terminal's assist key can be: each its own setting
-/// (termcode.assist.git.<command>), all on by default.
-pub const GIT_ASSIST: &[&str] = &["log", "diff", "show", "blame", "branch", "tag", "grep", "reflog", "stash"];
+/// The git commands whose pager the terminal's assist key can be, then the two whose editor
+/// it can be (commit: core.editor, rebase: sequence.editor; gitedit.rs): each its own
+/// setting (termcode.assist.git.<command>), all on by default.
+pub const GIT_ASSIST: &[&str] = &["log", "diff", "show", "blame", "branch", "tag", "grep", "reflog", "stash", "commit", "rebase"];
 
 impl Settings {
     /// Whether git `command` pages in termcode's window in its terminal.
