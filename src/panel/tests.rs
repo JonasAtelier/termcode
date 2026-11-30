@@ -7561,11 +7561,13 @@ fn a_repository_pages_refresh_fetches_it_again_on_its_branch_and_keeps_the_file_
     fs::write(fake.join("gh.log"), "").unwrap();
     press(&mut app, refresh);
     screen(&mut app, &mut t); // "Loading DEV.md…"
+    let page = &app.gh.pages["tester/proj"];
+    assert!(!page.stats_asked && page.about_asked.is_none(), "the root's About and insights not asked for");
     gh_settle(&mut app, &|a| a.docs.contains_key("repo:tester/proj"));
     let page = &app.gh.pages["tester/proj"];
     assert_eq!((page.folder.as_str(), page.file.as_deref()), ("src", Some("DEV.md")));
     let l = log();
-    assert!(l.contains("\"dev:DEV.md\"") && !l.contains("stargazerCount") && !l.contains("homepageUrl"), "{l}");
+    assert!(l.contains("\"dev:DEV.md\""), "{l}");
     let _ = fs::remove_dir_all(&fake);
     fs::remove_dir_all(&root).unwrap();
 }

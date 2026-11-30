@@ -64,14 +64,14 @@ pub struct Page {
     branches_asked: bool,
     /// The main page's insights (the default branch's), once asked for.
     pub stats: Option<Result<Stats, String>>,
-    stats_asked: bool,
+    pub stats_asked: bool,
     /// A README rendered for a width: (folder, width, its lines and pictures).
     readme: Option<(String, u16, crate::mdpreview::Rendered)>,
     /// Its pictures asked for (fetched or failed: never asked again).
     pics_asked: HashSet<PathBuf>,
     /// The main page's About, lists and traffic (of a revision), and the revision asked.
     pub about: Option<(String, Result<About, String>)>,
-    about_asked: Option<String>,
+    pub about_asked: Option<String>,
 }
 
 impl Page {
