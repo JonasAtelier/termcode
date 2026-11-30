@@ -30,6 +30,11 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   folder. Git still comes from the folder's repository. In a Code tab's terminal, `termcode`
   from a subfolder opens a `Code: sub` tab, as `termcode .` does.
 
+### Fixed
+
+- In a headless termcode, git in its terminal pages with git's own pager: `git log` waited
+  on a window no one could see.
+
 ## [1.3.2] - 2026-11-27
 
 ### Fixed

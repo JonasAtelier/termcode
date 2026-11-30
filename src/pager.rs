@@ -292,10 +292,15 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 /// adds `text` (whole lines; `done` with the last). The answer: whether the window is
 /// still open, and whether it wants more now.
 pub fn feed(app: &mut App, p: &Value) -> Result<Value, String> {
+    feed_as(app, p, crate::panel::HEADLESS.load(Ordering::SeqCst))
+}
+
+/// `feed`, `headless` given (tests set it without the global).
+fn feed_as(app: &mut App, p: &Value, headless: bool) -> Result<Value, String> {
     let id = match p["id"].as_u64() {
         Some(id) => id,
-        // That command's assist key off since its terminal started: git's own pager.
-        None if p["command"].as_str().is_some_and(|c| !app.settings.git_assisted(c)) => return Ok(json!({"open": false, "want": false, "off": true})),
+        // That command's assist key off since its terminal started, or no one to see the window: git's own pager.
+        None if headless || p["command"].as_str().is_some_and(|c| !app.settings.git_assisted(c)) => return Ok(json!({"open": false, "want": false, "off": true})),
         None => {
             let id = NEXT.fetch_add(1, Ordering::SeqCst) + 1;
             let s = |k: &str| p[k].as_str().unwrap_or("").to_string();
@@ -876,7 +881,7 @@ pub(crate) fn own_git(args: &[&str], get: &dyn Fn(&str) -> Option<String>, dir: 
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// Not in termcode's window (no termcode, the API off, that command's assist key off):
+/// Not in termcode's window (no termcode, the API off, that command's assist key off, headless):
 /// the pager git would run without termcode (its GIT_PAGER, core.pager, PAGER, else less;
 /// pager.<command> is termcode's own here), else the text as it is.
 fn fallback() -> Result<(), String> {
@@ -1228,6 +1233,15 @@ mod tests {
         app.settings.assist_git = false;
         app.pager = None;
         assert_eq!(feed(&mut app, &json!({"command": "log", "text": ""})).unwrap()["open"], false, "Git off: none");
+    }
+
+    #[test]
+    fn a_headless_termcode_leaves_git_to_its_own_pager() {
+        let mut app = app();
+        let r = feed_as(&mut app, &json!({"title": "git log", "command": "log", "text": ""}), true).unwrap();
+        assert_eq!(r, json!({"open": false, "want": false, "off": true}), "no one to see the window");
+        assert!(app.pager.is_none(), "no window");
+        assert_eq!(feed_as(&mut app, &json!({"title": "git log", "text": ""}), true).unwrap()["off"], true, "with no command too");
     }
 
     #[test]
