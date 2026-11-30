@@ -123,8 +123,8 @@ static SEED: OnceLock<u64> = OnceLock::new();
 /// `git.edit`: the first call (no `id`) opens the Commit popup as git's editor (`kind`:
 /// commit or todo; `message` to edit, git's `notes` and `diff` beside it; `title`,
 /// `branch`, `repo`: where git runs; `signoff`: its trailer; `pid`: the waiting
-/// `termcode git-editor`). Then, by `id`: whether it is still open, else what it ended
-/// with (`text`, or `cancel`), told once.
+/// `termcode git-editor`; `sent`: api::stamp's, so one it gave up on opens nothing). Then,
+/// by `id`: whether it is still open, else what it ended with (`text`, or `cancel`), told once.
 pub fn edit(app: &mut App, p: &Value) -> Result<Value, String> {
     if let Some(id) = p["id"].as_u64() {
         if let Some((_, out)) = app.gitui.edit_done.take_if(|(i, _)| *i == id) {
@@ -135,6 +135,10 @@ pub fn edit(app: &mut App, p: &Value) -> Result<Value, String> {
         }
         let open = app.gitui.dlg.as_ref().and_then(|d| d.edit.as_ref()).is_some_and(|e| e.id == id);
         return Ok(json!({"open": open}));
+    }
+    // termcode was too slow: its git-editor gave up and runs the user's editor.
+    if crate::api::late(p) {
+        return Ok(json!({"open": false, "late": true}));
     }
     let kind = if p["kind"] == "todo" { Kind::Todo } else { Kind::Commit };
     // That key off since its terminal started, or no one to see the popup: the user's editor.
@@ -212,6 +216,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // Another git's window open: wait for it.
     let mut said = false;
     let id = loop {
+        crate::api::stamp(&mut open);
         let Ok(r) = call(&open) else { return fallback(&file, todo) };
         if r["open"] == true {
             break r["id"].as_u64().ok_or("no window")?;
@@ -404,6 +409,18 @@ mod tests {
         app.settings.assist_git_off = vec!["rebase".into()];
         assert_eq!(open(&mut app, "todo"), json!({"open": false, "off": true}));
         assert_eq!(open(&mut app, "commit")["open"], true);
+    }
+
+    #[test]
+    fn an_open_its_git_editor_gave_up_on_opens_no_window() {
+        let mut app = app();
+        let mut p = json!({"kind": "commit", "message": "x", "pid": std::process::id()});
+        crate::api::stamp(&mut p); // as `run` sends it
+        let mut gave_up = p.clone();
+        gave_up["sent"] = json!(crate::api::mono_ms().saturating_sub(crate::api::ANSWER_WAIT.as_millis() as u64));
+        assert_eq!(edit(&mut app, &gave_up).unwrap(), json!({"open": false, "late": true}));
+        assert!(app.gitui.dlg.is_none(), "no popup that nobody waits on");
+        assert_eq!(edit(&mut app, &p).unwrap()["open"], true, "in time: the popup");
     }
 
     #[test]

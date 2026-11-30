@@ -1188,10 +1188,35 @@ fn watch_cli(sock: &Path, req: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// How long `rpc` waits for an answer, past the request's own `timeout`.
+pub const ANSWER_WAIT: Duration = Duration::from_secs(15);
+
+/// A window's first request (`pager.feed`, `git.edit`) older than this is refused: its client
+/// gave up at ANSWER_WAIT (5 s short: room for the answer to get back).
+const LATE: Duration = ANSWER_WAIT.saturating_sub(Duration::from_secs(5));
+
+/// Now in ms on the system-wide monotonic clock: alike in termcode and its terminals' programs, and no change of the time moves it.
+pub fn mono_ms() -> u64 {
+    // SAFETY: timespec is plain data; clock_gettime only writes it.
+    let mut ts: libc::timespec = unsafe { std::mem::zeroed() };
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    ts.tv_sec as u64 * 1000 + ts.tv_nsec as u64 / 1_000_000
+}
+
+/// A window's first request stamped as it goes (`sent`), for `late`.
+pub fn stamp(p: &mut Value) {
+    p["sent"] = json!(mono_ms());
+}
+
+/// Request `p` stamped too long ago: its client gave up on it.
+pub fn late(p: &Value) -> bool {
+    p["sent"].as_u64().is_some_and(|t| mono_ms().saturating_sub(t) > LATE.as_millis() as u64)
+}
+
 /// One request over `sock`, its reply.
 pub fn rpc(sock: &Path, req: &Value) -> Result<Value, String> {
     let s = UnixStream::connect(sock).map_err(|e| format!("{}: {e}", sock.display()))?;
-    let secs = req["params"]["timeout"].as_f64().unwrap_or(0.0).clamp(0.0, 3600.0) + 15.0;
+    let secs = req["params"]["timeout"].as_f64().unwrap_or(0.0).clamp(0.0, 3600.0) + ANSWER_WAIT.as_secs_f64();
     let _ = s.set_read_timeout(Some(Duration::from_secs_f64(secs)));
     (&s).write_all(format!("{req}\n").as_bytes()).map_err(|e| e.to_string())?;
     let mut line = String::new();
