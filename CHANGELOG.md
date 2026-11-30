@@ -6,6 +6,14 @@ Versions follow [Semantic Versioning](https://semver.org): before 1.0, a new MIN
 version (0.2.0) adds features or changes settings or keys, and a new PATCH version
 (0.1.1) only fixes bugs.
 
+## [Unreleased]
+
+### Added
+
+- A GitHub repository page has a Refresh button right of its branch: the page is fetched
+  again on the same branch, the folder or file shown and the folders open in its tree
+  staying so.
+
 ## [1.3.2] - 2026-11-27
 
 ### Fixed

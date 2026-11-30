@@ -161,6 +161,8 @@ pub enum Target {
     Main,
     /// The header's branch: pick another.
     Branches,
+    /// The header's Refresh: everything fetched again.
+    Refresh,
     /// A pull request, issue, run, release or the homepage: in the browser.
     Url(String),
 }
@@ -1174,6 +1176,21 @@ fn reload(app: &mut App, repo: &str, branch: Option<String>) {
     }
 }
 
+/// The header's Refresh: everything fetched again on the same branch, the folder or file
+/// shown still shown. (Not by `switch_branch` with the branch's name: it is "" while the
+/// root has not come or failed, the case a refresh is for.)
+fn refresh(app: &mut App, repo: &str) {
+    let Some(page) = app.gh.pages.get(repo) else { return };
+    let (branch, folder, file) = (page.branch.clone(), page.folder.clone(), page.file.clone());
+    reload(app, repo, branch);
+    // The folder first, so a file shown over a subfolder does not ask for the root's
+    // About and insights while it comes.
+    show_main(app, repo, &folder);
+    if let Some(path) = file {
+        show_file(app, repo, &path);
+    }
+}
+
 /// A row of the tree: its depth, then an entry (name, path, a folder, open) or a note.
 enum TreeRow {
     Entry(String, String, bool, bool),
@@ -1223,6 +1240,7 @@ pub fn click(app: &mut App, p: Position, _double: bool) -> bool {
         Target::File(path) => show_file(app, &repo, &path),
         Target::Main => show_main(app, &repo, ""),
         Target::Branches => pick_branch(app, &repo),
+        Target::Refresh => refresh(app, &repo),
         Target::Url(u) => super::open_url(app, &u),
         Target::Symbol(line) => {
             if let Some(t) = app.active_tab() {
@@ -1277,26 +1295,35 @@ pub fn draw_frame(app: &mut App, f: &mut Frame, g: usize, repo: &str, body: Rect
     let mut hits: Vec<(Rect, Target)> = Vec::new();
     // The header: the repository (the main page), the path, the branch (to switch it).
     let mut head = vec![Span::styled(format!(" {} ", icons().gh[REPO]), Style::new().fg(P.icon_fg))];
-    let name = Span::styled(repo.to_string(), Style::new().fg(P.focus_border).bold());
-    hits.push((Rect::new(mid.x + 3, mid.y, name.width() as u16, 1), Target::Main));
-    head.push(name);
+    head.push(Span::styled(repo.to_string(), Style::new().fg(P.focus_border).bold()));
     let path = page.file.clone().unwrap_or_else(|| page.folder.clone());
     for part in path.split('/').filter(|s| !s.is_empty()) {
         head.push(Span::styled(" / ", dim));
         head.push(Span::styled(part.to_string(), Style::new().fg(P.editor_fg).bold()));
     }
+    // At the right end, Refresh (busy while anything is being fetched); the branch left of
+    // it, a cell between.
+    let busy = !page.asked.is_empty() || !page.files_asked.is_empty() || page.stats_asked || page.about_asked.is_some();
+    let refresh = format!(" {} ", icons().gh[if busy { RUNNING } else { REFRESH }]);
+    let rw = refresh.width() as u16;
+    let rr = Rect::new(mid.right().saturating_sub(rw).max(mid.x), mid.y, rw.min(mid.width), 1);
+    // The header stops a cell short of it: the hits as wide as what shows.
+    let head_w = rr.x.saturating_sub(mid.x + 1);
+    hits.push((Rect::new(mid.x + 3, mid.y, (repo.width() as u16).min(head_w.saturating_sub(3)), 1), Target::Main));
     let branch = page.branch_name();
     if !branch.is_empty() {
         let br = format!(" {} {} {} ", icons().gh[GITHUB], branch, icons().chev_down);
         let used: usize = head.iter().map(|s| s.content.width()).sum();
-        let gap = (mid.width as usize).saturating_sub(used + br.width() + 1);
+        let gap = (mid.width as usize).saturating_sub(used + br.width() + 1 + rw as usize);
         let bx = mid.x + (used + gap) as u16;
-        let r = Rect::new(bx, mid.y, (br.width() as u16).min(mid.right().saturating_sub(bx)), 1);
+        let r = Rect::new(bx, mid.y, (br.width() as u16).min(rr.x.saturating_sub(bx + 1)), 1);
         head.push(Span::raw(" ".repeat(gap)));
         head.push(Span::styled(br, crate::ui::kit::look_at(crate::ui::kit::Look::Secondary, r)));
         hits.push((r, Target::Branches));
     }
-    f.render_widget(Line::from(head), Rect::new(mid.x, mid.y, mid.width, 1));
+    f.render_widget(Line::from(head), Rect::new(mid.x, mid.y, head_w, 1));
+    crate::ui::kit::icon_button(f, rr, &refresh, P.editor_bg, false);
+    hits.push((rr, Target::Refresh));
     // Then the file's last commit, or (the main page) the branch's latest.
     let now = crate::scm::now();
     let last = match &page.file {

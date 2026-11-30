@@ -7498,6 +7498,78 @@ fn a_repository_page_has_a_main_page_a_tree_a_files_code_and_a_branch_to_switch(
     fs::remove_dir_all(&root).unwrap();
 }
 
+#[test]
+fn a_repository_pages_refresh_fetches_it_again_on_its_branch_and_keeps_the_file_shown() {
+    use crate::github::page::Target;
+    let root = repo("gh-refresh");
+    let fake = std::env::temp_dir().join(format!("termcode-fake-gh-refresh-{}", std::process::id()));
+    fs::create_dir_all(&fake).unwrap();
+    let mut app = App::new(root.clone(), None);
+    app.gh.bin = fake_gh(&fake);
+    app.gh.pictures = fake.join("pictures"); // its own: the other page test's are in use
+    let mut t = Terminal::new(TestBackend::new(170, 40)).unwrap();
+    crate::github::page::open(&mut app, "tester/proj", true);
+    gh_settle(&mut app, &|a| a.gh.pages.get("tester/proj").is_some_and(|p| p.dirs.contains_key("")));
+    crate::github::page::switch_branch(&mut app, "tester/proj", "dev");
+    gh_settle(&mut app, &|a| a.gh.pages["tester/proj"].dirs.contains_key(""));
+    screen(&mut app, &mut t);
+    let hit = |app: &App, want: &Target| app.gh.hits.page.iter().rev().find(|(_, t)| t == want).map(|(r, _)| *r).unwrap_or_else(|| panic!("{want:?}"));
+    let press = |app: &mut App, r: Rect| mouse(app, MouseEventKind::Down(MouseButton::Left), r.x + 1, r.y);
+    let r = hit(&app, &Target::File("DEV.md".into()));
+    press(&mut app, r);
+    gh_settle(&mut app, &|a| a.docs.contains_key("repo:tester/proj"));
+    let s = screen(&mut app, &mut t);
+    // Right of the branch, a cell between.
+    let (branch, refresh) = (hit(&app, &Target::Branches), hit(&app, &Target::Refresh));
+    assert!(refresh.y == branch.y && refresh.x == branch.right() + 1, "{branch:?} {refresh:?}: {s}");
+    // src opened in the tree: still open after, and fetched again.
+    let r = hit(&app, &Target::Folder("src".into()));
+    press(&mut app, r);
+    gh_settle(&mut app, &|a| a.gh.pages["tester/proj"].dirs.contains_key("src"));
+    let log = || fs::read_to_string(fake.join("gh.log")).unwrap();
+    fs::write(fake.join("gh.log"), "").unwrap();
+    press(&mut app, refresh);
+    let page = &app.gh.pages["tester/proj"];
+    assert!(!app.docs.contains_key("repo:tester/proj") && !page.dirs.contains_key(""), "fetched again, not kept");
+    assert_eq!((page.branch.as_deref(), page.file.as_deref()), (Some("dev"), Some("DEV.md")), "its branch and file kept");
+    assert!(page.open.contains("src"), "the tree's open folders stay open");
+    let dirs = |a: &App| ["", "src"].iter().all(|d| a.gh.pages["tester/proj"].dirs.contains_key(*d));
+    gh_settle(&mut app, &|a| a.docs.contains_key("repo:tester/proj") && dirs(a));
+    let l = log();
+    assert!(l.contains("\"dev:\"") && l.contains("\"dev:src\"") && l.contains("\"dev:DEV.md\""), "{l}");
+    let s = screen(&mut app, &mut t);
+    assert!(s.contains("tester/proj / DEV.md") && s.contains(" dev ") && s.contains("fn main() {}"), "{s}");
+    // A folder shown: shown after it too, fetched again.
+    let r = hit(&app, &Target::Main);
+    press(&mut app, r);
+    screen(&mut app, &mut t);
+    let r = hit(&app, &Target::Into("src".into()));
+    press(&mut app, r);
+    gh_settle(&mut app, &|a| a.gh.pages["tester/proj"].stats.is_some() && a.gh.pages["tester/proj"].about.is_some());
+    screen(&mut app, &mut t);
+    fs::write(fake.join("gh.log"), "").unwrap();
+    press(&mut app, refresh);
+    let page = &app.gh.pages["tester/proj"];
+    assert_eq!((page.folder.as_str(), page.file.as_deref()), ("src", None), "its folder kept");
+    gh_settle(&mut app, &dirs);
+    let s = screen(&mut app, &mut t);
+    assert!(log().contains("\"dev:src\"") && s.contains("tester/proj / src"), "{s}");
+    // A file shown over src: the root's About and insights not asked for while it comes.
+    let r = hit(&app, &Target::File("DEV.md".into()));
+    press(&mut app, r);
+    gh_settle(&mut app, &|a| a.docs.contains_key("repo:tester/proj"));
+    fs::write(fake.join("gh.log"), "").unwrap();
+    press(&mut app, refresh);
+    screen(&mut app, &mut t); // "Loading DEV.md…"
+    gh_settle(&mut app, &|a| a.docs.contains_key("repo:tester/proj"));
+    let page = &app.gh.pages["tester/proj"];
+    assert_eq!((page.folder.as_str(), page.file.as_deref()), ("src", Some("DEV.md")));
+    let l = log();
+    assert!(l.contains("\"dev:DEV.md\"") && !l.contains("stargazerCount") && !l.contains("homepageUrl"), "{l}");
+    let _ = fs::remove_dir_all(&fake);
+    fs::remove_dir_all(&root).unwrap();
+}
+
 
 #[test]
 fn symlinks_carry_an_arrow_and_their_tooltip_says_where_they_point() {
