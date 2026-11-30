@@ -37,6 +37,8 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
 - A GitHub repository page switched to another branch and back keeps only what the last
   fetch brought, its spinner turning until all of it came: a reply from before could land
   after a newer one and replace it, or stop the spinner early.
+- git's window no longer opens empty after git gave up on it: when termcode took 15 s or
+  more to answer, git paged with its own pager, and the window came up later anyway.
 
 ## [1.3.2] - 2026-11-27
 

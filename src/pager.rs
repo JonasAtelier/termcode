@@ -301,6 +301,8 @@ fn feed_as(app: &mut App, p: &Value, headless: bool) -> Result<Value, String> {
         Some(id) => id,
         // That command's assist key off since its terminal started, or no one to see the window: git's own pager.
         None if headless || p["command"].as_str().is_some_and(|c| !app.settings.git_assisted(c)) => return Ok(json!({"open": false, "want": false, "off": true})),
+        // termcode was too slow: its pager gave up and runs git's own.
+        None if crate::api::late(p) => return Ok(json!({"open": false, "want": false, "late": true})),
         None => {
             let id = NEXT.fetch_add(1, Ordering::SeqCst) + 1;
             let s = |k: &str| p[k].as_str().unwrap_or("").to_string();
@@ -737,7 +739,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         let r = crate::api::rpc(sock, &json!({"jsonrpc": "2.0", "id": 1, "method": "pager.feed", "params": p}))?;
         r.get("result").cloned().ok_or_else(|| r["error"]["message"].as_str().unwrap_or("refused").to_string())
     };
-    let Some((sock, first)) = sock.and_then(|s| feed(&s, json!({"title": title, "branch": branch, "repo": repo, "command": command, "text": ""})).ok().map(|r| (s, r))) else { return fallback() };
+    let mut open = json!({"title": title, "branch": branch, "repo": repo, "command": command, "text": ""});
+    crate::api::stamp(&mut open);
+    let Some((sock, first)) = sock.and_then(|s| feed(&s, open).ok().map(|r| (s, r))) else { return fallback() };
     if first["open"] != true {
         return fallback();
     }
@@ -1242,6 +1246,18 @@ mod tests {
         assert_eq!(r, json!({"open": false, "want": false, "off": true}), "no one to see the window");
         assert!(app.pager.is_none(), "no window");
         assert_eq!(feed_as(&mut app, &json!({"title": "git log", "text": ""}), true).unwrap()["off"], true, "with no command too");
+    }
+
+    #[test]
+    fn a_first_feed_its_pager_gave_up_on_opens_no_window() {
+        let mut app = app();
+        let mut p = json!({"title": "git log", "command": "log", "text": ""});
+        crate::api::stamp(&mut p); // as `run` sends it
+        let mut gave_up = p.clone();
+        gave_up["sent"] = json!(crate::api::mono_ms().saturating_sub(crate::api::ANSWER_WAIT.as_millis() as u64));
+        assert_eq!(feed(&mut app, &gave_up).unwrap(), json!({"open": false, "want": false, "late": true}));
+        assert!(app.pager.is_none(), "no window that nobody feeds");
+        assert_eq!(feed(&mut app, &p).unwrap()["open"], true, "in time: the window");
     }
 
     #[test]
