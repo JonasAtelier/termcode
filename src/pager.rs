@@ -67,8 +67,9 @@ pub struct Pager {
     rows: Vec<(usize, usize)>,
     /// The last search: its text, forward.
     search: Option<(String, bool)>,
-    /// What is being typed after / ? or &.
+    /// What is being typed after / ? or &, and its caret as chars from the end (`kit::line_caret`).
     input: Option<(char, String)>,
+    input_back: usize,
     /// A forward search past what has come: the shown line it goes on from.
     pending: Option<usize>,
     /// G: the end, as far as it goes.
@@ -106,6 +107,7 @@ impl Pager {
             rows: Vec::new(),
             search: None,
             input: None,
+            input_back: 0,
             pending: None,
             to_end: false,
             count: String::new(),
@@ -339,11 +341,10 @@ pub fn key(app: &mut App, k: KeyEvent) {
             }
             KeyCode::Esc => pg.input = None,
             KeyCode::Backspace if text.is_empty() => pg.input = None,
-            KeyCode::Backspace => {
-                text.pop();
+            // The prompt's own keys, at its caret.
+            _ => {
+                crate::ui::kit::line_key(text, &mut pg.input_back, k);
             }
-            KeyCode::Char(c) if !ctrl => text.push(c),
-            _ => {}
         }
         return;
     }
@@ -579,6 +580,11 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     pg.rows = rows;
     status(f, pg, inner, base, dim);
     crate::ui::cover();
+    // Typing after / ? or &: the cursor at the prompt's caret, after its mark.
+    if let Some((_, t)) = &pg.input {
+        let w = unicode_width::UnicodeWidthStr::width(&t[..crate::ui::kit::line_caret(t, pg.input_back)]);
+        crate::ui::caret(((inner.x + 1 + w as u16).min(inner.right().saturating_sub(1)), inner.bottom() - 1));
+    }
 }
 
 /// less's prompt: what is typed, a message, (END), or ":"; where it is on the right.
@@ -1270,6 +1276,27 @@ mod tests {
         let Reply::Now(v) = crate::api::respond(&mut app, &req, &outsider, true) else { panic!("answered at once") };
         assert!(v["error"]["message"].as_str().unwrap().contains("only from this termcode's terminals"));
         assert!(app.pager.is_none());
+    }
+
+    #[test]
+    fn the_search_prompt_moves_its_caret_and_shows_it() {
+        let mut app = app();
+        open(&mut app, &log(3));
+        press(&mut app, KeyCode::Char('/'));
+        typed(&mut app, "ab");
+        press(&mut app, KeyCode::Left);
+        typed(&mut app, "x");
+        press(&mut app, KeyCode::Home);
+        typed(&mut app, "y");
+        press(&mut app, KeyCode::End);
+        key(&mut app, KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
+        typed(&mut app, "z");
+        assert_eq!(pg(&app).input.as_ref().map(|i| i.1.as_str()), Some("zyaxb"));
+        let mut t = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        t.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
+        let b = t.backend().buffer();
+        let at = b.area.positions().find(|p| b[*p].symbol() == "/" && b[(p.x + 1, p.y)].symbol() == "z").expect("the prompt");
+        assert_eq!(t.get_cursor_position().unwrap(), Position::new(at.x + 2, at.y), "the cursor after the z");
     }
 }
 
