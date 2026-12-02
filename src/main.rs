@@ -33,6 +33,7 @@ mod api;
 mod rpc;
 mod mcp;
 mod ext;
+mod font;
 mod serial;
 mod settingsgraphics;
 mod programmer;
@@ -83,6 +84,7 @@ Open PATH like `code PATH`, in this terminal; quitting returns to the shell.
   api METHOD [JSON] call a running termcode's API (`termcode api --help`)
   mcp               the API as an MCP server on stdio, for agents (`termcode mcp --help`)
   ext COMMAND       install, list, remove or start an extension (`termcode ext --help`)
+  font COMMAND      install, list or remove a font, or set your terminal's (`termcode font --help`)
   pager             git's pager in termcode's terminal (Settings, Assist Key): a window
   git-editor        git's editor there: commit messages and rebase's todo in the Commit popup
   --headless        no terminal: driven through the API alone (--api-stdio: on stdio too)
@@ -98,6 +100,7 @@ enum Cmd {
     Api(Vec<String>),
     Mcp(Vec<String>),
     Ext(Vec<String>),
+    Font(Vec<String>),
     Pager(Vec<String>),
     GitEditor(Vec<String>),
     Headless { path: Option<String>, stdio: bool },
@@ -114,6 +117,9 @@ fn parse_args(args: &[String]) -> Result<Cmd, String> {
         }
         if a == "ext" {
             return Ok(Cmd::Ext(rest.to_vec()));
+        }
+        if a == "font" {
+            return Ok(Cmd::Font(rest.to_vec()));
         }
         if a == "pager" {
             return Ok(Cmd::Pager(rest.to_vec()));
@@ -177,6 +183,7 @@ fn main() -> ExitCode {
         Cmd::Api(args) => api::cli(&args),
         Cmd::Mcp(args) => mcp::run(&args),
         Cmd::Ext(args) => ext::cli(&args),
+        Cmd::Font(args) => font::cli(&args),
         Cmd::Pager(args) => pager::run(&args),
         Cmd::GitEditor(args) => gitedit::run(&args),
         Cmd::Headless { path, stdio } => {
@@ -661,6 +668,7 @@ mod tests {
         assert_eq!(a(&["--headless", "src"]), Ok(Cmd::Headless { path: Some("src".into()), stdio: false }));
         assert_eq!(a(&["--api-stdio"]), Ok(Cmd::Headless { path: None, stdio: true }), "stdio implies headless");
         assert_eq!(a(&["mcp", "--to", "12"]), Ok(Cmd::Mcp(vec!["--to".into(), "12".into()])));
+        assert_eq!(a(&["font", "set", "termcode-mono"]), Ok(Cmd::Font(vec!["set".into(), "termcode-mono".into()])));
         assert_eq!(a(&["git-editor", "--command", "commit", ".git/COMMIT_EDITMSG"]), Ok(Cmd::GitEditor(vec!["--command".into(), "commit".into(), ".git/COMMIT_EDITMSG".into()])));
     }
 

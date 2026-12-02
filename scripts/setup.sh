@@ -128,12 +128,13 @@ fi
 if fc-list 2>/dev/null | grep -qi "JetBrainsMono Nerd"; then
     note "Font: JetBrainsMono Nerd Font is installed."
 else
-    note "Font: JetBrainsMono Nerd Font into ~/.local/share/fonts (icons as in VS Code; Ghostty needs none)."
+    note "Font: JetBrainsMono Nerd Font into ~/.local/share/fonts/termcode (icons as in VS Code; Ghostty needs none)."
     if part font "Install it?" y; then
         apt_install unzip fontconfig
-        run "tmp=\$(mktemp -d) && curl -fsSLo \"\$tmp/f.zip\" https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip && mkdir -p \"\$HOME/.local/share/fonts/JetBrainsMonoNerd\" && unzip -oq \"\$tmp/f.zip\" '*.ttf' -d \"\$HOME/.local/share/fonts/JetBrainsMonoNerd\" && rm -rf \"\$tmp\" && fc-cache -f"
+        # Downloaded here; termcode checks and installs it (termcode font install).
+        run "tmp=\$(mktemp -d) && curl -fsSLo \"\$tmp/JetBrainsMono.zip\" https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip && termcode font install \"\$tmp/JetBrainsMono.zip\" --yes && rm -rf \"\$tmp\""
         DONE="$DONE font"
-        LATER="$LATER\n  - Pick \"JetBrainsMono Nerd Font\" as your terminal's font (not needed in Ghostty)."
+        LATER="$LATER\n  - Make it your terminal's font (not needed in Ghostty): termcode font set \"JetBrainsMono Nerd Font Mono\"."
     fi
 fi
 

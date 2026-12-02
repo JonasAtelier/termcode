@@ -1636,6 +1636,7 @@ dependencies = [
  "similar",
  "syn 2.0.119",
  "syntect",
+ "ttf-parser",
  "unicode-width",
  "vt100",
 ]

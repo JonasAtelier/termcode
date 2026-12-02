@@ -27,21 +27,14 @@ cargo install termcode --locked
 termcode .
 ```
 
-**Optional file and folder icons.** To install JetBrainsMono Nerd Font Mono for your Linux user, run these commands with `curl`, `unzip` and `fontconfig` installed.
+**Optional file and folder icons.** Download `JetBrainsMono.zip` from [Nerd Fonts](https://www.nerdfonts.com/font-downloads), then install it for your user and make it your terminal’s font. Installing from a zip needs `unzip`, and on Linux `fontconfig`.
 
 ```sh
-font_dir="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/JetBrainsMonoNerd"
-font_zip=$(mktemp) &&
-  curl -fL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip -o "$font_zip" &&
-  mkdir -p "$font_dir" &&
-  unzip -jn "$font_zip" 'JetBrainsMonoNerdFontMono-*.ttf' -d "$font_dir" &&
-  fc-cache -f "$font_dir" &&
-  rm "$font_zip"
+termcode font install ~/Downloads/JetBrainsMono.zip
+termcode font set "JetBrainsMono Nerd Font Mono"
 ```
 
-You can also download the archive and install `JetBrainsMonoNerdFontMono-Regular.ttf` with your font viewer. [Nerd Fonts downloads](https://www.nerdfonts.com/font-downloads)
-
-Restart termcode and leave **Settings → Icons** on `auto`. If icons appear as boxes, select **JetBrainsMono Nerd Font Mono** in your terminal’s font settings.
+Restart termcode and leave **Settings → Icons** on `auto`. See [Fonts](#fonts) for what `set` changes.
 
 Git enables Source Control and ripgrep (`rg`) enables project search. Press **Ctrl+P** to open a file, **Ctrl+S** to save, **F1** to see commands and **Ctrl+Q** to quit. To open directly at a line, run `termcode README.md:12`.
 
@@ -167,6 +160,15 @@ The **+** view lists installed, built-in and suggested views. Install from a Git
 ![The + view filtered to serial shows Serial (xcomm) under Recommended with an Install button.](doc/media/serial-extension.png)
 <!-- /dev -->
 
+## Fonts
+
+Your terminal draws termcode’s text with its own font, so `termcode font` installs fonts for your user and sets the terminal’s font. Termcode Mono, termcode’s own monospace font, is built in: `termcode font install termcode-mono`.
+
+- `termcode font install FILE|ZIP|FOLDER` takes the monospace `.ttf` and `.otf` fonts of a file, a `.zip` or a folder you downloaded, with their license file. It does not take `.woff`, `.woff2`, `.ttc` or `.tar.xz`.
+- `termcode font list` shows the fonts termcode installed and marks your terminal’s font.
+- `termcode font set NAME|FAMILY` edits Ghostty’s or kitty’s config after showing you the change, and keeps the old file as `.bak`. Then reload the terminal’s config: **Ctrl+Shift+,** in Ghostty, **Ctrl+Shift+F5** in kitty (Linux defaults). For other terminals, it prints the setting to add. Add `--terminal ghostty` or `--terminal kitty` when termcode cannot tell which one you use, as in termcode’s own terminal.
+- `termcode font remove NAME` deletes a font termcode installed, unless it is your terminal’s font.
+
 ## Help and settings
 
 **Ctrl+,** opens Settings. The Debian package includes `man termcode`. For more shortcuts, previews and troubleshooting, see the [0.4.0 user guide](https://github.com/JonasAtelier/termcode/blob/v0.4.0/README.md).
@@ -185,7 +187,7 @@ From this checkout on Linux, run `cargo run -- .`. To register it with herdr 0.9
 © 2026 JonasAtelier · [GPL-3.0 license](LICENSE)
 <!-- /dev -->
 
-Default colors come from Microsoft’s VS Code and file icons from Jesse Weed’s Seti UI, both under MIT. The Debian package includes its terms and dependency licenses in `/usr/share/doc/termcode/copyright` and `/usr/share/doc/termcode/THIRD-PARTY-LICENSES`.
+Default colors come from Microsoft’s VS Code and file icons from Jesse Weed’s Seti UI, both under MIT. Termcode Mono is under the SIL Open Font License 1.1, with Reserved Font Name “Termcode Mono” (`assets/fonts/OFL.txt`, installed beside the font). The Debian package includes its terms and dependency licenses in `/usr/share/doc/termcode/copyright` and `/usr/share/doc/termcode/THIRD-PARTY-LICENSES`.
 
 ## macOS (experimental)
 

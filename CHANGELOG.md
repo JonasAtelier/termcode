@@ -22,6 +22,15 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
 - A GitHub repository page has a Refresh button right of its branch: the page is fetched
   again on the same branch, the folder or file shown and the folders open in its tree
   staying so.
+- `termcode font install|list|remove|set`: your terminal's font from the command line.
+  `install` takes the monospace (fixed-pitch) .ttf and .otf fonts of a file, a .zip or a
+  folder you downloaded (not .woff, .woff2, .ttc or .tar.xz), their license file with them,
+  into ~/.local/share/fonts/termcode; Termcode Mono, termcode's own font (SIL OFL 1.1), is
+  built in as `termcode-mono`. `set` shows the change to Ghostty's or kitty's config, asks,
+  keeps the old file as .bak, and tells you how to reload the terminal (it signals none);
+  other terminals get the line to add. `remove` refuses the font your terminal uses
+  (Ghostty's or kitty's when it cannot tell which terminal it is in). The README's Nerd
+  Font steps are now these two commands.
 
 ### Changed
 

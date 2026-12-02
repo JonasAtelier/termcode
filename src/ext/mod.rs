@@ -15,7 +15,7 @@ mod install;
 mod manager;
 mod process;
 
-pub use install::cli;
+pub use install::{cli, confirm};
 pub use manager::{decided, removed};
 #[cfg(test)]
 pub use process::{test_ext, test_ext_panels};

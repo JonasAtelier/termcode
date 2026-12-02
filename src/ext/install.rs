@@ -98,7 +98,7 @@ pub fn describe(m: &Manifest) -> Vec<String> {
 }
 
 /// Asks on the terminal; false without one (and no --yes).
-fn confirm(q: &str, yes: bool) -> bool {
+pub fn confirm(q: &str, yes: bool) -> bool {
     use std::io::{BufRead, IsTerminal, Write};
     if yes {
         return true;

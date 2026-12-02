@@ -48,6 +48,9 @@ text() { sed -e 's/^$/./' -e 's/^/ /' "$1"; }
     text assets/vscode_LICENSE.txt
     printf '\nFiles: assets/cpptools_dark_vs_new.json\nCopyright: Microsoft Corporation\nLicense: MIT\n'
     text assets/cpptools_LICENSE.txt
+    # Termcode Mono, built in for `termcode font install termcode-mono`.
+    printf '\nFiles: assets/fonts/*\nCopyright: 2026 The Termcode Mono Project Authors\nLicense: OFL-1.1\n'
+    text assets/fonts/OFL.txt
 } > target/copyright
 
 for target in $TARGETS; do
