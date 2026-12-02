@@ -791,7 +791,7 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
     };
     v.fit = fit_scale;
     let scale = v.scale.unwrap_or(fit_scale);
-    let center = v.center;
+    let (center, mtime) = (v.center, v.mtime);
     let (pos, (doc_w, total)) = sizes.as_deref().map_or((Vec::new(), (0.0, 0.0)), |s| layout(s, spread));
     // One page or two a row: the view stays at its page (unless moved since).
     if spread != v.spread && !pos.is_empty() && v.geo.is_none_or(|g| g.scroll == v.scroll) {
@@ -859,7 +859,8 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
         (Kind::Image, Some(u), _) => {
             let Some(Some(Ok((src, size)))) = app.media.views.get(key).map(|v| v.img.clone()) else { return };
             let ppu = src.width() as f32 / size.0 as f32;
-            let key_d = digest((key, Arc::as_ptr(&src) as usize, scale.to_bits(), center.0.to_bits(), center.1.to_bits(), (pw, ph), bg.0));
+            // The file's mtime too: a picture decoded again may sit where the old one did.
+            let key_d = digest((key, mtime, Arc::as_ptr(&src) as usize, scale.to_bits(), center.0.to_bits(), center.1.to_bits(), (pw, ph), bg.0));
             picture(app, f, area, slot, key_d, |w, h| compose(&src, ppu, u, scale, center, (w, h), bg));
         }
         (Kind::Pdf, Some(_), Some(sizes)) => {
@@ -893,7 +894,7 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
                 let v = app.media.views.get_mut(key).expect("started");
                 let shown: Vec<Shown> = srcs.iter().map(|(i, s)| (*i, s.as_ref().map(|s| scaled(v, *i, s, sizes[*i], scale)))).collect();
                 let ptrs: Vec<(usize, usize)> = shown.iter().map(|(i, s)| (*i, s.as_ref().map_or(0, |a| Arc::as_ptr(a) as usize))).collect();
-                let key_d = digest((key, &ptrs, scale.to_bits(), origin, spread, (pw, ph), bg.0, lit.iter().map(|(p, b, t)| (*p, b.map(f32::to_bits), t.0)).collect::<Vec<_>>()));
+                let key_d = digest((key, mtime, &ptrs, scale.to_bits(), origin, spread, (pw, ph), bg.0, lit.iter().map(|(p, b, t)| (*p, b.map(f32::to_bits), t.0)).collect::<Vec<_>>()));
                 picture(app, f, area, slot, key_d, |w, h| compose_pages(&shown, &sizes, &pos, scale, origin, (w, h), bg, &lit));
             }
             // The scrollbar, in points.
