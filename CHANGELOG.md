@@ -84,6 +84,8 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   and the next again (the search let go, as when it finds some): they did nothing.
 - A picture or a PDF, a PDF's pages and Find's words no longer wait for the loop's next look
   once ready: with no key pressed and the mouse still, it came up to 2 s (5 s headless) later.
+- A paste goes into Quick Open (Ctrl+P) and the command palette (F1): its first line, at the
+  caret, and the list finds again. It was dropped.
 
 ## [1.3.2] - 2026-11-27
 

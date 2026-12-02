@@ -5329,6 +5329,21 @@ fn breadcrumbs_show_the_path_and_symbols_and_open_go_to_symbol() {
 }
 
 #[test]
+fn a_paste_goes_into_quick_open_at_its_caret_and_finds_again() {
+    let root = repo("quick-paste");
+    let mut app = App::new(root.clone(), None);
+    key(&mut app, KeyCode::Char('p'), KeyModifiers::CONTROL);
+    typ(&mut app, "mrs");
+    key(&mut app, KeyCode::Left, KeyModifiers::NONE);
+    key(&mut app, KeyCode::Left, KeyModifiers::NONE);
+    app.paste_text("ain.\nnot this line");
+    let q = app.quick.as_ref().unwrap();
+    assert_eq!(q.query, "main.rs", "its first line, at the caret");
+    assert_eq!(q.items.first().map(String::as_str), Some("src/main.rs"), "{:?}", q.items);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn quick_open_goes_to_a_line_and_the_palette_lists_it_first_after() {
     let root = repo("goto-line");
     fs::write(root.join("a.txt"), (1..=50).map(|i| format!("line {i}\n")).collect::<String>()).unwrap();

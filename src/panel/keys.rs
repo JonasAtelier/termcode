@@ -804,8 +804,13 @@ impl App {
         if self.settings_dlg.is_some() {
             return crate::settingsui::paste(self, text);
         }
-        if self.prompt.is_some() || self.quick.is_some() {
+        if self.prompt.is_some() {
             return;
+        }
+        // Quick Open and the palette: the first line, at the caret, found again.
+        if let Some(q) = self.quick.as_mut() {
+            q.query.insert_str(crate::ui::kit::line_caret(&q.query, q.back), text.lines().next().unwrap_or(""));
+            return self.quick_refilter();
         }
         if let Some(r) = self.rename.as_mut() {
             return r.paste(text);
