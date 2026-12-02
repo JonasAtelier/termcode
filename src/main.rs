@@ -35,6 +35,7 @@ mod mcp;
 mod ext;
 mod font;
 mod serial;
+mod settingsfont;
 mod settingsgraphics;
 mod programmer;
 mod symbols;

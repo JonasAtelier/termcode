@@ -31,6 +31,14 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   other terminals get the line to add. `remove` refuses the font your terminal uses
   (Ghostty's or kitty's when it cannot tell which terminal it is in). The README's Nerd
   Font steps are now these two commands.
+- Settings, **Fonts**: your terminal's font from a list of your monospace fonts
+  (fontconfig's, termcode's own marked, the terminal's chosen), five at a time; typing finds
+  one, the wheel and the arrows go through them. Below it, a picture of the font chosen,
+  drawn with it at your terminal's size, in Ghostty and kitty (elsewhere a line says so).
+  **Use in Ghostty** (or kitty) shows the change `font set` makes and writes it once you
+  agree (the old file kept as .bak; not written if the file changed meanwhile), then tells
+  you how to reload the config. A terminal termcode cannot tell gets the lines to add.
+  Install and remove stay `termcode font` commands.
 - Long options may be abbreviated to any unique prefix, as GNU tools allow:
   `termcode --vers`, `termcode font --he`, `font set NAME --term ghostty`. A prefix of more
   than one is an error naming them: `option '--he' is ambiguous: --headless, --help`.

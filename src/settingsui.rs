@@ -4,6 +4,7 @@ use crate::ui::kit::Look;
 use crate::panel::{App, Doc, Drag};
 use crate::parse::Chord;
 use crate::settings::{self, Settings};
+use crate::settingsfont::FontPage;
 use crate::theme::{icons, Rgba, P};
 use crate::ui::{fill, popup_block};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -13,7 +14,10 @@ use serde_json::{Map, Value};
 use unicode_width::UnicodeWidthStr;
 
 const CATEGORIES: &[&str] =
-    &["Appearance", "Layout", "Editor", "Minimap", "Indent Rainbow", "Files & Session", "Source Control", "Keys", "API", "Assist Key"];
+    &["Appearance", "Layout", "Editor", "Minimap", "Indent Rainbow", "Files & Session", "Source Control", "Keys", "API", "Assist Key", "Fonts"];
+
+/// The terminal's font: a page of its own (settingsfont.rs), not settings.json's.
+const FONTS: usize = 10;
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -415,6 +419,8 @@ pub struct Dialog {
     query: String,
     /// The quick keys' keyboard while it has the keys (the arrows choose a key).
     board: Option<Board>,
+    /// The Fonts page, made when it first shows.
+    fonts: Option<FontPage>,
 }
 
 fn toggles(app: &App) -> [bool; 5] {
@@ -462,6 +468,7 @@ pub fn open(app: &mut App) {
                 palette: None,
                 query: String::new(),
                 board: None,
+                fonts: None,
             });
         }
     }
@@ -482,6 +489,11 @@ impl Dialog {
             .filter(|(_, f)| if q.is_empty() { f.category == self.category } else { found(f, &q) })
             .map(|(i, _)| i)
             .collect()
+    }
+
+    /// The Fonts page shows (its category, no search).
+    fn fonts_page(&self) -> bool {
+        self.category == FONTS && self.query.trim().is_empty()
     }
 
     /// The setting was set (it is in the settings file), not left at its default.
@@ -717,10 +729,14 @@ impl Dialog {
         self.scroll = 0;
         self.dropdown = None;
         self.focus = Focus::Categories;
+        if let Some(p) = self.fonts.as_mut() {
+            p.close_popups();
+        }
     }
 
     fn tab(&mut self, back: bool) {
-        let count = self.rows().len();
+        // The Fonts page: its controls in place of settings.
+        let count = if self.fonts_page() { self.fonts.as_ref().map_or(1, FontPage::controls) } else { self.rows().len() };
         // Search, the categories, each setting, Apply, Save; round again.
         let current = match self.focus {
             Focus::Search => 0,
@@ -793,6 +809,13 @@ impl Dialog {
             }
             return true;
         }
+        // The Fonts page's list or question: every key theirs.
+        if self.fonts_page() && self.fonts.as_ref().is_some_and(FontPage::modal) {
+            if let Some(p) = self.fonts.as_mut() {
+                p.key(k, &mut self.selected);
+            }
+            return true;
+        }
         if self.board.is_some() {
             self.board_key(k);
             return true;
@@ -817,6 +840,24 @@ impl Dialog {
             return true;
         }
         if self.focus == Focus::Search && self.search_key(k) {
+            return true;
+        }
+        // The Fonts page (no settings.json rows): its controls, else the window's keys.
+        if self.fonts_page() {
+            if self.focus == Focus::Fields && self.fonts.get_or_insert_with(FontPage::load).key(k, &mut self.selected) {
+                return true;
+            }
+            match k.code {
+                KeyCode::Esc => return self.close(app),
+                KeyCode::Tab | KeyCode::BackTab => self.tab(k.code == KeyCode::BackTab || k.modifiers.contains(KeyModifiers::SHIFT)),
+                KeyCode::Up if self.focus == Focus::Categories => self.category((self.category + CATEGORIES.len() - 1) % CATEGORIES.len()),
+                KeyCode::Down if self.focus == Focus::Categories => self.category((self.category + 1) % CATEGORIES.len()),
+                KeyCode::Right | KeyCode::Enter if self.focus == Focus::Categories => (self.focus, self.selected) = (Focus::Fields, 0),
+                KeyCode::Enter | KeyCode::Char(' ') if matches!(self.focus, Focus::Apply | Focus::Save) => {
+                    self.apply(app, self.focus == Focus::Save);
+                }
+                _ => {}
+            }
             return true;
         }
         let rows = self.rows();
@@ -1036,6 +1077,9 @@ impl Dialog {
         if self.confirm {
             return;
         }
+        if self.fonts_page() && self.fonts.as_mut().is_some_and(|p| p.paste(text)) {
+            return;
+        }
         let Some(e) = self.edit.as_mut() else {
             return;
         };
@@ -1063,6 +1107,11 @@ impl Dialog {
 
     fn mouse(&mut self, app: &mut App, m: MouseEvent) -> bool {
         let p = Position::new(m.column, m.row);
+        // The wheel over the Fonts page's open list goes through it.
+        let wheel = matches!(m.kind, MouseEventKind::ScrollUp | MouseEventKind::ScrollDown);
+        if wheel && !self.confirm && self.fonts_page() && self.fonts.as_mut().is_some_and(|f| f.wheel(p, m.kind == MouseEventKind::ScrollDown)) {
+            return true;
+        }
         match m.kind {
             MouseEventKind::Up(MouseButton::Left) => {
                 self.drag = None;
@@ -1084,6 +1133,20 @@ impl Dialog {
                         return self.confirm_action(app, *action);
                     }
                     return true;
+                }
+                // The Fonts page: its list or question takes the click; its controls theirs.
+                if self.fonts_page() {
+                    if let Some(f) = self.fonts.as_mut() {
+                        if f.modal() {
+                            f.click(p);
+                            return true;
+                        }
+                        if let Some(n) = f.control_at(p) {
+                            (self.focus, self.selected) = (Focus::Fields, n);
+                            f.activate(n);
+                            return true;
+                        }
+                    }
                 }
                 if self.hits.close.contains(p) {
                     return self.close(app);
@@ -1348,19 +1411,21 @@ pub fn draw(app: &mut App, f: &mut Frame) {
             break;
         }
         let n = FIELDS.iter().filter(|f| f.category == i && (q.is_empty() || found(f, &q))).count();
+        // Fonts has a page, not settings: no count.
+        let page = i == FONTS && q.is_empty();
         let row = Rect::new(r.x + 1, y, nav_w - 1, 1);
         let current = i == d.category && q.is_empty();
         let style = if current && d.focus == Focus::Categories {
             active
         } else if current {
             st.bg(P.list_inactive_bg).add_modifier(Modifier::BOLD)
-        } else if n == 0 {
+        } else if n == 0 && !page {
             dim
         } else {
             st
         };
         fill(f, row, style.bg.unwrap_or(P.widget_bg));
-        let count = format!("{n} ");
+        let count = if page { String::new() } else { format!("{n} ") };
         // The name cut (with "…") before its count, a blank between them.
         let room = (row.width as usize).saturating_sub(count.width() + 1);
         text(f, Rect::new(row.x, y, room as u16, 1), &format!(" {label}"), style);
@@ -1391,7 +1456,11 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     content = Rect::new(content.x, content.y + 2, content.width, content.height.saturating_sub(2));
     d.hits.content = content;
     let mut keyboard = None;
-    if rows.is_empty() {
+    if rows.is_empty() && d.fonts_page() {
+        let focus = (d.focus == Focus::Fields).then_some(d.selected);
+        let pictures = !d.confirm;
+        d.fonts.get_or_insert_with(FontPage::load).draw(f, content, focus, &mut d.graphics, pictures);
+    } else if rows.is_empty() {
         text(f, Rect::new(content.x, content.y, content.width, 1), "No settings found.", dim);
     } else {
         d.selected = d.selected.min(rows.len() - 1);
@@ -1535,9 +1604,22 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     }
     // The footer: the setting's key and what last happened; the keys; Apply and Save.
     let key = rows.get(d.selected).map(|&row| FIELDS[row].key.replace('/', ".")).unwrap_or_default();
-    let line1 = if d.note.is_empty() { key } else { format!("{key}  ·  {}", d.note) };
+    let line1 = if d.fonts_page() {
+        // Save, beside it, saves settings.json: not the font.
+        "Use writes the terminal's config; Apply and Save are for the other settings.".to_string()
+    } else if d.note.is_empty() || key.is_empty() {
+        format!("{key}{}", d.note)
+    } else {
+        format!("{key}  ·  {}", d.note)
+    };
     text(f, Rect::new(r.x + 2, footer_y + 1, w.saturating_sub(4), 1), &line1, dim);
-    let keys = if d.board.is_some() { "Arrows choose a key · Enter changes it · Esc back" } else { "Tab moves · ↑↓ choose · ←→ change · Enter edits · Esc closes" };
+    let keys = if d.board.is_some() {
+        "Arrows choose a key · Enter changes it · Esc back"
+    } else if d.fonts_page() {
+        d.fonts.as_ref().map_or("", FontPage::keys_hint)
+    } else {
+        "Tab moves · ↑↓ choose · ←→ change · Enter edits · Esc closes"
+    };
     text(f, Rect::new(r.x + 2, footer_y + 2, w.saturating_sub(26), 1), keys, dim);
     let selected_row = rows.get(d.selected).copied().unwrap_or(0);
     for (index, label, focus) in [(0, "Apply", Focus::Apply), (1, "Save", Focus::Save)] {
@@ -1549,6 +1631,12 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     // stays whole on top).
     if let Some(frame) = keyboard {
         draw_pick(d, f, frame, r);
+    }
+    // The Fonts page's list or question, over all of it too.
+    if d.fonts_page() {
+        if let Some(p) = d.fonts.as_mut() {
+            p.draw_popups(f, r);
+        }
     }
     if let Some(option) = d.dropdown {
         if let Choice(options) = FIELDS[selected_row].kind {
@@ -1877,6 +1965,9 @@ fn template_with(user: Option<&serde_json::Map<String, Value>>) -> String {
     let mut known: Vec<&str> = Vec::new();
     for (c, name) in CATEGORIES.iter().enumerate() {
         out.push_str(&format!("\n    // ---- {name} ----\n"));
+        if c == FONTS {
+            out.push_str("    // The terminal's font is set in the terminal's own config, not here: Settings › Fonts,\n    // or termcode font set.\n");
+        }
         let mut group: Option<(&str, bool)> = None;
         for f in FIELDS.iter().filter(|f| f.category == c) {
             let (key, member) = f.key.split_once('/').map_or((f.key, None), |(k, m)| (k, Some(m)));
@@ -2102,6 +2193,7 @@ mod tests {
             rects.extend(h.options.iter().map(|o| ("option", o.0)));
             rects.extend(h.keys.iter().map(|k| ("key", k.0)));
             rects.extend(h.picks.iter().map(|k| ("pick row", k.0)));
+            rects.extend(d.fonts.iter().filter(|_| d.fonts_page()).flat_map(FontPage::rects));
             for (name, x) in rects.into_iter().filter(|(_, x)| !x.is_empty()) {
                 if x.intersection(r) != x {
                     bad(format!("{name} {x:?} outside the window {r:?}"));
@@ -2244,6 +2336,18 @@ mod tests {
                     }
                 }
             }
+            // The Fonts page: its list opened, a font chosen in it, Use asked, then Cancel.
+            if c == FONTS {
+                let at = |app: &mut App, what: &str| dlg(app).fonts.as_ref().and_then(|p| p.rects().into_iter().find(|r| r.0 == what)).map(|r| r.1);
+                for (what, step) in [("dropdown", "list opened"), ("font", "a font chosen"), ("use", "asked"), ("button", "cancelled")] {
+                    let Some(r) = at(app, what) else {
+                        out.push(format!("Fonts: no {what} on screen"));
+                        break;
+                    };
+                    tap(app, r);
+                    faults(app, t, &format!("Fonts: {step}"), out);
+                }
+            }
         }
         // The search: found, none found, cleared.
         let sr = dlg(app).hits.search;
@@ -2335,6 +2439,17 @@ mod tests {
             }
             shot(&mut app, &mut t, &format!("{tag}-quick-keys.png"));
             press(&mut app, KeyCode::Esc);
+            // Fonts (made-up ones here): the page, its list, Use's question.
+            dlg(&mut app).category(FONTS);
+            press(&mut app, KeyCode::Enter);
+            shot(&mut app, &mut t, &format!("{tag}-fonts.png"));
+            press(&mut app, KeyCode::Enter);
+            shot(&mut app, &mut t, &format!("{tag}-fonts-list.png"));
+            press(&mut app, KeyCode::Enter);
+            press(&mut app, KeyCode::Down);
+            press(&mut app, KeyCode::Enter);
+            shot(&mut app, &mut t, &format!("{tag}-fonts-use.png"));
+            press(&mut app, KeyCode::Esc);
             let close = dlg(&mut app).hits.close;
             tap(&mut app, close);
             shot(&mut app, &mut t, &format!("{tag}-closing.png"));
@@ -2372,6 +2487,170 @@ mod tests {
         app.check_settings();
         open(&mut app);
         (app, Terminal::new(TestBackend::new(110, 36)).unwrap(), path)
+    }
+
+    /// Settings on its Fonts page, with `n` made-up fonts ("Font 00"…, the second one
+    /// termcode's), in Ghostty (`ghostty`) or a terminal termcode cannot tell, whose home is
+    /// a temporary folder (its Ghostty config `config`, when given): never the real one.
+    fn fonts(tag: &str, n: usize, ghostty: bool, config: Option<&str>) -> (App, Terminal<TestBackend>, std::path::PathBuf) {
+        let (mut app, t, path) = setup(tag);
+        let home = path.parent().unwrap().to_path_buf();
+        if let Some(c) = config {
+            fs::create_dir_all(home.join(".config/ghostty")).unwrap();
+            fs::write(home.join(".config/ghostty/config"), c).unwrap();
+        }
+        let list = (0..n).map(|i| crate::font::Mono { family: format!("Font {i:02}"), file: home.join(format!("{i}.ttf")), index: 0, ours: i == 1 }).collect();
+        let h = home.to_string_lossy().into_owned();
+        let env = move |k: &str| match k {
+            "HOME" => Some(h.clone()),
+            "TERM_PROGRAM" if ghostty => Some("ghostty".to_string()),
+            "TERM" => Some("xterm-256color".to_string()),
+            _ => None,
+        };
+        let d = app.settings_dlg.as_mut().unwrap();
+        d.fonts = Some(FontPage::new(list, Box::new(env)));
+        d.category(FONTS);
+        (app, t, home)
+    }
+
+    /// Fonts "Font 00"… of `n` on the screen.
+    fn fonts_shown(s: &str, n: usize) -> Vec<usize> {
+        (0..n).filter(|i| s.contains(&format!("Font {i:02}"))).collect()
+    }
+
+    #[test]
+    fn the_fonts_page_shows_the_terminals_font_chosen_and_termcodes_marked() {
+        assert_eq!(CATEGORIES[FONTS], "Fonts");
+        let (mut app, mut t, home) = fonts("fonts-page", 4, true, Some("font-size = 11\nfont-family = Font 02\n"));
+        let s = screen(&mut app, &mut t);
+        for want in ["Terminal font", "Font 02", "Use in Ghostty", "termcode font install", "termcode font remove"] {
+            assert!(s.contains(want), "{want}\n{s}");
+        }
+        assert!(!s.contains("Fonts 0"), "no count beside Fonts\n{s}");
+        // Save beside it saves settings.json, not the font: the footer says which does what.
+        assert!(s.contains("Use writes the terminal's config") && !s.contains("Apply previews"), "{s}");
+        // Into the page, then its list: the terminal's font marked, termcode's too.
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Enter);
+        let s = screen(&mut app, &mut t);
+        assert!(s.contains("● Font 02"), "{s}");
+        assert!(s.lines().any(|l| l.contains("Font 01") && l.contains("termcode")), "{s}");
+        assert!(s.contains("Type to find a font"), "{s}");
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn the_font_list_shows_five_at_a_time_and_scrolls_with_keys_and_wheel_and_typing_finds() {
+        let (mut app, mut t, home) = fonts("fonts-list", 12, true, None);
+        let s = screen(&mut app, &mut t);
+        assert!(s.contains("Ghostty's default"), "no font-family: its own\n{s}");
+        assert_eq!(fonts_shown(&s, 12), [] as [usize; 0]);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Enter);
+        let s = screen(&mut app, &mut t);
+        assert_eq!(fonts_shown(&s, 12), [0, 1, 2, 3, 4], "five of twelve\n{s}");
+        assert!(s.contains("12 of 12"), "{s}");
+        for _ in 0..5 {
+            press(&mut app, KeyCode::Down);
+        }
+        assert_eq!(fonts_shown(&screen(&mut app, &mut t), 12), [1, 2, 3, 4, 5], "scrolled one past the window");
+        press(&mut app, KeyCode::PageDown);
+        assert_eq!(fonts_shown(&screen(&mut app, &mut t), 12), [6, 7, 8, 9, 10], "a window down");
+        press(&mut app, KeyCode::PageUp);
+        press(&mut app, KeyCode::PageUp);
+        assert_eq!(fonts_shown(&screen(&mut app, &mut t), 12), [0, 1, 2, 3, 4]);
+        // The wheel over the list: a row a notch.
+        let s = screen(&mut app, &mut t);
+        let (x, y) = s.lines().enumerate().find_map(|(y, l)| l.find("Font 02").map(|x| (l[..x].chars().count() as u16, y as u16))).unwrap();
+        for _ in 0..7 {
+            at(&mut app, MouseEventKind::ScrollDown, x, y);
+        }
+        assert_eq!(fonts_shown(&screen(&mut app, &mut t), 12), [3, 4, 5, 6, 7], "seven rows down from the top");
+        at(&mut app, MouseEventKind::ScrollUp, x, y);
+        assert!(app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().modal(), "still open");
+        // Typing finds: what holds it, the first chosen; Enter takes it, the list closes.
+        press(&mut app, KeyCode::Char('1'));
+        let s = screen(&mut app, &mut t);
+        assert_eq!(fonts_shown(&s, 12), [1, 10, 11], "{s}");
+        assert!(s.contains("3 of 12"), "{s}");
+        press(&mut app, KeyCode::Backspace);
+        press(&mut app, KeyCode::Char('1'));
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Enter);
+        let s = screen(&mut app, &mut t);
+        assert!(!app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().modal(), "closed");
+        assert_eq!(fonts_shown(&s, 12), [10], "Font 10 chosen\n{s}");
+        // Closed, ←→ go through the fonts.
+        press(&mut app, KeyCode::Right);
+        assert_eq!(fonts_shown(&screen(&mut app, &mut t), 12), [11]);
+        // Esc in the list closes it, not Settings.
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Esc);
+        assert!(app.settings_dlg.is_some());
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn use_shows_the_change_and_writes_only_once_agreed_keeping_a_bak() {
+        let was = "font-size = 11\nfont-family = Font 02\n";
+        let (mut app, mut t, home) = fonts("fonts-use", 6, true, Some(was));
+        let cfg = home.join(".config/ghostty/config");
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Right);
+        assert_eq!(fonts_shown(&screen(&mut app, &mut t), 6), [4], "Font 04 chosen, nothing written");
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), was);
+        // Use: the change shown, Cancel first.
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Enter);
+        let s = screen(&mut app, &mut t);
+        for want in ["Set Ghostty's font", cfg.to_str().unwrap(), "- font-family = Font 02", "+ font-family = Font 04", "config.bak", "Cancel", "Write"] {
+            assert!(s.contains(want), "{want}\n{s}");
+        }
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), was, "Cancel writes nothing");
+        assert!(!home.join(".config/ghostty/config.bak").exists());
+        // Changed by someone else since it was shown: not written over.
+        press(&mut app, KeyCode::Enter);
+        fs::write(&cfg, "font-family = Mine\n").unwrap();
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), "font-family = Mine\n");
+        assert!(screen(&mut app, &mut t).contains("changed since"));
+        fs::write(&cfg, was).unwrap();
+        // Write: the config changed, the old one kept, how to reload it said.
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), "font-size = 11\nfont-family = Font 04\n");
+        assert_eq!(fs::read_to_string(home.join(".config/ghostty/config.bak")).unwrap(), was);
+        let s = screen(&mut app, &mut t);
+        assert!(s.contains("reload Ghostty's config"), "{s}");
+        // Now the terminal's font: marked so in the list, and Use says so.
+        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Enter);
+        assert!(screen(&mut app, &mut t).contains("● Font 04"));
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Enter);
+        assert!(screen(&mut app, &mut t).contains("is Ghostty's font already"));
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn a_terminal_termcode_cannot_tell_gets_the_lines_to_add_and_no_use() {
+        let (mut app, mut t, home) = fonts("fonts-unknown", 3, false, None);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Right);
+        let s = screen(&mut app, &mut t);
+        assert!(s.contains("cannot tell which terminal"), "{s}");
+        assert!(s.contains("font-family = Font 00") && s.contains("font_family Font 00"), "Ghostty's and kitty's lines\n{s}");
+        assert!(!s.contains("Use in"), "{s}");
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Enter);
+        assert!(app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().modal(), "Down stays on the dropdown: Enter opens its list");
+        assert!(!home.join(".config").exists(), "nothing written");
+        let _ = fs::remove_dir_all(home);
     }
 
     #[test]

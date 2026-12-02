@@ -29,7 +29,7 @@ const BUILT_IN: &[(&str, Files)] = &[(
 )];
 
 /// The most one font file, one license file and all the files of one install may be.
-const FONT_CAP: u64 = 64 << 20;
+pub(crate) const FONT_CAP: u64 = 64 << 20;
 const LICENSE_CAP: u64 = 1 << 20;
 const TOTAL_CAP: u64 = 512 << 20;
 
@@ -73,7 +73,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
 }
 
 /// termcode's own folder among the user's fonts.
-fn root() -> PathBuf {
+pub(crate) fn root() -> PathBuf {
     if cfg!(target_os = "macos") {
         std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from).join("Library/Fonts/termcode")
     } else {
@@ -197,7 +197,7 @@ fn fits(what: &str, len: u64, cap: u64) -> Result<(), String> {
 
 /// A regular file's bytes (not a FIFO's, which would never end), read once its size
 /// (metadata) is within `cap`.
-fn read(path: &Path, cap: u64) -> Result<Vec<u8>, String> {
+pub(crate) fn read(path: &Path, cap: u64) -> Result<Vec<u8>, String> {
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
     let meta = std::fs::metadata(path).map_err(err)?;
     if !meta.is_file() {
@@ -358,7 +358,7 @@ fn family(face: &ttf_parser::Face) -> Option<String> {
 /// `family` as it goes into a terminal's config line: no line break or other control
 /// character (a font named "X\ncommand = …" would add a line), no quote or backslash, not
 /// padded, 64 characters at most.
-fn safe(family: &str) -> Result<&str, String> {
+pub(crate) fn safe(family: &str) -> Result<&str, String> {
     let bad = |c: char| c.is_control() || matches!(c, '"' | '\\' | '\u{2028}' | '\u{2029}');
     if family.is_empty() || family.trim() != family || family.chars().count() > 64 || family.chars().any(bad) {
         return Err(format!("{family:?} is not a family name termcode writes into a config"));
@@ -520,7 +520,7 @@ fn remove(root: &Path, name: &str, term: &Result<Term, String>, env: &dyn Fn(&st
 
 /// For a terminal termcode cannot tell: the line to add for Ghostty and for kitty, and
 /// where (a config that cannot be read said so, the other still told), then for any other.
-fn hint(what: &str, family: &str, env: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+pub(crate) fn hint(what: &str, family: &str, env: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
     let mut lines: Vec<String> = [Term::Ghostty, Term::Kitty]
         .into_iter()
         .map(|t| {
@@ -593,15 +593,66 @@ fn known(family: &str) -> bool {
         .map_or(true, |o| !o.status.success() || !o.stdout.trim_ascii().is_empty())
 }
 
+/// fc-list's arguments for the monospace fonts a terminal can use (`fc_mono`): one line
+/// each, family, style, index and file. Scalable ones (no bitmap fonts) for Latin text
+/// (not Noto Color Emoji or Noto Sans SignWriting, which also say they are monospace).
+const FC_MONO: [&str; 3] = ["-f", "%{family[0]}\t%{style[0]}\t%{index}\t%{file}\n", ":spacing=mono:scalable=true:lang=en"];
+
+/// A monospace family fontconfig has: the file (and face in it) its regular style is in,
+/// and whether termcode installed it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Mono {
+    pub family: String,
+    pub file: PathBuf,
+    pub index: u32,
+    pub ours: bool,
+}
+
+/// fontconfig's monospace fonts, as fc-list lists them (`FC_MONO`); "" where it cannot be asked.
+pub(crate) fn fc_mono() -> String {
+    Command::new("fc-list").args(FC_MONO).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+}
+
+/// `fc_mono`'s lines as families, by name: each once, from its regular face where it has
+/// one, termcode's own (a file under `root`) marked. A family no config line takes (`safe`)
+/// is left out.
+pub(crate) fn parse_mono(text: &str, root: &Path) -> Vec<Mono> {
+    // Each family with whether its file is the regular face.
+    let mut fams: Vec<(Mono, bool)> = Vec::new();
+    for l in text.lines() {
+        let mut it = l.splitn(4, '\t');
+        let (Some(family), Some(style), Some(index), Some(file)) = (it.next(), it.next(), it.next(), it.next()) else { continue };
+        if safe(family).is_err() || file.is_empty() {
+            continue;
+        }
+        // A variable font's named instance is (instance << 16) | face.
+        let m = Mono { family: family.into(), file: file.into(), index: index.parse::<u32>().unwrap_or(0) & 0xffff, ours: Path::new(file).starts_with(root) };
+        let regular = matches!(style, "Regular" | "Book" | "Roman" | "Normal");
+        match fams.iter_mut().find(|(f, _)| f.family.eq_ignore_ascii_case(family)) {
+            Some((f, was)) => {
+                let ours = f.ours || m.ours;
+                if regular && !*was {
+                    (*f, *was) = (m, true);
+                }
+                f.ours = ours;
+            }
+            None => fams.push((m, regular)),
+        }
+    }
+    let mut v: Vec<Mono> = fams.into_iter().map(|f| f.0).collect();
+    v.sort_by_key(|m| m.family.to_lowercase());
+    v
+}
+
 /// A terminal whose font termcode sets in its config.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Term {
+pub(crate) enum Term {
     Ghostty,
     Kitty,
 }
 
 impl Term {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Term::Ghostty => "Ghostty",
             Term::Kitty => "kitty",
@@ -617,7 +668,7 @@ impl Term {
     }
 
     /// Its line setting the font to `family`.
-    fn line(self, family: &str) -> String {
+    pub(crate) fn line(self, family: &str) -> String {
         match self {
             Term::Ghostty => format!("font-family = {family}"),
             Term::Kitty => format!("font_family {family}"),
@@ -627,7 +678,7 @@ impl Term {
 
 /// The terminal termcode's text is drawn in, from what it sets for its shells; else what it
 /// is called (or why it cannot be known).
-fn detect(get: &dyn Fn(&str) -> Option<String>) -> Result<Term, String> {
+pub(crate) fn detect(get: &dyn Fn(&str) -> Option<String>) -> Result<Term, String> {
     let get = |k: &str| get(k).filter(|v| !v.is_empty());
     if ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].iter().any(|k| get(k).is_some()) {
         return Err("over SSH, its terminal is on the other computer".into());
@@ -655,7 +706,7 @@ fn detect(get: &dyn Fn(&str) -> Option<String>) -> Result<Term, String> {
 /// `term`'s config files in the order it reads them, each with its text ("" for one not
 /// there): Ghostty's `config` then `config.ghostty` (both read), kitty's `kitty.conf`.
 // Known limit: files they include (Ghostty's config-file, kitty's include) are not read.
-fn configs(term: Term, get: &dyn Fn(&str) -> Option<String>) -> Result<Vec<(PathBuf, String)>, String> {
+pub(crate) fn configs(term: Term, get: &dyn Fn(&str) -> Option<String>) -> Result<Vec<(PathBuf, String)>, String> {
     let base = crate::xdg_base(false, get);
     let paths = match term {
         Term::Ghostty => vec![base.join("ghostty/config"), base.join("ghostty/config.ghostty")],
@@ -672,7 +723,7 @@ fn configs(term: Term, get: &dyn Fn(&str) -> Option<String>) -> Result<Vec<(Path
 }
 
 /// The font `cfgs` (a terminal's configs, in its order) set.
-fn font(cfgs: &[(PathBuf, String)], term: Term) -> Option<String> {
+pub(crate) fn font(cfgs: &[(PathBuf, String)], term: Term) -> Option<String> {
     let texts: Vec<&str> = cfgs.iter().map(|c| c.1.as_str()).collect();
     font_line(&texts, term).map(|(_, _, v)| v.to_string())
 }
@@ -680,7 +731,7 @@ fn font(cfgs: &[(PathBuf, String)], term: Term) -> Option<String> {
 /// What `set` changes in `cfgs` to make `family` the font: the file holding the font line
 /// (none: the last of them there, else the first), its new text and the line replaced;
 /// nothing if `family` is the font already.
-fn change(cfgs: &[(PathBuf, String)], term: Term, family: &str) -> Option<(usize, String, Option<String>)> {
+pub(crate) fn change(cfgs: &[(PathBuf, String)], term: Term, family: &str) -> Option<(usize, String, Option<String>)> {
     let texts: Vec<&str> = cfgs.iter().map(|c| c.1.as_str()).collect();
     let at = font_line(&texts, term);
     if at.is_some_and(|(_, _, v)| v == family) {
@@ -746,7 +797,7 @@ fn edit(text: &str, term: Term, family: &str) -> (String, Option<String>) {
 /// `text` written to the config at `path` in place (a link into a dotfiles repository stays
 /// one), what it held kept first as `<path>.bak`: that copy, if there was a file.
 // Known limit: one .bak, the file as it was before this set; a second set overwrites it.
-fn apply(path: &Path, text: &str) -> Result<Option<PathBuf>, String> {
+pub(crate) fn apply(path: &Path, text: &str) -> Result<Option<PathBuf>, String> {
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
     let bak = path.exists().then(|| {
         let mut b = path.as_os_str().to_owned();
@@ -765,7 +816,7 @@ fn apply(path: &Path, text: &str) -> Result<Option<PathBuf>, String> {
 /// How to make the terminal read its config again: the user's to do, as termcode signals
 /// no process (main.rs, no_code_sends_signals). Ghostty's key is its Linux default for
 /// reload_config (`ghostty +list-keybinds --default`); elsewhere the action is named.
-fn reload(term: Term) -> &'static str {
+pub(crate) fn reload(term: Term) -> &'static str {
     match term {
         Term::Ghostty if cfg!(target_os = "linux") => "To see it, reload Ghostty's config: ctrl+shift+, (its reload_config).",
         Term::Ghostty => "To see it, run Ghostty's reload_config action (or restart Ghostty).",
@@ -818,6 +869,46 @@ mod tests {
         assert!(mono(|c| Some(if c == 'i' { 300 } else { 600 })).unwrap_err().contains("not monospace"));
         assert!(mono(|c| (c != '~').then_some(600)).unwrap_err().contains("'~'"));
         assert!(mono(|_| Some(0)).is_err(), "no width is no glyph");
+    }
+
+    #[test]
+    fn fontconfig_s_monospace_fonts_are_one_entry_a_family_from_its_regular_face() {
+        // Latin text only: without :lang=en, Noto Color Emoji and Noto Sans SignWriting list too.
+        assert!(FC_MONO.contains(&":spacing=mono:scalable=true:lang=en"), "{FC_MONO:?}");
+        let root = Path::new("/home/u/.local/share/fonts/termcode");
+        let jb = |f: &str| format!("{}/jetbrainsmono/{f}", root.display());
+        let out = [
+            "DejaVu Sans Mono\tBold\t0\t/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf".to_string(),
+            "DejaVu Sans Mono\tBook\t0\t/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf".into(),
+            "Courier 10 Pitch\tRegular\t0\t/usr/share/fonts/X11/Type1/c0419bt_.pfb".into(),
+            "JetBrains Mono\tItalic\t0\t/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Italic.ttf".into(),
+            "JetBrains Mono\tRegular\t0\t/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf".into(),
+            format!("JetBrainsMono Nerd Font\tBold\t0\t{}", jb("JetBrainsMonoNerdFont-Bold.ttf")),
+            format!("JetBrainsMono Nerd Font\tRegular\t0\t{}", jb("JetBrainsMonoNerdFont-Regular.ttf")),
+            format!("JetBrainsMono Nerd Font Mono\tRegular\t0\t{}", jb("JetBrainsMonoNerdFontMono-Regular.ttf")),
+            format!("JetBrainsMonoNL Nerd Font\tRegular\t0\t{}", jb("JetBrainsMonoNLNerdFont-Regular.ttf")),
+            format!("JetBrainsMonoNL Nerd Font Mono\tRegular\t0\t{}", jb("JetBrainsMonoNLNerdFontMono-Regular.ttf")),
+            "Liberation Mono\tRegular\t0\t/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf".into(),
+            "Nimbus Mono PS\tRegular\t0\t/usr/share/fonts/opentype/urw-base35/NimbusMonoPS-Regular.otf".into(),
+            "Noto Mono\tRegular\t0\t/usr/share/fonts/truetype/noto/NotoMono-Regular.ttf".into(),
+            "Ubuntu Mono\tRegular\t0\t/usr/share/fonts/truetype/ubuntu/UbuntuMono-R.ttf".into(),
+            // A variable font's named instance: its face is the index's low 16 bits.
+            "Ubuntu Sans Mono\tRegular\t196608\t/usr/share/fonts/truetype/ubuntu/UbuntuSansMono[wght].ttf".into(),
+            // A family no config line takes, and a line that is not fc-list's.
+            "Quote\"d Mono\tRegular\t0\t/x.ttf".into(),
+            "garbage".into(),
+        ]
+        .join("\n");
+        let got = parse_mono(&out, root);
+        let names: Vec<&str> = got.iter().map(|m| m.family.as_str()).collect();
+        assert_eq!(names, ["Courier 10 Pitch", "DejaVu Sans Mono", "JetBrains Mono", "JetBrainsMono Nerd Font", "JetBrainsMono Nerd Font Mono", "JetBrainsMonoNL Nerd Font", "JetBrainsMonoNL Nerd Font Mono", "Liberation Mono", "Nimbus Mono PS", "Noto Mono", "Ubuntu Mono", "Ubuntu Sans Mono"]);
+        let of = |n: &str| got.iter().find(|m| m.family == n).unwrap();
+        assert_eq!(of("DejaVu Sans Mono").file, Path::new("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"), "Book is its regular face");
+        assert!(of("JetBrains Mono").file.ends_with("JetBrainsMono-Regular.ttf"), "not the italic listed first");
+        assert_eq!((of("Ubuntu Sans Mono").index, of("Ubuntu Mono").index), (0, 0));
+        let ours: Vec<&str> = got.iter().filter(|m| m.ours).map(|m| m.family.as_str()).collect();
+        assert_eq!(ours, ["JetBrainsMono Nerd Font", "JetBrainsMono Nerd Font Mono", "JetBrainsMonoNL Nerd Font", "JetBrainsMonoNL Nerd Font Mono"], "installed by termcode");
+        assert!(parse_mono("", root).is_empty(), "no fontconfig: none");
     }
 
     #[test]

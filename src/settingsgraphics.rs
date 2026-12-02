@@ -67,8 +67,9 @@ pub struct Graphics {
     truecolor: bool,
     // Switch states, focused/unfocused, and two palette cards. IDs survive resizing.
     // Then the GitHub avatar, its year and month graphs, and a repository's year graph;
-    // then a picture or PDF page for each of four editor groups (media.rs).
-    cache: [Option<Cached>; 14],
+    // then a picture or PDF page for each of four editor groups (media.rs); then Settings ›
+    // Fonts' preview (settingsfont.rs). An id has 4 bits for its slot: 15 is the last.
+    cache: [Option<Cached>; 15],
 }
 
 fn cell_size() -> (u16, u16) {
@@ -102,6 +103,13 @@ impl Graphics {
     #[cfg(test)]
     pub fn set_cell_for_tests(&mut self, cell: (u16, u16)) {
         self.cell = cell;
+    }
+
+    /// Colours as 24-bit or not (256, 16: a placeholder cell's colour cannot carry its
+    /// picture's id), for tests.
+    #[cfg(test)]
+    pub fn set_truecolor_for_tests(&mut self, on: bool) {
+        self.truecolor = on;
     }
 
     /// A Kitty terminal with 8×16 cells, for tests.
