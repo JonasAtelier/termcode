@@ -453,6 +453,7 @@ impl App {
             || self.gitui.refs.busy()
             || self.lints.busy()
             || self.gh.busy()
+            || self.media.busy()
             || self.file_job.is_some()
             || self.prog.busy()
             || self.logs.busy()

@@ -208,12 +208,14 @@ pub struct State {
     frames: HashMap<u64, (u32, u32)>,
     /// Pictures swapped in place (a minimap): by slot, the image id shown and its pixels' digest.
     swaps: HashMap<String, (u32, u64)>,
+    /// The jobs running: each reply counts one out (`tick`).
+    jobs: usize,
 }
 
 impl Default for State {
     fn default() -> Self {
         let (tx, rx) = channel();
-        State { views: HashMap::new(), gfx: None, tx, rx, hits: Vec::new(), tools: None, trash: Vec::new(), trash_old: Vec::new(), next_id: 0, kept: HashMap::new(), frames: HashMap::new(), swaps: HashMap::new() }
+        State { views: HashMap::new(), gfx: None, tx, rx, hits: Vec::new(), tools: None, trash: Vec::new(), trash_old: Vec::new(), next_id: 0, kept: HashMap::new(), frames: HashMap::new(), swaps: HashMap::new(), jobs: 0 }
     }
 }
 
@@ -234,6 +236,11 @@ impl State {
 
     pub fn clear_hits(&mut self) {
         self.hits.clear();
+    }
+
+    /// Background work is running: the event loop looks often.
+    pub fn busy(&self) -> bool {
+        self.jobs > 0
     }
 
     /// A new tile's id: termcode's own range (the process in it), then a counter.
@@ -531,6 +538,7 @@ pub fn tick(app: &mut App) -> bool {
     }
     let mut changed = false;
     while let Ok(m) = app.media.rx.try_recv() {
+        app.media.jobs = app.media.jobs.saturating_sub(1);
         changed = true;
         match m {
             Msg::Image(key, r) => {
@@ -604,6 +612,7 @@ fn view<'a>(app: &'a mut App, key: &str, path: &Path, kind: Kind) -> &'a mut Vie
         match kind {
             Kind::Image => {
                 v.img = Some(Err("Loading…".into()));
+                app.media.jobs += 1;
                 std::thread::spawn(move || {
                     let _ = tx.send(Msg::Image(k, decode(&p)));
                 });
@@ -611,6 +620,7 @@ fn view<'a>(app: &'a mut App, key: &str, path: &Path, kind: Kind) -> &'a mut Vie
             Kind::Pdf => {
                 v.info = Some(Err("Loading…".into()));
                 let (k2, p2, tx2) = (k.clone(), p.clone(), tx.clone());
+                app.media.jobs += 2;
                 std::thread::spawn(move || {
                     let _ = tx.send(Msg::Info(k, pdf_info(&info_tool, &p)));
                 });
@@ -631,12 +641,14 @@ fn want_page(app: &mut App, key: &str, path: &Path, page: usize, dpi: u32) -> Op
     if !v.pages.iter().any(|(k, _)| *k == (page, dpi)) && !v.asked.contains(&(page, dpi)) {
         v.asked.push((page, dpi));
         let (k, p, tx) = (key.to_string(), path.to_path_buf(), tx.clone());
+        app.media.jobs += 1;
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Page(k, page, dpi, render_page(&render, &p, page, dpi)));
         });
     }
     if !v.words.contains_key(&page) && v.words_asked.insert(page) {
         let (k, p) = (key.to_string(), path.to_path_buf());
+        app.media.jobs += 1;
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Words(k, page, page_words(&text, &p, page)));
         });
@@ -1268,6 +1280,7 @@ pub fn find_source(app: &mut App) -> Option<(String, u64, Rc<[String]>)> {
     if !v.all_asked {
         v.all_asked = true;
         let k = key.clone();
+        app.media.jobs += 1;
         std::thread::spawn(move || {
             let _ = tx.send(Msg::AllWords(k, all_words(&tool, &path)));
         });
@@ -1834,5 +1847,31 @@ mod app_tests {
         let s = screen(&mut app, &mut t);
         assert!(s.contains("## Page 2") && s.contains("first page") && s.contains("Third"), "{s}");
         let _ = fs::remove_dir_all(&dir); // a page may still be drawing (the fake logs here)
+    }
+
+    #[test]
+    fn while_a_pdf_loads_the_loop_looks_often_then_rests() {
+        let dir = std::env::temp_dir().join(format!("termcode-media-busy-{}", std::process::id()));
+        let tools = fake_pdf(&dir);
+        let mut app = App::new(dir.clone(), None);
+        app.media.tools = Some(tools);
+        let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+        app.open_file(0, "doc.pdf", false);
+        (app.focus, app.side_visible) = (Focus::Editor, false);
+        // Its first frame asks pdfinfo and the outline: their replies wait for the next turn.
+        let wait = app.step(&mut t, &mut true, |_| Ok(None)).unwrap();
+        assert!(wait <= Duration::from_millis(100), "a PDF loading, yet the loop looks every {wait:?}");
+        // Then its pages and their words, each reply counted out: then the loop rests.
+        let end = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let wait = app.step(&mut t, &mut true, |_| Ok(None)).unwrap();
+            if wait > Duration::from_millis(100) {
+                break;
+            }
+            assert!(std::time::Instant::now() < end, "never rests: wait {wait:?}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!app.media.views["file:doc.pdf"].pages.is_empty(), "its pages came first");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

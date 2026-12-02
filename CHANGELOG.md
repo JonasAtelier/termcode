@@ -60,6 +60,8 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   error, as no one can answer them: they waited for their timeout (120 s).
 - `termcode api` refuses an option it does not know (`--help=x`, `--bogus`) with its usage:
   it sent it to a running termcode as a method.
+- A picture or a PDF, a PDF's pages and Find's words no longer wait for the loop's next look
+  once ready: with no key pressed and the mouse still, it came up to 2 s (5 s headless) later.
 
 ## [1.3.2] - 2026-11-27
 
