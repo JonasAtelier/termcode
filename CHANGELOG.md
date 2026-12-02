@@ -31,6 +31,9 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   other terminals get the line to add. `remove` refuses the font your terminal uses
   (Ghostty's or kitty's when it cannot tell which terminal it is in). The README's Nerd
   Font steps are now these two commands.
+- Long options may be abbreviated to any unique prefix, as GNU tools allow:
+  `termcode --vers`, `termcode font --he`, `font set NAME --term ghostty`. A prefix of more
+  than one is an error naming them: `option '--he' is ambiguous: --headless, --help`.
 
 ### Changed
 

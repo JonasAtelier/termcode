@@ -15,6 +15,7 @@ const USAGE: &str = "usage: termcode ext install <folder|git-url> [--link] [-y|-
 Extensions add a view to termcode: doc/extensions.md, and termcode ext new for a start.";
 
 pub fn cli(args: &[String]) -> Result<(), String> {
+    let args = args.iter().map(|a| Ok(crate::parse::long_opt(a, &["--link", "--yes", "--skill", "--help"])?.unwrap_or(a).to_string())).collect::<Result<Vec<_>, String>>()?;
     let yes = args.iter().any(|a| a == "--yes" || a == "-y");
     let link = args.iter().any(|a| a == "--link");
     let words: Vec<&str> = args.iter().map(String::as_str).filter(|a| !a.starts_with('-')).collect();
@@ -380,6 +381,14 @@ const TEMPLATE: &str = include_str!("../../examples/extension/main.py");
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ext_options_abbreviate() {
+        let a = |v: &[&str]| cli(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&["--he"]), Ok(()), "the usage");
+        assert_eq!(a(&["--sk"]), Ok(()), "the skill");
+        assert_eq!(a(&["--bogus"]), Err(USAGE.into()));
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("termcode-ext-{name}-{}", std::process::id()));

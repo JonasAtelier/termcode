@@ -136,7 +136,7 @@ fn parse_args(args: &[String]) -> Result<Cmd, String> {
     let (mut tab, mut new, mut path) = (false, false, None);
     let (mut headless, mut stdio) = (false, false);
     for a in args {
-        match a.as_str() {
+        match parse::long_opt(a, &["--tab", "--new", "--headless", "--api-stdio", "--default-config", "--version", "--help"])?.unwrap_or(a) {
             "--headless" => headless = true,
             "--api-stdio" => stdio = true,
             "-h" | "--help" => return Ok(Cmd::Help),
@@ -646,6 +646,19 @@ mod tests {
         assert_eq!(a(&["x", "--help"]), Ok(Cmd::Help));
         assert!(a(&["--bogus"]).unwrap_err().contains("unknown option"));
         assert!(a(&["a", "b"]).unwrap_err().contains("unexpected argument \"b\""));
+    }
+
+    #[test]
+    fn top_level_long_options_abbreviate() {
+        let a = |v: &[&str]| parse_args(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&["--ta", "src"]), Ok(Cmd::Open { tab: true, new: false, path: Some("src".into()) }));
+        assert_eq!((a(&["--hel"]), a(&["--vers"]), a(&["--def"])), (Ok(Cmd::Help), Ok(Cmd::Version), Ok(Cmd::DefaultConfig)));
+        assert_eq!(a(&["--hea", "--api"]), Ok(Cmd::Headless { path: None, stdio: true }));
+        assert_eq!(a(&["--he"]), Err("option '--he' is ambiguous: --headless, --help".into()));
+        assert!(a(&["--"]).unwrap_err().contains("unknown option \"--\""), "-- abbreviates nothing");
+        assert!(a(&["-he"]).unwrap_err().contains("unknown option"), "short options stay exact");
+        assert_eq!(a(&["fon"]), Ok(Cmd::Open { tab: false, new: false, path: Some("fon".into()) }), "commands are words, never abbreviated");
+        assert_eq!(a(&["font", "--he"]), Ok(Cmd::Font(vec!["--he".into()])), "a command's options are its own");
     }
 
     #[test]

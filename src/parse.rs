@@ -216,9 +216,36 @@ pub fn chord_label((code, mods): Chord) -> String {
     parts.join("+")
 }
 
+/// `arg` as one of `known` long options, GNU getopt_long style: exact, else a prefix of only one; None for `--` and the rest.
+pub fn long_opt<'a>(arg: &str, known: &[&'a str]) -> Result<Option<&'a str>, String> {
+    if !arg.starts_with("--") || arg == "--" {
+        return Ok(None);
+    }
+    let hits: Vec<&'a str> = known.iter().copied().filter(|k| k.starts_with(arg)).collect();
+    match hits[..] {
+        [] => Ok(None),
+        [k] => Ok(Some(k)),
+        _ => hits.iter().copied().find(|k| *k == arg).map(Some).ok_or_else(|| format!("option '{arg}' is ambiguous: {}", hits.join(", "))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_options_abbreviate_to_a_unique_prefix() {
+        let k = ["--headless", "--help", "--to", "--top"];
+        assert_eq!(long_opt("--help", &k), Ok(Some("--help")), "exact");
+        assert_eq!(long_opt("--hel", &k), Ok(Some("--help")), "a unique prefix");
+        assert_eq!(long_opt("--hea", &k), Ok(Some("--headless")));
+        assert_eq!(long_opt("--to", &k), Ok(Some("--to")), "exact wins over a longer name it starts");
+        assert_eq!(long_opt("--he", &k), Err("option '--he' is ambiguous: --headless, --help".into()));
+        assert_eq!(long_opt("--t", &k), Err("option '--t' is ambiguous: --to, --top".into()));
+        for none in ["--helpx", "--bogus", "--", "-", "-h", "-he", "he", "help", "", "--help=x"] {
+            assert_eq!(long_opt(none, &k), Ok(None), "{none:?}: not one of these, left to the parser");
+        }
+    }
 
     #[test]
     fn keybinding_keys_parse_and_match_what_terminals_send() {

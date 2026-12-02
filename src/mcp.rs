@@ -87,7 +87,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut to = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        match a.as_str() {
+        match crate::parse::long_opt(a, &["--to", "--help"])?.unwrap_or(a) {
             "--to" => to = Some(it.next().ok_or("--to: a pid or a folder")?.clone()),
             "-h" | "--help" => {
                 println!("usage: termcode mcp [--to PID|FOLDER]\nAn MCP server (stdio) for a running termcode: each API method a tool.\nIn an agent's MCP settings: {{\"command\": \"termcode\", \"args\": [\"mcp\"]}}");
@@ -131,6 +131,14 @@ pub fn run(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mcp_options_abbreviate() {
+        let a = |v: &[&str]| run(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&["--he"]), Ok(()), "the usage");
+        assert_eq!(a(&["--t"]), Err("--to: a pid or a folder".into()));
+        assert!(a(&["--x"]).unwrap_err().starts_with("unknown argument \"--x\""));
+    }
 
     #[test]
     fn mcp_lists_each_api_method_as_a_tool_and_calls_it() {

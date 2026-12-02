@@ -1129,7 +1129,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
     let mut rest = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        match a.as_str() {
+        match crate::parse::long_opt(a, &["--help", "--skill", "--to"])?.unwrap_or(a) {
             "-h" | "--help" => {
                 println!("{CLI_HELP}");
                 return Ok(());
@@ -1280,6 +1280,13 @@ pub fn remove() {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn api_options_abbreviate() {
+        let a = |v: &[&str]| cli(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&["--he"]), Ok(()), "the usage, not a method");
+        assert_eq!(a(&["--t"]), Err("--to: a pid or a folder".into()));
+    }
 
     #[test]
     fn procargs_give_argv_without_the_executable_path_or_environment() {

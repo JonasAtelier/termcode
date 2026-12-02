@@ -40,7 +40,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
     let (mut words, mut yes, mut terminal) = (Vec::new(), false, None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        match a.as_str() {
+        match crate::parse::long_opt(a, &["--yes", "--terminal", "--help"])?.unwrap_or(a) {
             "--yes" | "-y" => yes = true,
             "--terminal" => terminal = Some(it.next().ok_or(USAGE)?.as_str()),
             "-h" | "--help" => {
@@ -779,6 +779,15 @@ mod tests {
     use super::*;
 
     const MONO: &[u8] = include_bytes!("../assets/fonts/TermcodeMonoDraft-Regular.ttf");
+
+    #[test]
+    fn font_options_abbreviate() {
+        let a = |v: &[&str]| cli(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&["--he"]), Ok(()), "the usage");
+        assert_eq!(a(&["set", "x", "--term", "foot"]), Err("--terminal foot: ghostty or kitty".into()));
+        assert_eq!(a(&["set", "x", "--te", "--y"]), Err("--terminal --y: ghostty or kitty".into()), "a value is never expanded");
+        assert!(a(&["--bogus"]).unwrap_err().starts_with("unknown option \"--bogus\""));
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("termcode-font-{name}-{}", std::process::id()));
