@@ -1,10 +1,33 @@
 .TH TERMCODE 1 "2026" "termcode" "User Commands"
+.hw termcode
 .SH NAME
 termcode \- a VS Code-style code editor and Git panel in the terminal
 .SH SYNOPSIS
 .B termcode
-.RB [ \-\-tab ]
-.RI [ path [: line [: column ]]]
+.RB [ \-\-tab " | " \-\-new ]
+.RI \%[ path [: line [: column ]]]
+.br
+.B termcode \-\-headless
+.RB [ \-\-api\-stdio ]
+.RI [ path ]
+.br
+.B termcode api
+.RB [ \-\-to
+.IR pid | folder ]
+.I method
+.RI [ json ]
+.br
+.B termcode mcp
+.RB [ \-\-to
+.IR pid | folder ]
+.br
+.B termcode ext
+.BR install " | " list " | " remove " | " new
+.RI [ arg ]
+.br
+.B termcode font
+.BR install " | " list " | " remove " | " set
+.RI [ arg ]
 .br
 .B termcode
 .BR \-\-default\-config " | " \-V " | " \-h
@@ -15,13 +38,15 @@ opens a folder, a file or a git repository in the terminal it is started in, the
 does in a window: a file Explorer, Search, Source Control with a commit graph, tabs and
 split editors, side\-by\-side diffs, a minimap, Go to Definition and VS Code themes.
 Quitting returns the terminal to the shell.
-It has no language server and runs no extensions: definitions and references are found
+It has no language server and runs no VS Code extensions: definitions and references are found
 by searching the code with
 .BR rg (1).
 .PP
 Without a
 .IR path ,
-it opens the git repository the current folder is in, or the folder itself.
+it opens the current folder, as
+.B \%termcode .\&
+does.
 A folder becomes the workspace root; Source Control still covers its whole repository.
 A file opens at
 .I line
@@ -40,6 +65,21 @@ Open in a
 tab of the current herdr workspace instead (reused when one is open for that root).
 Also used when there is no terminal.
 .TP
+.B \-\-new
+Start a new termcode even in a termcode's terminal; there,
+.I path
+otherwise opens in that termcode: a file in place, a folder by switching to it.
+.TP
+.BR \-\-headless " [" \-\-api\-stdio ]
+No terminal: the same termcode with its screen drawn offscreen, driven through the API
+alone (its socket, see
+.B api
+below), for scripts and CI.
+.B \-\-api\-stdio
+implies it and serves the API on stdin and stdout too.
+It ends on File: Quit, a hang-up, TERM, or stdin closing with
+.BR \-\-api\-stdio .
+.TP
 .B \-\-default\-config
 Print the default settings file: every option of the Settings window, commented out
 at its default.
@@ -49,6 +89,80 @@ Print the version.
 .TP
 .BR \-h ", " \-\-help
 Print the usage.
+.SH COMMANDS
+Each prints its own usage with
+.BR \-\-help .
+.TP
+\fBapi\fR [\fB\-\-to\fR \fIpid\fR|\fIfolder\fR] \fImethod\fR [\fIjson\fR]
+Call a running termcode's API (JSON\-RPC) and print the result as JSON. Which termcode:
+.BR \-\-to ,
+else
+.B \%TERMCODE_SOCKET
+(set in its own terminal), else the one open on this folder or above it, else the only
+one running.
+.B \%termcode api ls
+lists them;
+.B \%termcode api \-\-skill
+prints the guide for agents.
+.TP
+\fBmcp\fR [\fB\-\-to\fR \fIpid\fR|\fIfolder\fR]
+The API as an MCP server on stdin and stdout, each method a tool, for agents. In an
+agent's MCP settings: \fB\%{"command": \%"termcode", "args": ["mcp"]}\fR.
+.TP
+\fBext install\fR \fIfolder\fR|\fIgit\-url\fR [\fB\-\-link\fR] [\fB\-y\fR|\fB\-\-yes\fR]
+Install an extension, a program that adds a view, after showing what it is and may do.
+.B \-\-link
+links a folder instead of copying it;
+.BR \-y " (" \-\-yes )
+does not ask.
+.TP
+\fBext list\fR, \fBext remove\fR \fIid\fR [\fB\-y\fR|\fB\-\-yes\fR]
+List the installed extensions; remove one.
+.TP
+\fBext new\fR \fIid\fR
+Make a starter extension in a new folder
+.IR id ;
+.B \%termcode ext \-\-skill
+prints the guide for agents writing one.
+.\" font: as in src/font.rs's USAGE (termcode font --help); keep the two in step.
+.TP
+\fBfont install \%termcode\-mono\fR|\fIfile\fR|\fIfolder\fR [\fB\-y\fR|\fB\-\-yes\fR]
+Install the built\-in
+.BR \%termcode\-mono ,
+or the monospace
+.B .ttf
+and
+.B .otf
+fonts of a file, a
+.B .zip
+or a folder you downloaded (not
+.BR .woff ,
+.BR .woff2 ,
+.B .ttc
+or
+.BR .tar.xz ),
+in
+.IR \%~/.local/share/fonts/termcode/ name / .
+.TP
+\fBfont list\fR, \fBfont remove\fR \fIname\fR [\fB\-y\fR|\fB\-\-yes\fR]
+List the fonts installed this way; remove one.
+.TP
+\fBfont set\fR \fIname\fR|\fIfamily\fR [\fB\-\-terminal ghostty\fR|\fBkitty\fR] [\fB\-y\fR|\fB\-\-yes\fR]
+Make it the terminal's font: show the change to Ghostty's or kitty's config and ask
+first (the old file kept as
+.BR .bak ),
+then print how to reload that config; termcode does not reload the terminal. Another
+terminal: print what to set.
+.BR \-y " (" \-\-yes )
+does not ask.
+.PP
+.BR pager ,
+.B \%git\-editor
+and
+.B panel
+are run by git and herdr, not typed: git's pager and editor in termcode's terminal (see
+.B Ctrl+`
+below), and the pane of herdr's Code tab.
 .SH KEYS
 Press
 .B F1
@@ -79,6 +193,8 @@ Show or hide the terminal: your
 under the editors. It takes every key but Ctrl+`, F1 and Ctrl+Q, and the terminal keys:
 Ctrl+Shift+` opens another shell (each gets a tab on the panel's border), Ctrl+PgUp and
 Ctrl+PgDn switch between them, and Ctrl+F at the shell's prompt finds text in the scrollback.
+In it, git's pager opens in a window over the editors, and git commit and git rebase \-i
+edit their message or todo in the Commit popup; Settings, Assist Key turns each off.
 .TP
 .B Explorer
 Ctrl+click, Shift+click or Shift+Up/Down select several items; a drag moves them (with
@@ -91,9 +207,9 @@ MD5, with a button that copies it.
 A file with a NUL byte near its start, or any
 .BR .bin ,
 opens as a read-only hexdump, as
-.B hexdump \-C
+.B \%hexdump \-C
 prints it; F1
-.B View: Toggle Hexdump
+.B View: Toggle \%Hexdump
 shows it as text instead, or any file as a hexdump.
 .TP
 .B Other ways to show a file
@@ -105,35 +221,35 @@ or
 into a side-by-side diff of its files; a linker
 .B .map
 into its memory use; a log into its log view (levels, a filter, F8 to the next
-problem, the end followed); an ELF file into its size, readelf's report or a hexdump. Pictures
+problem, the end followed); an ELF file into its size, \%readelf's report or a hexdump. Pictures
 (PNG, JPEG, GIF, WebP, BMP, ICO) and PDFs (with poppler's tools) open as themselves; a
 PDF's text selects and copies, and Ctrl+F searches it.
 .TP
 .B Programmer
-The chip icon on the activity bar: STM32CubeProgrammer, Arduino and ESP-IDF in one view,
+The chip icon on the activity bar: \%STM32CubeProgrammer, Arduino and ESP-IDF in one view,
 to read, erase and program boards, with a serial console.
 .PP
 Any F1 command can have a key of your own: see
-.B termcode.keybindings
+.B \%termcode.keybindings
 below.
 .SH FILES
 .TP
 .I ~/.config/termcode/settings.json
 Settings, in VS Code's format (comments allowed). Written on the first start, listing
 every option at its default. Keys include
-.BR termcode.icons ,
-.BR termcode.colors ,
-.BR termcode.keybindings ,
-.B termcode.errorChecking
+.BR \%termcode.icons ,
+.BR \%termcode.colors ,
+.BR \%termcode.keybindings ,
+.B \%termcode.errorChecking
 and
-.BR workbench.colorTheme .
+.BR \%workbench.colorTheme .
 .TP
 .I ~/.local/state/termcode/
 Sessions, layout, backups of unsaved files, commit drafts and trusted repositories.
 .PP
-.B XDG_CONFIG_HOME
+.B \%XDG_CONFIG_HOME
 and
-.B XDG_STATE_HOME
+.B \%XDG_STATE_HOME
 move these, as they do for other programs.
 .SH ENVIRONMENT
 .TP
@@ -156,17 +272,22 @@ the terminal's colours, over the setting.
 Read to pick the colour depth and icons when nothing sets them.
 .SH SECURITY
 A repository whose own git settings make git run a program while reading it
-(core.fsmonitor, diff.external, textconv, filters) gets no git command until you trust
-it in Source Control. A project's compile_commands.json never runs a program of its
+(\%core.fsmonitor, \%diff.external, \%textconv, filters) gets no git command until you trust
+it in Source Control. A project's \%compile_commands.json never runs a program of its
 own: only a compiler found on
 .B PATH
 by name, with flags that only shape how code is read.
 .SH EXIT STATUS
-0 on a normal quit; 1 when the path does not exist or the options are wrong.
+0 on a normal quit; 1 when the path does not exist, the options are wrong or a command
+fails.
 .SH BUGS
 Report problems at
+.nh
+.na
 .UR https://github.com/JonasAtelier/termcode\-releases/issues
 .UE ;
+.hy \n[HY]
+.ad
 in termcode,
 .B F1 Help: Report Issue
 copies what a report needs.
