@@ -28,8 +28,10 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   into ~/.local/share/fonts/termcode; Termcode Mono, termcode's own font (SIL OFL 1.1), is
   built in as `termcode-mono`. `set` (with `--size N` for the font's size, 6 to 72 points,
   like 13 or 13.5; a size alone is `set --size N`) shows the change to Ghostty's or kitty's
-  config, asks once for the font and the size, keeps the old file as .bak, and tells you
-  how to reload the terminal (it signals none); other terminals get the lines to add.
+  config, asks once for the font and the size, keeps the old file as .bak, then on Linux
+  has Ghostty reload its config over D-Bus (`busctl`; the question says so first, `-y`
+  agrees to it too), else tells you how to reload the terminal (it signals none); other
+  terminals get the lines to add.
   `remove` refuses the font your terminal uses (Ghostty's or kitty's when it cannot tell
   which terminal it is in). The README's Nerd Font steps are now these two commands.
 - Settings, **Fonts**: your terminal's font from a list of your monospace fonts
@@ -42,9 +44,10 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   **Use in Ghostty** (or kitty), or Save there (the other settings changed saved first),
   shows the change `font set` makes, the font and the size in one question, and writes it
   once you agree (the old file kept as .bak; not written if the file changed meanwhile),
-  then tells you how to reload the config, and for a new size how a window whose size you
-  changed by hand takes it. A terminal termcode cannot tell gets the lines to add (Save
-  there saves only the other settings). Install and remove stay `termcode font` commands.
+  then has Ghostty reload it on Linux as `font set` does (else tells you how), and for a
+  new size how a window whose size you changed by hand takes it. A terminal termcode
+  cannot tell gets the lines to add (Save there saves only the other settings). Install
+  and remove stay `termcode font` commands.
 - Long options may be abbreviated to any unique prefix, as GNU tools allow:
   `termcode --vers`, `termcode font --he`, `font set NAME --term ghostty`. A prefix of more
   than one is an error naming them: `option '--he' is ambiguous: --headless, --help`.

@@ -2744,7 +2744,7 @@ mod tests {
         assert_eq!(fs::read_to_string(home.join(".config/ghostty/config.bak")).unwrap(), was);
         let s = screen(&mut app, &mut t);
         // (Its key on Linux; elsewhere, the action named.)
-        assert!(fonts_says(&app, &s, true, crate::font::reload(crate::font::Term::Ghostty)), "{s}");
+        assert!(fonts_says(&app, &s, true, crate::font::reload_for(crate::font::Term::Ghostty, cfg!(target_os = "linux"))), "{s}");
         press(&mut app, KeyCode::Esc);
         // Now the terminal's font: marked so in the list, and Use says so.
         press(&mut app, KeyCode::Up);
@@ -2859,13 +2859,17 @@ mod tests {
 
     #[test]
     fn what_use_wrote_shows_whole_at_any_size_in_either_platform_s_words() {
-        use crate::font::{reload_for, reload_size_for, Term};
+        use crate::font::{after_write, reload_size_for, Term};
         for (w, h) in [(110, 36), (80, 24), (64, 20)] {
-            // Linux's keys, and the actions named elsewhere (longer): macOS's words on any.
-            for linux in [true, false] {
-                let (mut app, _, home) = fonts(&format!("fonts-notes-{w}-{linux}"), 3, true, Some("font-size = 11\nfont-family = Font 00\n"));
+            // Linux: Ghostty reloaded, or not (its keys); the actions named elsewhere (longer):
+            // macOS's words on any.
+            for (linux, reloaded) in [(true, true), (true, false), (false, false)] {
+                let (mut app, _, home) = fonts(&format!("fonts-notes-{w}-{linux}-{reloaded}"), 3, true, Some("font-size = 11\nfont-family = Font 00\n"));
                 let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
-                app.settings_dlg.as_mut().unwrap().fonts.as_mut().unwrap().set_linux_for_tests(linux);
+                let page = app.settings_dlg.as_mut().unwrap().fonts.as_mut().unwrap();
+                page.set_linux_for_tests(linux);
+                page.set_reload_for_tests(if reloaded { || true } else { || false });
+                let said = after_write(Term::Ghostty, linux, || reloaded);
                 // Another font and size, written.
                 for k in [KeyCode::Enter, KeyCode::Right, KeyCode::Tab, KeyCode::Right, KeyCode::Down, KeyCode::Enter, KeyCode::Right, KeyCode::Enter] {
                     press(&mut app, k);
@@ -2873,14 +2877,14 @@ mod tests {
                 assert_eq!(fs::read_to_string(home.join(".config/ghostty/config")).unwrap(), "font-size = 12\nfont-family = Font 01\n");
                 // Its popup, over the window: every line whole, the path cut from the left.
                 let s = screen(&mut app, &mut t);
-                for want in ["ghostty/config (the old one kept as config.bak).", reload_for(Term::Ghostty, linux), reload_size_for(Term::Ghostty, linux)] {
+                for want in ["ghostty/config (the old one kept as config.bak).", said.as_str(), reload_size_for(Term::Ghostty, linux)] {
                     assert!(fonts_says(&app, &s, true, want), "[{w}x{h}, linux {linux}] {want}\n{s}");
                 }
                 assert!(s.contains("Written: …"), "the path cut from the left\n[{w}x{h}] {s}");
                 // OK: the page keeps a line of it.
                 press(&mut app, KeyCode::Enter);
                 let s = screen(&mut app, &mut t);
-                assert!(fonts_says(&app, &s, false, "ghostty/config (the old one kept as config.bak).") && !fonts_says(&app, &s, false, reload_for(Term::Ghostty, linux)), "[{w}x{h}, linux {linux}]\n{s}");
+                assert!(fonts_says(&app, &s, false, "ghostty/config (the old one kept as config.bak).") && !fonts_says(&app, &s, false, &said), "[{w}x{h}, linux {linux}]\n{s}");
                 let _ = fs::remove_dir_all(home);
             }
         }

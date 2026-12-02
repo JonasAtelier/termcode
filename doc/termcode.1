@@ -154,11 +154,14 @@ Make it the terminal's font,
 its size (6 to 72 points, like 13 or 13.5), or both: show the change to Ghostty's or
 kitty's config and ask once first (the old file kept as
 .BR .bak ),
-then print how to reload that config; termcode does not reload the terminal. Another
-terminal: print what to set.
+then, on Linux, ask Ghostty over D-Bus
+.RB ( busctl )
+to reload its config (the question says so first); for kitty, on macOS, or when Ghostty
+cannot be reached, print how to reload it. termcode sends no signal. Another terminal:
+print what to set.
 .BR \-y " (" \-\-yes )
-does not ask. Settings, Fonts does the same in a window, with a preview of the font at
-the size chosen.
+does not ask, the reload included. Settings, Fonts does the same in a window, with a
+preview of the font at the size chosen.
 .PP
 .BR pager ,
 .B \%git\-editor

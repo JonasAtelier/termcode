@@ -14,8 +14,8 @@ install puts the monospace .ttf and .otf fonts of a file, a .zip or a folder you
 (not .woff, .woff2, .ttc or .tar.xz) in ~/.local/share/fonts/termcode/<name>/ (macOS:
 ~/Library/Fonts/termcode); termcode-mono is built in. set makes one your terminal's font,
 --size its size (6 to 72 points, like 13 or 13.5), or both: it shows the change to Ghostty's
-or kitty's config and asks first (the old file kept as .bak), then tells you how to reload
-the terminal.";
+or kitty's config and asks first (the old file kept as .bak), then has Ghostty reload it
+(Linux, over D-Bus; -y agrees to that too) or tells you how to reload the terminal.";
 
 /// Files by name and bytes.
 type Files = &'static [(&'static str, &'static [u8])];
@@ -602,6 +602,10 @@ fn set(root: &Path, what: Option<&str>, size: Option<u16>, term: Result<Term, St
     }
     let baks: Vec<String> = files.iter().map(|(f, _)| &cfgs[*f].0).filter(|p| p.exists()).map(|p| format!("{}.bak", p.display())).collect();
     let keep = if baks.is_empty() { String::new() } else { format!(" (what is there kept as {})", baks.join(", ")) };
+    let linux = cfg!(target_os = "linux");
+    if let Some(l) = will_reload(term, linux) {
+        println!("{l}");
+    }
     if !crate::ext::confirm(&format!("Write it{keep}?"), yes) {
         return Err("not set".into());
     }
@@ -612,7 +616,7 @@ fn set(root: &Path, what: Option<&str>, size: Option<u16>, term: Result<Term, St
         }
     }
     done?;
-    println!("{}", reload(term));
+    println!("{}", after_write(term, linux, reload_ghostty));
     if size.is_some_and(|s| lines.iter().any(|l| l.2 == term.size_line(s))) {
         println!("{}", reload_size(term));
     }
@@ -970,15 +974,44 @@ pub(crate) fn apply(path: &Path, text: &str) -> Result<Option<PathBuf>, String> 
     Ok(bak)
 }
 
-/// How to make the terminal read its config again: the user's to do, as termcode signals
-/// no process (main.rs, no_code_sends_signals). Ghostty's key is its Linux default for
-/// reload_config (`ghostty +list-keybinds --default`); elsewhere the action is named.
-pub(crate) fn reload(term: Term) -> &'static str {
-    reload_for(term, cfg!(target_os = "linux"))
+/// Ghostty on Linux asked to read its config again: its GTK app's `reload-config` action
+/// over the session bus (D-Bus, not a signal: main.rs, no_code_sends_signals). Whether it
+/// took it. Never started for it (`--auto-start=no`): a Ghostty not on the bus fails, as no
+/// bus or no busctl does. Tests never ask: false.
+// ponytail: runs on the UI thread from Settings; --timeout=2 caps a hung bus at 2 s.
+pub(crate) fn reload_ghostty() -> bool {
+    if cfg!(test) || !cfg!(target_os = "linux") {
+        return false;
+    }
+    Command::new("busctl")
+        .args(["--user", "--auto-start=no", "--timeout=2", "call", "com.mitchellh.ghostty", "/com/mitchellh/ghostty", "org.gtk.Actions", "Activate", "sava{sv}", "reload-config", "0", "0"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
-/// `reload` on Linux (`linux`: its keys) or elsewhere (the actions named): each testable on
-/// any.
+/// What the question says before a write that `after_write` follows with a reload (Ghostty
+/// on Linux, `linux`); none where it only tells how.
+pub(crate) fn will_reload(term: Term, linux: bool) -> Option<&'static str> {
+    (term == Term::Ghostty && linux).then_some("Writing it has Ghostty reload its config now: every Ghostty window changes.")
+}
+
+/// After a write: Ghostty on Linux asked to reload (`ask`, `reload_ghostty` but in tests,
+/// asked nowhere else), and whether it did; elsewhere, or when it could not be asked, how
+/// to reload (`reload_for`).
+pub(crate) fn after_write(term: Term, linux: bool, ask: impl FnOnce() -> bool) -> String {
+    match term {
+        Term::Ghostty if linux && ask() => "Ghostty reloaded its config: the change shows now.".into(),
+        Term::Ghostty if linux => format!("Ghostty did not reload (busctl could not reach it). {}", reload_for(term, true)),
+        _ => reload_for(term, linux).into(),
+    }
+}
+
+/// How to make the terminal read its config again, the user's to do, on Linux (`linux`: its
+/// keys) or elsewhere (the actions named): each testable on any. Ghostty's key is its Linux
+/// default for reload_config (`ghostty +list-keybinds --default`).
 pub(crate) fn reload_for(term: Term, linux: bool) -> &'static str {
     match term {
         Term::Ghostty if linux => "To see it, reload Ghostty's config: ctrl+shift+, (its reload_config).",
@@ -989,7 +1022,7 @@ pub(crate) fn reload_for(term: Term, linux: bool) -> &'static str {
 }
 
 /// How a window whose font size was changed by hand takes a new size from the config
-/// (Ghostty's reload changes the others'): the user's to do, as `reload`.
+/// (Ghostty's reload changes the others'): the user's to do, as `reload_for`.
 pub(crate) fn reload_size(term: Term) -> &'static str {
     reload_size_for(term, cfg!(target_os = "linux"))
 }
@@ -1198,9 +1231,23 @@ mod tests {
         // Both platforms' text, tested on any: Linux's keys, elsewhere the actions named.
         assert!(reload_for(Term::Ghostty, true).contains("ctrl+shift+,") && reload_for(Term::Kitty, true).contains("ctrl+shift+F5"));
         assert!(reload_for(Term::Ghostty, false).contains("Ghostty's reload_config action") && reload_for(Term::Kitty, false).contains("kitty's reload_config_file action"));
-        for t in [Term::Ghostty, Term::Kitty] {
-            assert_eq!(reload(t), reload_for(t, cfg!(target_os = "linux")), "the platform's own");
+    }
+
+    #[test]
+    fn ghostty_on_linux_reloads_after_a_write_else_how_to_is_said() {
+        // Said before the write: Ghostty on Linux only.
+        assert!(will_reload(Term::Ghostty, true).is_some_and(|l| l.contains("Ghostty reload its config now")));
+        assert_eq!([will_reload(Term::Ghostty, false), will_reload(Term::Kitty, true), will_reload(Term::Kitty, false)], [None; 3]);
+        // After it: reloaded, or not (how to, as before).
+        assert_eq!(after_write(Term::Ghostty, true, || true), "Ghostty reloaded its config: the change shows now.");
+        let failed = after_write(Term::Ghostty, true, || false);
+        assert!(failed.starts_with("Ghostty did not reload") && failed.ends_with(reload_for(Term::Ghostty, true)), "{failed}");
+        // Elsewhere: how to, never asked.
+        for (t, linux) in [(Term::Ghostty, false), (Term::Kitty, true), (Term::Kitty, false)] {
+            assert_eq!(after_write(t, linux, || unreachable!("{t:?} {linux}: asked")), reload_for(t, linux));
         }
+        // A test never reaches the bus.
+        assert!(!reload_ghostty());
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! Settings › Fonts: the terminal's font, chosen from fontconfig's monospace fonts, seen in
 //! a picture drawn with it (the terminal draws text only in its own font), and set as
 //! `termcode font set` sets it: the change to its config shown, written once agreed (the
-//! old file kept as .bak), then how to reload it. Nothing here prints or signals.
+//! old file kept as .bak), then Ghostty reloaded (Linux, over D-Bus) or how to reload it.
+//! Nothing here prints or signals.
 
 use crate::font::{self, Mono, Term};
 use crate::settingsgraphics::{pixel, Graphics};
@@ -113,6 +114,8 @@ pub struct FontPage {
     /// Whether how to reload names Linux's keys (else the actions): the platform's, a test's
     /// either.
     linux: bool,
+    /// Asks Ghostty to reload its config after a write (`font::reload_ghostty`; a test's own).
+    reload: fn() -> bool,
     /// The chosen font's file read, by its file and face: for the preview.
     // ponytail: read on the UI thread when chosen; a large CJK font may stall a moment, a
     // worker thread if that shows.
@@ -140,7 +143,7 @@ impl FontPage {
 
     pub(crate) fn new(fonts: Vec<Mono>, env: Env) -> Self {
         let term = font::detect(&*env);
-        let mut p = Self { fonts, env, term, current: None, sel: None, size_now: None, size: 0, list: None, ask: None, done: None, note: String::new(), written: None, linux: cfg!(target_os = "linux"), face: None, hits: Hits::default() };
+        let mut p = Self { fonts, env, term, current: None, sel: None, size_now: None, size: 0, list: None, ask: None, done: None, note: String::new(), written: None, linux: cfg!(target_os = "linux"), reload: font::reload_ghostty, face: None, hits: Hits::default() };
         p.reread();
         p
     }
@@ -287,8 +290,8 @@ impl FontPage {
     }
 
     /// The change written (each old file kept as .bak), unless a file changed since it was
-    /// shown; then, over the window, what was written and how to reload the terminal's
-    /// config (the user's to do: no signal).
+    /// shown; then, over the window, what was written, and Ghostty reloaded (Linux, over
+    /// D-Bus) or how to reload the terminal's config (no signal).
     fn write(&mut self) {
         let Some(a) = self.ask.take() else { return };
         // Every file as it was shown, or none written.
@@ -316,7 +319,7 @@ impl FontPage {
                 }
             }
         }
-        let mut lines = vec![font::reload_for(a.term, self.linux).to_string()];
+        let mut lines = vec![font::after_write(a.term, self.linux, self.reload)];
         if a.size {
             lines.push(font::reload_size_for(a.term, self.linux).to_string());
         }
@@ -648,6 +651,11 @@ impl FontPage {
             };
             let room = usize::from(dlg.width.saturating_sub(4).min(76).saturating_sub(4));
             let mut lines = vec![(format!("Set {}'s {what}", a.term.name()), st.add_modifier(Modifier::BOLD))];
+            // That Write changes Ghostty now (it reloads): under the title, wrapped, so the
+            // last of the question a short window cuts.
+            let notice = font::will_reload(a.term, self.linux).map_or_else(Vec::new, |l| wrapped(l, room));
+            let told = notice.len() as u16;
+            lines.extend(notice.into_iter().map(|l| (l, st)));
             for c in &a.files {
                 lines.push((crate::ui::fit_left(&c.path.display().to_string(), room), st.fg(P.dim)));
                 for (old, new) in &c.lines {
@@ -672,7 +680,8 @@ impl FontPage {
             let block = popup_block(P.widget_bg, P.widget_fg, (1, 0));
             let inner = block.inner(pop);
             f.render_widget(block, pop);
-            if inner.height < 2 || inner.width < 22 {
+            // No room for the title, what Write does to Ghostty and the buttons: no Write.
+            if inner.height < 2 + told || inner.width < 22 {
                 return;
             }
             let by = inner.bottom() - 1;
@@ -746,6 +755,12 @@ impl FontPage {
     #[cfg(test)]
     pub(crate) fn set_linux_for_tests(&mut self, linux: bool) {
         self.linux = linux;
+    }
+
+    /// What asks Ghostty to reload: a test's, never the bus.
+    #[cfg(test)]
+    pub(crate) fn set_reload_for_tests(&mut self, reload: fn() -> bool) {
+        self.reload = reload;
     }
 }
 
@@ -931,6 +946,25 @@ mod tests {
         let b = t.backend().buffer().clone();
         let s = (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>()).collect::<Vec<_>>().join("\n");
         assert!(s.lines().any(|l| l.contains("…") && l.contains("/.config/ghostty/config")), "cut from the left, the file's name kept\n{s}");
+        // That Write reloads Ghostty (Linux; nothing on it elsewhere): whole however narrow
+        // or short the window (Settings in an 80x17 or a 50x16 terminal: 74x13, 44x12), the
+        // size changed too for a longer question; else no Write offered.
+        let notice = font::will_reload(Term::Ghostty, true).unwrap();
+        p.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &mut 2);
+        p.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &mut 1);
+        p.activate(2);
+        for linux in [true, false] {
+            p.set_linux_for_tests(linux);
+            let s = popups(&mut p, 60, 16);
+            assert_eq!(squeeze(&s).contains(&squeeze(notice)), linux, "linux {linux}\n{s}");
+        }
+        p.set_linux_for_tests(true);
+        for (w, h) in [(74, 13), (44, 12), (44, 6)] {
+            let s = popups(&mut p, w, h);
+            // (Its button's label: the notice says "Writing".)
+            let write = s.contains("Write");
+            assert!(squeeze(&s).contains(&squeeze(notice)) == (h > 6) && write == (h > 6), "[{w}x{h}] whole, else no Write\n{s}");
+        }
         assert!(!home.exists());
     }
 
@@ -971,7 +1005,7 @@ mod tests {
         assert!(p.modal());
         let s = popups(&mut p, 60, 16);
         assert!(s.contains("Written") && s.lines().any(|l| l.contains("Written: …") && l.contains("/.config/ghostty/config")), "cut from the left, its name kept\n{s}");
-        assert!(squeeze(&s).contains(&squeeze(font::reload(Term::Ghostty))), "how to reload, whole\n{s}");
+        assert!(squeeze(&s).contains(&squeeze(font::reload_for(Term::Ghostty, cfg!(target_os = "linux")))), "how to reload, whole\n{s}");
         assert!(!squeeze(&s).contains(&squeeze(font::reload_size(Term::Ghostty))), "no size written, nothing on it\n{s}");
         // OK (Enter) closes it; the page keeps what was written, a line, not how to reload.
         p.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &mut sel);
@@ -979,7 +1013,7 @@ mod tests {
         let b = drawn(&mut p, &mut Graphics::new(), 80, 16);
         let s = (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>()).collect::<Vec<_>>().join("\n");
         assert!(s.lines().any(|l| l.contains("Written: …") && l.contains("/.config/ghostty/config")), "{s}");
-        assert!(!squeeze(&s).contains(&squeeze(font::reload(Term::Ghostty))), "{s}");
+        assert!(!squeeze(&s).contains(&squeeze(font::reload_for(Term::Ghostty, cfg!(target_os = "linux")))), "{s}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
