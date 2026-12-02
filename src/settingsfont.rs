@@ -77,8 +77,11 @@ pub struct FontPage {
     sel: Option<usize>,
     list: Option<List>,
     ask: Option<Ask>,
-    /// What Use did last (written, and how to reload; or why not).
+    /// What Use said last: why it did not write, or that there was nothing to.
     note: String,
+    /// What Use wrote last (shown while `note` is empty): the config, what its old copy is
+    /// kept as, the terminal (how to reload it). The path is cut to the page when drawn.
+    written: Option<(PathBuf, String, Term)>,
     /// The chosen font's file read, by its file and face: for the preview.
     // ponytail: read on the UI thread when chosen; a large CJK font may stall a moment, a
     // worker thread if that shows.
@@ -106,7 +109,7 @@ impl FontPage {
 
     pub(crate) fn new(fonts: Vec<Mono>, env: Env) -> Self {
         let term = font::detect(&*env);
-        let mut p = Self { fonts, env, term, current: None, sel: None, list: None, ask: None, note: String::new(), face: None, hits: Hits::default() };
+        let mut p = Self { fonts, env, term, current: None, sel: None, list: None, ask: None, note: String::new(), written: None, face: None, hits: Hits::default() };
         p.reread();
         p
     }
@@ -153,6 +156,7 @@ impl FontPage {
     fn choose(&mut self, i: usize) {
         self.sel = Some(i);
         self.note.clear();
+        self.written = None;
     }
 
     /// The font before (-1) or after (1) the one chosen, round.
@@ -213,13 +217,14 @@ impl FontPage {
             self.note = format!("Not written: {name} changed since it was shown. Use again shows the change now.");
             return;
         }
-        self.note = match font::apply(&a.path, &a.new) {
+        match font::apply(&a.path, &a.new) {
             Ok(bak) => {
                 let kept = bak.and_then(|b| b.file_name().map(|n| format!(" (the old one kept as {})", n.to_string_lossy()))).unwrap_or_default();
-                format!("Written: {}{kept}.\n{}", a.path.display(), font::reload(a.term))
+                self.note.clear();
+                self.written = Some((a.path, kept, a.term));
             }
-            Err(e) => format!("Not written: {e}"),
-        };
+            Err(e) => self.note = format!("Not written: {e}"),
+        }
         self.reread();
     }
 
@@ -389,8 +394,14 @@ impl FontPage {
         }
         // What Use did, or (no terminal known) the lines to add for the font chosen.
         let mut y = area.y + 3;
-        let said: Vec<String> = match (&self.term, self.sel.and_then(|i| self.fonts.get(i))) {
-            (Err(_), Some(m)) => font::hint(&m.family, &m.family, &*self.env).into_iter().map(|l| l.split(" (or: ").next().unwrap_or_default().to_string()).collect(),
+        let said: Vec<String> = match (&self.term, self.sel.and_then(|i| self.fonts.get(i)), &self.written) {
+            (Err(_), Some(m), _) => font::hint(&m.family, &m.family, &*self.env).into_iter().map(|l| l.split(" (or: ").next().unwrap_or_default().to_string()).collect(),
+            // The config's path cut from the left to fit (its name in view, as Use's question
+            // shows it); how to reload on a line of its own.
+            (.., Some((path, kept, term))) if self.note.is_empty() => {
+                let room = usize::from(area.width).saturating_sub("Written: .".len() + kept.width());
+                vec![format!("Written: {}{kept}.", crate::ui::fit_left(&path.display().to_string(), room)), font::reload(*term).to_string()]
+            }
             _ => self.note.lines().map(str::to_string).collect(),
         };
         for l in &said {
@@ -672,6 +683,31 @@ mod tests {
         let s = (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>()).collect::<Vec<_>>().join("\n");
         assert!(s.lines().any(|l| l.contains("…") && l.contains("/.config/ghostty/config")), "cut from the left, the file's name kept\n{s}");
         assert!(!home.exists());
+    }
+
+    #[test]
+    fn what_use_wrote_keeps_the_config_s_name_and_how_to_reload_in_view() {
+        let root = std::env::temp_dir().join(format!("termcode-fonts-written-{}", std::process::id()));
+        let home = root.join("a-folder-name-long-enough-to-push-the-path-past-the-page-s-width");
+        let h = home.to_string_lossy().into_owned();
+        let fonts = vec![Mono { family: "Alpha Mono".into(), file: home.join("a.ttf"), index: 0, ours: false }];
+        let mut p = FontPage::new(fonts, Box::new(move |k: &str| match k {
+            "HOME" => Some(h.clone()),
+            "TERM_PROGRAM" => Some("ghostty".into()),
+            _ => None,
+        }));
+        let mut sel = 0;
+        p.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &mut sel);
+        p.activate(1);
+        for k in [KeyCode::Right, KeyCode::Enter] {
+            p.key(KeyEvent::new(k, KeyModifiers::NONE), &mut sel);
+        }
+        assert_eq!(std::fs::read_to_string(home.join(".config/ghostty/config")).unwrap(), "font-family = Alpha Mono\n");
+        let b = drawn(&mut p, &mut Graphics::new(), 80, 16);
+        let s = (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>()).collect::<Vec<_>>().join("\n");
+        assert!(s.lines().any(|l| l.contains("Written: …") && l.contains("/.config/ghostty/config")), "cut from the left, its name kept\n{s}");
+        assert!(s.contains(font::reload(Term::Ghostty)), "how to reload, whole\n{s}");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
