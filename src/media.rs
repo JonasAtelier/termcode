@@ -1712,7 +1712,7 @@ mod app_tests {
         // Ctrl+wheel zooms around the mouse.
         app.on_mouse(MouseEvent { kind: MouseEventKind::ScrollUp, column: geo.area.x + 30, row: geo.area.y + 5, modifiers: KeyModifiers::CONTROL });
         assert!(app.media.views["file:doc.pdf"].scale.is_some_and(|s| s > geo.scale), "zoomed in");
-        fs::remove_dir_all(&dir).unwrap();
+        let _ = fs::remove_dir_all(&dir); // a page may still be drawing (the fake logs here)
     }
 
     #[test]
@@ -1756,7 +1756,7 @@ mod app_tests {
         app.find.as_mut().unwrap().query = "nowhere".into();
         app.find_step(1);
         assert_eq!(app.msg, "No results");
-        fs::remove_dir_all(&dir).unwrap();
+        let _ = fs::remove_dir_all(&dir); // a page may still be drawing (the fake logs here)
     }
 
     #[test]
@@ -1833,6 +1833,6 @@ mod app_tests {
         click(&mut app, btn);
         let s = screen(&mut app, &mut t);
         assert!(s.contains("## Page 2") && s.contains("first page") && s.contains("Third"), "{s}");
-        fs::remove_dir_all(&dir).unwrap();
+        let _ = fs::remove_dir_all(&dir); // a page may still be drawing (the fake logs here)
     }
 }

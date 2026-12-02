@@ -6576,6 +6576,7 @@ fn the_github_view_signs_in_first_then_lists_and_edits_a_title_only_once_confirm
     let root = repo("github");
     Command::new("git").arg("-C").arg(&root).args(["remote", "add", "origin", "https://github.com/tester/proj.git"]).status().unwrap();
     let fake = std::env::temp_dir().join(format!("termcode-fake-gh-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&fake); // a run with this pid may have left its gh.log
     fs::create_dir_all(&fake).unwrap();
     fs::write(fake.join("signed-out"), "").unwrap();
     let bin = fake_gh(&fake);
@@ -6701,7 +6702,9 @@ fn the_github_view_signs_in_first_then_lists_and_edits_a_title_only_once_confirm
     let pr = Row::Pr(Sec::RepoPrs, 0);
     assert!(!crate::github::keys_of(&app.gh, pr).contains(&crate::github::Key::Checkout), "not the folder's repository");
     fs::remove_dir_all(&root).unwrap();
-    fs::remove_dir_all(&fake).unwrap();
+    // Best-effort: the view's fetches (the reload after the rerun, o/lib's page) may still
+    // be running the fake gh, which logs into `fake`; sweep_test_dirs takes what is left.
+    let _ = fs::remove_dir_all(&fake);
 }
 
 #[test]
@@ -6738,6 +6741,7 @@ fn the_github_item_sits_above_settings_and_shows_the_account_in_any_repository()
     // The account and all its repositories in a folder not on GitHub; the bottom pane waits
     // for a choice, then shows the chosen one (by --repo, from here).
     let fake = std::env::temp_dir().join(format!("termcode-fake-gh2-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&fake); // a run with this pid may have left its gh.log
     fs::create_dir_all(&fake).unwrap();
     app.gh.bin = fake_gh(&fake);
     app.show_side(Side::GITHUB, false);
@@ -6759,7 +6763,9 @@ fn the_github_item_sits_above_settings_and_shows_the_account_in_any_repository()
     let again = App::new(root.clone(), Some(file.clone()));
     assert_eq!(again.gh.chosen.as_deref(), Some("tester/proj"));
     let _ = fs::remove_file(file);
-    fs::remove_dir_all(&fake).unwrap();
+    // Best-effort: the chosen repository's page is still fetching through the fake gh,
+    // which logs into `fake`; sweep_test_dirs takes what is left.
+    let _ = fs::remove_dir_all(&fake);
     fs::remove_dir_all(&root).unwrap();
 }
 
