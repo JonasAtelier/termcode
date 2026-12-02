@@ -7,9 +7,9 @@ use crate::api::Tier;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: termcode ext install <folder|git-url> [--link] [--yes]
+const USAGE: &str = "usage: termcode ext install <folder|git-url> [--link] [-y|--yes]
        termcode ext list
-       termcode ext remove <id> [--yes]
+       termcode ext remove <id> [-y|--yes]
        termcode ext new <id>
        termcode ext --skill      the guide for agents writing one
 Extensions add a view to termcode: doc/extensions.md, and termcode ext new for a start.";
