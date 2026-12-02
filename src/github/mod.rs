@@ -400,6 +400,8 @@ pub struct GitHub {
     pub hits: Hits,
     /// Repository pages, by "owner/name".
     pub pages: std::collections::HashMap<String, page::Page>,
+    /// The pages' fetches running: each reply counts one out (`tick`).
+    page_jobs: usize,
 }
 
 impl GitHub {
@@ -457,6 +459,7 @@ impl GitHub {
             rx,
             hits: Hits::default(),
             pages: Default::default(),
+            page_jobs: 0,
         }
     }
 
@@ -468,7 +471,7 @@ impl GitHub {
 
     /// Background work is running: the event loop looks often.
     pub fn busy(&self) -> bool {
-        self.loading || self.repo_loading || self.acting.is_some() || self.year_asked.is_some() || self.avatar_asked.is_some() && self.avatar.is_none()
+        self.loading || self.repo_loading || self.acting.is_some() || self.year_asked.is_some() || self.avatar_asked.is_some() && self.avatar.is_none() || self.page_jobs > 0
     }
 
     fn lists(&self) -> Option<&RepoData> {
@@ -996,6 +999,9 @@ pub fn tick(app: &mut App) -> bool {
     let mut changed = qr_tick(app);
     while let Ok(m) = app.gh.rx.try_recv() {
         changed = true;
+        if matches!(m, Msg::Dir(..) | Msg::Blob(..) | Msg::Branches(..) | Msg::Stats(..) | Msg::About(..) | Msg::Pics(..)) {
+            app.gh.page_jobs = app.gh.page_jobs.saturating_sub(1);
+        }
         match m {
             Msg::Data(gen, res) if gen == app.gh.gen => {
                 let gh = &mut app.gh;

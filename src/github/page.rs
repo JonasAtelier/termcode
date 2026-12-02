@@ -439,6 +439,7 @@ fn want_about(app: &mut App, repo: &str) {
     let gen = page.gen;
     let (bin, root, tx) = (app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
     let repo = repo.to_string();
+    app.gh.page_jobs += 1;
     std::thread::spawn(move || {
         let a = load_about(&bin, &root, &repo, &rev).map(Box::new);
         let _ = tx.send(Msg::About(repo, gen, rev, a));
@@ -555,6 +556,7 @@ fn want_pics(app: &mut App, repo: &str, wanted: Vec<PicSource>) {
         return;
     }
     let (bin, root, tx, repo) = (app.gh.bin.clone(), cwd(app), app.gh.tx.clone(), repo.to_string());
+    app.gh.page_jobs += 1;
     std::thread::spawn(move || {
         let _ = crate::private_dirs(&[dir]);
         for (s, path) in new {
@@ -582,6 +584,7 @@ fn want_stats(app: &mut App, repo: &str) {
     }
     let (gen, bin, root, tx) = (page.gen, app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
     let repo = repo.to_string();
+    app.gh.page_jobs += 1;
     std::thread::spawn(move || {
         let st = load_stats(&bin, &root, &repo);
         let _ = tx.send(Msg::Stats(repo, gen, st));
@@ -1034,6 +1037,7 @@ fn want_dir(app: &mut App, repo: &str, path: &str) {
     let (rev, gen) = (page.rev(), page.gen);
     let (bin, root, tx) = (app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
     let (repo, path) = (repo.to_string(), path.to_string());
+    app.gh.page_jobs += 1;
     std::thread::spawn(move || {
         let d = load_dir(&bin, &root, &repo, &rev, &path);
         let _ = tx.send(Msg::Dir(repo, gen, path, d));
@@ -1063,6 +1067,7 @@ fn show_file(app: &mut App, repo: &str, path: &str) {
     let (rev, gen) = (page.rev(), page.gen);
     let (bin, root, tx) = (app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
     let (repo, path) = (repo.to_string(), path.to_string());
+    app.gh.page_jobs += 1;
     std::thread::spawn(move || {
         let text = load_blob(&bin, &root, &repo, &rev, &path).map(|t| t.lines().map(str::to_string).collect());
         let _ = tx.send(Msg::Blob(repo, gen, path, text));
@@ -1127,6 +1132,7 @@ fn pick_branch(app: &mut App, repo: &str) {
     app.msg = "listing the branches…".into();
     let (bin, root, tx) = (app.gh.bin.clone(), cwd(app), app.gh.tx.clone());
     let repo = repo.to_string();
+    app.gh.page_jobs += 1;
     std::thread::spawn(move || {
         let b = load_branches(&bin, &root, &repo);
         let _ = tx.send(Msg::Branches(repo, b));
@@ -1710,5 +1716,40 @@ mod tests {
         assert_eq!(*img.get_pixel(day1, h - 2), px(solid), "its unique part at the bottom, solid");
         assert_eq!(*img.get_pixel(day1, 2), px(light), "the rest light");
         assert_eq!(img.get_pixel(2 * u32::from(DAY_W) * 10 + 5, h / 2).0[3], 0, "a day without any: no bar");
+    }
+
+    #[test]
+    fn while_a_page_fetches_the_loop_looks_often_then_rests() {
+        use ratatui::{backend::TestBackend, Terminal};
+        use std::time::{Duration, Instant};
+        let root = std::env::temp_dir().join(format!("termcode-gh-busy-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut app = App::new(root.clone(), None);
+        app.gh.pictures = root.join("pictures"); // its own: the other page tests remove theirs
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        // Every fetch a page makes (no gh in tests: each fails at once, its reply then
+        // waiting for the loop's next turn).
+        let r = "tester/proj";
+        open(&mut app, r, true);
+        want_stats(&mut app, r);
+        want_about(&mut app, r);
+        pick_branch(&mut app, r);
+        want_pics(&mut app, r, vec![PicSource::Url("https://user-images.githubusercontent.com/1/a.png".into())]);
+        show_file(&mut app, r, "a.txt");
+        // The side bar's account fetched a moment ago: its own fetch does not hide the page's.
+        app.gh.fetched = Some(Instant::now());
+        let wait = app.step(&mut t, &mut true, |_| Ok(None)).unwrap();
+        assert!(app.gh.busy() && wait <= Duration::from_millis(100), "replies coming, yet the loop looks every {wait:?}");
+        // Each reply counted out as it lands: then the loop rests.
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            let wait = app.step(&mut t, &mut true, |_| Ok(None)).unwrap();
+            if !app.gh.busy() && wait > Duration::from_millis(100) {
+                break;
+            }
+            assert!(Instant::now() < end, "never rests: busy {}, wait {wait:?}", app.gh.busy());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
