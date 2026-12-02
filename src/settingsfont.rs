@@ -526,7 +526,7 @@ impl FontPage {
         // What Use did, or (no terminal known) the lines to add for the font chosen.
         let mut y = block.bottom();
         let said: Vec<String> = match (&self.term, self.sel.and_then(|i| self.fonts.get(i)), &self.written) {
-            (Err(_), Some(m), _) => font::hint(Some(&m.family), Some(&m.family), None, &*self.env).into_iter().map(|l| l.split(" (or: ").next().unwrap_or_default().to_string()).collect(),
+            (Err(_), Some(m), _) => font::hint(Some(&m.family), Some(&m.family), None, &*self.env).into_iter().map(|l| hint_row(l.split(" (or: ").next().unwrap_or_default(), usize::from(area.width))).collect(),
             // What was written, a line each (how to reload was its popup's).
             (.., Some(files)) if self.note.is_empty() => files.iter().map(|(path, kept)| written_line(path, kept, usize::from(area.width))).collect(),
             _ => self.note.lines().map(str::to_string).collect(),
@@ -575,14 +575,16 @@ impl FontPage {
         // The font's file, whose it is, and whether it has the icons termcode's Nerd Font
         // icons need.
         if let Some((m, face)) = self.sel.and_then(|i| self.fonts.get(i)).zip(self.face.as_ref()) {
-            let mut info = m.file.display().to_string();
+            let mut tail = String::new();
             if m.ours {
-                info.push_str(" · installed by termcode");
+                tail.push_str(" · installed by termcode");
             }
             if let Ok(font) = &face.2 {
-                info.push_str(if font.lookup_glyph_index('\u{ea60}') != 0 { " · Nerd Font icons: yes" } else { " · Nerd Font icons: no" });
+                tail.push_str(if font.lookup_glyph_index('\u{ea60}') != 0 { " · Nerd Font icons: yes" } else { " · Nerd Font icons: no" });
             }
-            line(f, y, &info, dim);
+            // Its path cut from the left (its name in view) to leave what follows it in view.
+            let room = usize::from(area.width).saturating_sub(tail.width()).max(20);
+            line(f, y, &format!("{}{tail}", crate::ui::fit_left(&m.file.display().to_string(), room)), dim);
         }
         line(f, y + 2, "Install: termcode font install FILE · Remove: termcode font remove NAME", dim);
     }
@@ -756,6 +758,17 @@ fn written_line(path: &std::path::Path, kept: &str, w: usize) -> String {
     format!("Written: {}{kept}.", crate::ui::fit_left(&path.display().to_string(), room))
 }
 
+/// A line to add (`font::hint`'s, before its "(or: …)"), on one row `w` cells wide: the
+/// config's path it ends with cut from the left (its name in view) while 20 cells of it
+/// show, as "Written:" does, so a long home takes no more rows; else as it is (wrapped
+/// whole when drawn), as an error in it is.
+fn hint_row(l: &str, w: usize) -> String {
+    match l.rsplit_once(" in ").filter(|(_, path)| path.starts_with('/')) {
+        Some((head, path)) if w.saturating_sub(head.width() + " in ".len()) >= 20 => format!("{head} in {}", crate::ui::fit_left(path, w - head.width() - " in ".len())),
+        _ => l.to_string(),
+    }
+}
+
 /// `s` in rows of at most `w` cells, broken where the editor wraps a line (after a blank,
 /// else mid-word): none of it cut.
 fn wrapped(s: &str, w: usize) -> Vec<String> {
@@ -838,7 +851,10 @@ mod tests {
 
     #[test]
     fn the_preview_is_a_picture_drawn_with_the_font_in_cells_of_its_own_else_a_line() {
-        let dir = std::env::temp_dir().join(format!("termcode-settingsfont-{}", std::process::id()));
+        // Its home (whose configs the lines to add name) under a folder long enough to push
+        // their paths past the page, as macOS's temporary folder does: so on any machine.
+        let root = std::env::temp_dir().join(format!("termcode-settingsfont-{}", std::process::id()));
+        let dir = root.join("a-folder-name-long-enough-to-push-the-config-s-path-past-the-page-s-width");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("mono.ttf"), MONO).unwrap();
         let fonts = vec![
@@ -855,7 +871,15 @@ mod tests {
         // (The first cell carries the picture's escape before its placeholder.)
         let pic: Vec<Position> = b.area.positions().filter(|q| b[*q].symbol().contains('\u{10EEEE}')).collect();
         let lines = |b: &ratatui::buffer::Buffer| (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>()).collect::<Vec<_>>().join("\n");
-        assert!(!pic.is_empty(), "a picture\n{}", lines(&b));
+        // No terminal known: the lines to add, a row each, each config's path cut from the
+        // left (its name kept), however long it is.
+        let s = lines(&b);
+        for end in ["/.config/ghostty/config", "/.config/kitty/kitty.conf"] {
+            assert!(s.lines().any(|l| l.contains(" in …") && l.trim_end().ends_with(end)), "{end}\n{s}");
+        }
+        // The font's file, its path cut from the left too: what follows it in view.
+        assert!(s.lines().any(|l| l.starts_with('…') && l.contains("/mono.ttf · installed by termcode · Nerd Font icons: ")), "{s}");
+        assert!(!pic.is_empty(), "a picture\n{s}");
         let (x0, x1) = (pic.iter().map(|q| q.x).min().unwrap(), pic.iter().map(|q| q.x).max().unwrap());
         let (y0, y1) = (pic.iter().map(|q| q.y).min().unwrap(), pic.iter().map(|q| q.y).max().unwrap());
         assert_eq!(pic.len(), usize::from(x1 - x0 + 1) * usize::from(y1 - y0 + 1), "its cells all its own");
@@ -885,7 +909,7 @@ mod tests {
         let b = drawn(&mut p, &mut Graphics::new(), 90, 16);
         let s: String = b.content().iter().map(|c| c.symbol()).collect();
         assert!(s.contains("shown in Ghostty and kitty") && !s.contains('\u{10EEEE}'), "{s}");
-        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
