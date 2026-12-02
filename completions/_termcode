@@ -1,5 +1,6 @@
 #compdef termcode
 # zsh completion for termcode.
+# TODO: api, mcp, ext, font, --new, --headless are not completed here yet: add them once zsh can verify it.
 _arguments -s \
   '--tab[open in a Code tab of this herdr workspace]' \
   '(- *)--default-config[print the default settings.json]' \
