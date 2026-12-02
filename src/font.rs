@@ -755,10 +755,15 @@ impl Term {
 
     /// Its font size when its config sets none, in tenths of a point.
     pub(crate) fn default_size(self) -> u16 {
+        self.default_size_for(cfg!(target_os = "macos"))
+    }
+
+    /// `default_size` on macOS (`mac`) or elsewhere: each testable on any.
+    pub(crate) fn default_size_for(self, mac: bool) -> u16 {
         match self {
             // ponytail: unverified (Ghostty's source has 13 on macOS, from memory); check
             // `ghostty +show-config --default` on a Mac.
-            Term::Ghostty if cfg!(target_os = "macos") => 130,
+            Term::Ghostty if mac => 130,
             // `ghostty +show-config --default` on Linux (Ghostty 1.4.0).
             Term::Ghostty => 120,
             // ponytail: unverified (kitty.conf's default, from memory; kitty is not installed
@@ -969,10 +974,16 @@ pub(crate) fn apply(path: &Path, text: &str) -> Result<Option<PathBuf>, String> 
 /// no process (main.rs, no_code_sends_signals). Ghostty's key is its Linux default for
 /// reload_config (`ghostty +list-keybinds --default`); elsewhere the action is named.
 pub(crate) fn reload(term: Term) -> &'static str {
+    reload_for(term, cfg!(target_os = "linux"))
+}
+
+/// `reload` on Linux (`linux`: its keys) or elsewhere (the actions named): each testable on
+/// any.
+pub(crate) fn reload_for(term: Term, linux: bool) -> &'static str {
     match term {
-        Term::Ghostty if cfg!(target_os = "linux") => "To see it, reload Ghostty's config: ctrl+shift+, (its reload_config).",
+        Term::Ghostty if linux => "To see it, reload Ghostty's config: ctrl+shift+, (its reload_config).",
         Term::Ghostty => "To see it, run Ghostty's reload_config action (or restart Ghostty).",
-        Term::Kitty if cfg!(target_os = "linux") => "To see it, reload kitty's config: ctrl+shift+F5 (its reload_config_file).",
+        Term::Kitty if linux => "To see it, reload kitty's config: ctrl+shift+F5 (its reload_config_file).",
         Term::Kitty => "To see it, run kitty's reload_config_file action (or restart kitty).",
     }
 }
@@ -980,9 +991,14 @@ pub(crate) fn reload(term: Term) -> &'static str {
 /// How a window whose font size was changed by hand takes a new size from the config
 /// (Ghostty's reload changes the others'): the user's to do, as `reload`.
 pub(crate) fn reload_size(term: Term) -> &'static str {
+    reload_size_for(term, cfg!(target_os = "linux"))
+}
+
+/// `reload_size` on Linux (`linux`) or elsewhere, as `reload_for`.
+pub(crate) fn reload_size_for(term: Term, linux: bool) -> &'static str {
     match term {
         // `ghostty +list-keybinds --default` on Linux (Ghostty 1.4.0): ctrl+0=reset_font_size.
-        Term::Ghostty if cfg!(target_os = "linux") => "A window whose size you changed by hand: ctrl+0 resets it to the new size.",
+        Term::Ghostty if linux => "A window whose size you changed by hand: ctrl+0 resets it to the new size.",
         Term::Ghostty => "A window whose size you changed by hand: Ghostty's reset_font_size action resets it to the new size.",
         // ponytail: unverified (kitty's action from memory, kitty not installed where this was
         // written); check kitty's docs for change_font_size and what reload_config_file does
@@ -1025,11 +1041,10 @@ mod tests {
         }
         assert_eq!((points(130), points(135), points(60)), ("13".to_string(), "13.5".to_string(), "6".to_string()));
         assert_eq!((Term::Ghostty.size_line(135), Term::Kitty.size_line(120)), ("font-size = 13.5".to_string(), "font_size 12".to_string()));
-        // Ghostty's on Linux (`ghostty +show-config --default`, 1.4.0); elsewhere unverified.
-        if cfg!(target_os = "linux") {
-            assert_eq!(Term::Ghostty.default_size(), 120);
-        }
-        assert!(SIZES.contains(&Term::Ghostty.default_size()) && SIZES.contains(&Term::Kitty.default_size()));
+        // Each platform's, tested on any (Ghostty's on Linux from `ghostty +show-config
+        // --default`, 1.4.0; on macOS unverified); the platform's own is one of them.
+        assert_eq!([Term::Ghostty, Term::Kitty].map(|t| [t.default_size_for(false), t.default_size_for(true)]), [[120, 130], [110, 110]]);
+        assert_eq!(Term::Ghostty.default_size(), Term::Ghostty.default_size_for(cfg!(target_os = "macos")));
     }
 
     #[test]
@@ -1098,13 +1113,13 @@ mod tests {
 
     #[test]
     fn how_to_see_a_new_size_is_the_platform_s() {
-        let (g, k) = (reload_size(Term::Ghostty), reload_size(Term::Kitty));
-        if cfg!(target_os = "linux") {
-            assert!(g.contains("ctrl+0"), "{g}");
-        } else {
-            assert!(g.contains("reset_font_size"), "{g}");
+        // Both platforms' text, tested on any: Linux's key, elsewhere the action named.
+        assert!(reload_size_for(Term::Ghostty, true).contains("ctrl+0"));
+        assert!(reload_size_for(Term::Ghostty, false).contains("Ghostty's reset_font_size action"));
+        assert!([true, false].iter().all(|&l| reload_size_for(Term::Kitty, l).contains("kitty's change_font_size all 0 action")));
+        for t in [Term::Ghostty, Term::Kitty] {
+            assert_eq!(reload_size(t), reload_size_for(t, cfg!(target_os = "linux")), "the platform's own");
         }
-        assert!(k.contains("change_font_size"), "{k}");
     }
 
     fn tmp(name: &str) -> PathBuf {
@@ -1180,11 +1195,11 @@ mod tests {
 
     #[test]
     fn how_to_reload_is_the_platform_s() {
-        let (g, k) = (reload(Term::Ghostty), reload(Term::Kitty));
-        if cfg!(target_os = "linux") {
-            assert!(g.contains("ctrl+shift+,") && k.contains("ctrl+shift+F5"), "{g} {k}");
-        } else {
-            assert!(g.contains("Ghostty's reload_config action") && k.contains("kitty's reload_config_file action"), "{g} {k}");
+        // Both platforms' text, tested on any: Linux's keys, elsewhere the actions named.
+        assert!(reload_for(Term::Ghostty, true).contains("ctrl+shift+,") && reload_for(Term::Kitty, true).contains("ctrl+shift+F5"));
+        assert!(reload_for(Term::Ghostty, false).contains("Ghostty's reload_config action") && reload_for(Term::Kitty, false).contains("kitty's reload_config_file action"));
+        for t in [Term::Ghostty, Term::Kitty] {
+            assert_eq!(reload(t), reload_for(t, cfg!(target_os = "linux")), "the platform's own");
         }
     }
 
