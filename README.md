@@ -168,7 +168,7 @@ Your terminal draws termcode’s text with its own font, so `termcode font` inst
 - `termcode font list` shows the fonts termcode installed and marks your terminal’s font.
 - `termcode font set NAME|FAMILY` edits Ghostty’s or kitty’s config after showing you the change, and keeps the old file as `.bak`. Add `--size 13` (or `13.5`; 6 to 72 points) to set the font’s size as well, or give `--size` alone. Then reload the terminal’s config: **Ctrl+Shift+,** in Ghostty, **Ctrl+Shift+F5** in kitty (Linux defaults); a Ghostty window whose size you changed by hand takes a new size with **Ctrl+0**. For other terminals, it prints the setting to add. Add `--terminal ghostty` or `--terminal kitty` when termcode cannot tell which one you use, as in termcode’s own terminal.
 - `termcode font remove NAME` deletes a font termcode installed, unless it is your terminal’s font.
-- **Settings › Fonts** sets the font in a window: choose one of your monospace fonts (termcode’s marked, your terminal’s chosen), see it drawn below (in Ghostty and kitty), choose its size beside it (shown at that size), then **Use in Ghostty** (or kitty) shows the same change as `font set` and writes it once you agree.
+- **Settings › Fonts** sets the font in a window: choose one of your monospace fonts (termcode’s marked, your terminal’s chosen), see it drawn below (in Ghostty and kitty), choose its size beside it (shown at that size), then **Use in Ghostty** (or kitty), or **Save**, shows the same change as `font set` and writes it once you agree (Save stores the other settings you changed first).
 
 ## Help and settings
 

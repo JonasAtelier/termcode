@@ -39,11 +39,12 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   − and + change it a point, from 6 to 72. Below them, a picture of the font chosen, drawn
   with it at the size chosen, in Ghostty and kitty (elsewhere a line says so); a size
   bigger than its rows hold is drawn at the biggest they do, and the picture says so.
-  **Use in Ghostty** (or kitty) shows the change `font set` makes, the font and the size
-  in one question, and writes it once you agree (the old file kept as .bak; not written
-  if the file changed meanwhile), then tells you how to reload the config, and for a new
-  size how a window whose size you changed by hand takes it. A terminal termcode cannot
-  tell gets the lines to add. Install and remove stay `termcode font` commands.
+  **Use in Ghostty** (or kitty), or Save there (the other settings changed saved first),
+  shows the change `font set` makes, the font and the size in one question, and writes it
+  once you agree (the old file kept as .bak; not written if the file changed meanwhile),
+  then tells you how to reload the config, and for a new size how a window whose size you
+  changed by hand takes it. A terminal termcode cannot tell gets the lines to add (Save
+  there saves only the other settings). Install and remove stay `termcode font` commands.
 - Long options may be abbreviated to any unique prefix, as GNU tools allow:
   `termcode --vers`, `termcode font --he`, `font set NAME --term ghostty`. A prefix of more
   than one is an error naming them: `option '--he' is ambiguous: --headless, --help`.

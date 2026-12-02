@@ -709,6 +709,21 @@ impl Dialog {
         true
     }
 
+    /// Save. On the Fonts page it is Use: the settings changed in other categories saved
+    /// first when there are any (a failure stops it, its note saying why), then the change to
+    /// the terminal's config for the font and size chosen asked about, as Use asks.
+    /// A terminal termcode cannot tell has no Use: there Save saves settings.json alone.
+    fn save(&mut self, app: &mut App) {
+        if !(self.fonts_page() && self.fonts.get_or_insert_with(FontPage::load).controls() > 1) {
+            self.apply(app, true);
+        } else if !self.dirty() || self.apply(app, true) {
+            let p = self.fonts.get_or_insert_with(FontPage::load);
+            if !p.modal() {
+                p.activate(2); // Use
+            }
+        }
+    }
+
     fn restore(&self, app: &mut App) {
         if self.applied {
             app.apply_settings(self.baseline.clone());
@@ -803,7 +818,7 @@ impl Dialog {
             return self.close(app);
         }
         if ctrl && k.code == KeyCode::Char('s') {
-            self.apply(app, true);
+            self.save(app);
             return true;
         }
         if ctrl && k.code == KeyCode::Char('v') {
@@ -862,9 +877,10 @@ impl Dialog {
                 KeyCode::Up if self.focus == Focus::Categories => self.category((self.category + CATEGORIES.len() - 1) % CATEGORIES.len()),
                 KeyCode::Down if self.focus == Focus::Categories => self.category((self.category + 1) % CATEGORIES.len()),
                 KeyCode::Right | KeyCode::Enter if self.focus == Focus::Categories => (self.focus, self.selected) = (Focus::Fields, 0),
-                KeyCode::Enter | KeyCode::Char(' ') if matches!(self.focus, Focus::Apply | Focus::Save) => {
-                    self.apply(app, self.focus == Focus::Save);
+                KeyCode::Enter | KeyCode::Char(' ') if self.focus == Focus::Apply => {
+                    self.apply(app, false);
                 }
+                KeyCode::Enter | KeyCode::Char(' ') if self.focus == Focus::Save => self.save(app),
                 _ => {}
             }
             return true;
@@ -918,9 +934,7 @@ impl Dialog {
                 Focus::Apply => {
                     self.apply(app, false);
                 }
-                Focus::Save => {
-                    self.apply(app, true);
-                }
+                Focus::Save => self.save(app),
                 _ => {}
             },
             _ => {}
@@ -1187,8 +1201,13 @@ impl Dialog {
                     return true;
                 }
                 if let Some((_, button)) = self.hits.buttons.iter().find(|(r, _)| r.contains(p)).copied() {
-                    self.focus = if button == 0 { Focus::Apply } else { Focus::Save };
-                    self.apply(app, button == 1);
+                    if button == 0 {
+                        self.focus = Focus::Apply;
+                        self.apply(app, false);
+                    } else {
+                        self.focus = Focus::Save;
+                        self.save(app);
+                    }
                     return true;
                 }
                 if !self.commit_edit() {
@@ -1623,9 +1642,11 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     }
     // The footer: the setting's key and what last happened; the keys; Apply and Save.
     let key = rows.get(d.selected).map(|&row| FIELDS[row].key.replace('/', ".")).unwrap_or_default();
-    let line1 = if d.fonts_page() && d.note == START_NOTE {
-        // Save, beside it, saves settings.json: not the font. (What Save did shows instead.)
-        "Use writes the terminal's config; Apply and Save are for the other settings.".to_string()
+    // (A terminal termcode cannot tell has no Use: the start note there.)
+    let line1 = if d.fonts_page() && d.note == START_NOTE && d.fonts.as_ref().is_some_and(|p| p.controls() > 1) {
+        // Save, beside it, is Use here (other settings changed saved first). (What Save did
+        // shows instead.)
+        "Save or Use writes the terminal's config; Apply is for the other settings.".to_string()
     } else if d.note.is_empty() || key.is_empty() {
         format!("{key}{}", d.note)
     } else {
@@ -2616,8 +2637,8 @@ mod tests {
             assert!(s.contains(want), "{want}\n{s}");
         }
         assert!(!s.contains("Fonts 0"), "no count beside Fonts\n{s}");
-        // Save beside it saves settings.json, not the font: the footer says which does what.
-        assert!(s.contains("Use writes the terminal's config") && !s.contains("Apply previews"), "{s}");
+        // Save beside it writes the font as Use does: the footer says which does what.
+        assert!(s.contains("Save or Use writes the terminal's config") && !s.contains("Apply previews"), "{s}");
         // Into the page, then its list: the terminal's font marked, termcode's too.
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Enter);
@@ -2866,16 +2887,45 @@ mod tests {
     }
 
     #[test]
-    fn the_fonts_page_footer_says_what_save_did() {
-        let (mut app, mut t, home) = fonts("fonts-footer", 2, true, None);
-        assert!(screen(&mut app, &mut t).contains("Use writes the terminal's config"));
+    fn save_on_the_fonts_page_asks_as_use_does_then_writes_the_font() {
+        let was = "font-family = Font 00\n";
+        let (mut app, mut t, home) = fonts("fonts-save", 3, true, Some(was));
+        let (cfg, json) = (home.join(".config/ghostty/config"), app.settings_file.clone().unwrap());
         let save = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+        let asked = |app: &App| app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().modal();
+        let tab_size = FIELDS.iter().position(|f| f.key == "editor.tabSize").unwrap();
+        assert!(screen(&mut app, &mut t).contains("Save or Use writes the terminal's config"));
+        // Font 01 chosen and a setting changed in another category: Ctrl+S saves that, then
+        // asks about the font as Use does.
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Right);
+        app.settings_dlg.as_mut().unwrap().set(tab_size, Value::from(2));
         app.on_key(save);
+        assert!(fs::read_to_string(&json).unwrap().contains("\"editor.tabSize\": 2"), "the other setting kept");
         let s = screen(&mut app, &mut t);
-        assert!(s.contains("Settings saved and applied.") && !s.contains("Apply and Save are for"), "{s}");
+        assert!(s.contains("Set Ghostty's font") && s.contains("+ font-family = Font 01"), "{s}");
+        press(&mut app, KeyCode::Esc);
+        // Enter on Save asks too; nothing written until Write.
+        app.settings_dlg.as_mut().unwrap().focus = Focus::Save;
+        press(&mut app, KeyCode::Enter);
+        assert!(asked(&app), "Enter on Save asks");
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), was);
+        // A click on Save, then Write: written, the old file kept.
+        screen(&mut app, &mut t);
+        let b = app.settings_dlg.as_ref().unwrap().hits.buttons.iter().find(|b| b.1 == 1).expect("Save").0;
+        tap(&mut app, b);
+        assert!(asked(&app), "a click on Save asks");
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), "font-family = Font 01\n");
+        assert_eq!(fs::read_to_string(home.join(".config/ghostty/config.bak")).unwrap(), was);
+        press(&mut app, KeyCode::Enter);
+        // Other settings that cannot be saved: said so, nothing asked.
+        app.settings_dlg.as_mut().unwrap().set(tab_size, Value::from(3));
         app.settings_file = None;
         app.on_key(save);
-        assert!(screen(&mut app, &mut t).contains("No settings file in this session"), "the error too");
+        assert!(!asked(&app) && screen(&mut app, &mut t).contains("No settings file in this session"), "the error, no question");
         let _ = fs::remove_dir_all(home);
     }
 
@@ -2887,7 +2937,10 @@ mod tests {
         let s = screen(&mut app, &mut t);
         assert!(s.contains("cannot tell which terminal"), "{s}");
         assert!(s.contains("font-family = Font 00") && s.contains("font_family Font 00"), "Ghostty's and kitty's lines\n{s}");
-        assert!(!s.contains("Use in"), "{s}");
+        assert!(!s.contains("Use in") && !s.contains("Save or Use writes"), "{s}");
+        // Save there is settings.json's alone, and says so.
+        app.on_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert!(screen(&mut app, &mut t).contains("Settings saved and applied."));
         press(&mut app, KeyCode::Down);
         press(&mut app, KeyCode::Enter);
         assert!(app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().modal(), "Down stays on the dropdown: Enter opens its list");
