@@ -427,6 +427,9 @@ fn toggles(app: &App) -> [bool; 5] {
     [app.rainbow_on, app.guides_on, app.minimap_on, app.rulers_on, app.ruler_on]
 }
 
+/// The footer's note until something happens (a change, Apply, Save, an error).
+const START_NOTE: &str = "Apply previews; Save keeps changes. Drag the title to see the editor.";
+
 pub fn open(app: &mut App) {
     if app.settings_dlg.is_some() {
         return;
@@ -462,7 +465,7 @@ pub fn open(app: &mut App) {
                 confirm: false,
                 confirm_selected: 0,
                 quit_after: false,
-                note: "Apply previews; Save keeps changes. Drag the title to see the editor.".into(),
+                note: START_NOTE.into(),
                 hits: Hits::default(),
                 graphics: crate::settingsgraphics::Graphics::new(),
                 palette: None,
@@ -1607,8 +1610,8 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     }
     // The footer: the setting's key and what last happened; the keys; Apply and Save.
     let key = rows.get(d.selected).map(|&row| FIELDS[row].key.replace('/', ".")).unwrap_or_default();
-    let line1 = if d.fonts_page() {
-        // Save, beside it, saves settings.json: not the font.
+    let line1 = if d.fonts_page() && d.note == START_NOTE {
+        // Save, beside it, saves settings.json: not the font. (What Save did shows instead.)
         "Use writes the terminal's config; Apply and Save are for the other settings.".to_string()
     } else if d.note.is_empty() || key.is_empty() {
         format!("{key}{}", d.note)
@@ -2667,6 +2670,20 @@ mod tests {
         press(&mut app, KeyCode::Down);
         press(&mut app, KeyCode::Enter);
         assert!(screen(&mut app, &mut t).contains("is Ghostty's font already"));
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn the_fonts_page_footer_says_what_save_did() {
+        let (mut app, mut t, home) = fonts("fonts-footer", 2, true, None);
+        assert!(screen(&mut app, &mut t).contains("Use writes the terminal's config"));
+        let save = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+        app.on_key(save);
+        let s = screen(&mut app, &mut t);
+        assert!(s.contains("Settings saved and applied.") && !s.contains("Apply and Save are for"), "{s}");
+        app.settings_file = None;
+        app.on_key(save);
+        assert!(screen(&mut app, &mut t).contains("No settings file in this session"), "the error too");
         let _ = fs::remove_dir_all(home);
     }
 
