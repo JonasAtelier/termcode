@@ -9,12 +9,13 @@ use std::process::{Command, Stdio};
 const USAGE: &str = "usage: termcode font install <termcode-mono|FONT.ttf|FONT.otf|FONTS.zip|FOLDER> [-y|--yes]
        termcode font list
        termcode font remove <name> [-y|--yes]
-       termcode font set <name|family> [--terminal ghostty|kitty] [-y|--yes]
+       termcode font set [<name|family>] [--size POINTS] [--terminal ghostty|kitty] [-y|--yes]
 install puts the monospace .ttf and .otf fonts of a file, a .zip or a folder you downloaded
 (not .woff, .woff2, .ttc or .tar.xz) in ~/.local/share/fonts/termcode/<name>/ (macOS:
-~/Library/Fonts/termcode); termcode-mono is built in. set makes one your terminal's font:
-it shows the change to Ghostty's or kitty's config and asks first (the old file kept as .bak),
-then tells you how to reload the terminal.";
+~/Library/Fonts/termcode); termcode-mono is built in. set makes one your terminal's font,
+--size its size (6 to 72 points, like 13 or 13.5), or both: it shows the change to Ghostty's
+or kitty's config and asks first (the old file kept as .bak), then tells you how to reload
+the terminal.";
 
 /// Files by name and bytes.
 type Files = &'static [(&'static str, &'static [u8])];
@@ -37,12 +38,16 @@ const TOTAL_CAP: u64 = 512 << 20;
 const TAKES: &str = "termcode installs .ttf and .otf fonts, a .zip of them or a folder of them (not .woff, .woff2, .ttc or .tar.xz)";
 
 pub fn cli(args: &[String]) -> Result<(), String> {
-    let (mut words, mut yes, mut terminal) = (Vec::new(), false, None);
+    let (mut words, mut yes, mut terminal, mut size) = (Vec::new(), false, None, None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        match crate::parse::long_opt(a, &["--yes", "--terminal", "--help"])?.unwrap_or(a) {
+        match crate::parse::long_opt(a, &["--yes", "--terminal", "--size", "--help"])?.unwrap_or(a) {
             "--yes" | "-y" => yes = true,
             "--terminal" => terminal = Some(it.next().ok_or(USAGE)?.as_str()),
+            "--size" => {
+                let v = it.next().ok_or(USAGE)?;
+                size = Some(tenths(v).filter(|t| SIZES.contains(t)).ok_or_else(|| format!("--size {v}: a size in points from 6 to 72, like 13 or 13.5"))?);
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -63,7 +68,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
         ["install", src] => install(&root, src, yes),
         ["list"] => list(&root, &term, &env),
         ["remove", name] => remove(&root, name, &term, &env, yes),
-        ["set", what @ ..] if !what.is_empty() => set(&root, &what.join(" "), term, &env, yes),
+        ["set", what @ ..] if !what.is_empty() || size.is_some() => set(&root, (!what.is_empty()).then(|| what.join(" ")).as_deref(), size, term, &env, yes),
         [] => {
             println!("{USAGE}");
             Ok(())
@@ -518,63 +523,118 @@ fn remove(root: &Path, name: &str, term: &Result<Term, String>, env: &dyn Fn(&st
     Ok(())
 }
 
-/// For a terminal termcode cannot tell: the line to add for Ghostty and for kitty, and
+/// The font `family` and the size `size` (tenths of a point) as words: `"X" at 13.5 pt`.
+fn described(family: Option<&str>, size: Option<u16>) -> String {
+    match (family, size) {
+        (Some(f), Some(t)) => format!("{f:?} at {} pt", points(t)),
+        (Some(f), None) => format!("{f:?}"),
+        (None, Some(t)) => format!("{} pt", points(t)),
+        (None, None) => String::new(),
+    }
+}
+
+/// For a terminal termcode cannot tell: the lines to add for Ghostty and for kitty, and
 /// where (a config that cannot be read said so, the other still told), then for any other.
-pub(crate) fn hint(what: &str, family: &str, env: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+/// `what` is the font as `set` was given it.
+pub(crate) fn hint(what: Option<&str>, family: Option<&str>, size: Option<u16>, env: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
     let mut lines: Vec<String> = [Term::Ghostty, Term::Kitty]
         .into_iter()
         .map(|t| {
-            let or = format!("(or: termcode font set {what:?} --terminal {})", t.name().to_lowercase());
+            let args: Vec<String> = what.map(|w| format!("{w:?}")).into_iter().chain(size.map(|s| format!("--size {}", points(s)))).collect();
+            let or = format!("(or: termcode font set {} --terminal {})", args.join(" "), t.name().to_lowercase());
             match configs(t, env) {
                 Ok(cfgs) => {
-                    let file = change(&cfgs, t, family).map_or_else(|| "(its font already)".to_string(), |(f, ..)| cfgs[f].0.display().to_string());
-                    format!("  {}: `{}` in {file} {or}", t.name(), t.line(family))
+                    let set: Vec<String> = changes(&cfgs, t, family, size).1.iter().map(|(f, _, l)| format!("`{l}` in {}", cfgs[*f].0.display())).collect();
+                    let set = if set.is_empty() { "(so already)".to_string() } else { set.join(", ") };
+                    format!("  {}: {set} {or}", t.name())
                 }
-                Err(e) => format!("  {}: `{}`; its config cannot be read ({e}) {or}", t.name(), t.line(family)),
+                Err(e) => {
+                    let set: Vec<String> = family.map(|f| t.line(f)).into_iter().chain(size.map(|s| t.size_line(s))).map(|l| format!("`{l}`")).collect();
+                    format!("  {}: {}; its config cannot be read ({e}) {or}", t.name(), set.join(", "))
+                }
             }
         })
         .collect();
-    lines.push(format!("  another terminal: pick {family:?} in its font settings."));
+    lines.push(format!("  another terminal: pick {} in its font settings.", described(family, size)));
     lines
 }
 
-/// `what` (an installed font's name, or a family) made the terminal's font: the change to
-/// its config shown, then written once agreed, the old file kept; for a terminal termcode
-/// does not know, the lines to add.
-fn set(root: &Path, what: &str, term: Result<Term, String>, env: &dyn Fn(&str) -> Option<String>, yes: bool) -> Result<(), String> {
-    let family = resolve(root, what)?;
-    let family = safe(&family)?;
-    if !known(family) {
-        return Err(format!("no font of family {family:?} here (termcode font list; fc-list : family)"));
-    }
+/// `what` (an installed font's name, or a family) made the terminal's font and `size`
+/// (tenths of a point) its size, either or both: the change to its config shown, then
+/// written once agreed, each old file kept; for a terminal termcode does not know, the
+/// lines to add.
+fn set(root: &Path, what: Option<&str>, size: Option<u16>, term: Result<Term, String>, env: &dyn Fn(&str) -> Option<String>, yes: bool) -> Result<(), String> {
+    let family = match what {
+        Some(w) => {
+            let family = safe(&resolve(root, w)?)?.to_string();
+            if !known(&family) {
+                return Err(format!("no font of family {family:?} here (termcode font list; fc-list : family)"));
+            }
+            Some(family)
+        }
+        None => None,
+    };
+    let family = family.as_deref();
     let term = match term {
         Ok(t) => t,
         Err(why) => {
-            println!("termcode cannot tell which terminal this is ({why}). To make {family:?} its font:");
-            for l in hint(what, family, env) {
+            println!("termcode cannot tell which terminal this is ({why}). To make {} its font:", described(family, size));
+            for l in hint(what, family, size, env) {
                 println!("{l}");
             }
             return Ok(());
         }
     };
     let cfgs = configs(term, env)?;
-    let Some((f, new, old)) = change(&cfgs, term, family) else {
-        println!("{family:?} is {}'s font already.", term.name());
+    let (files, lines) = changes(&cfgs, term, family, size);
+    if lines.is_empty() {
+        println!("{} is {}'s font already.", described(family, size), term.name());
         return Ok(());
-    };
-    let path = &cfgs[f].0;
-    println!("{}", path.display());
-    match &old {
-        Some(o) => println!("- {o}\n+ {}", term.line(family)),
-        None => println!("+ {}   (added at the end)", term.line(family)),
     }
-    let keep = if path.exists() { format!(" (the file as it is kept as {}.bak)", path.display()) } else { String::new() };
+    for (f, _) in &files {
+        println!("{}", cfgs[*f].0.display());
+        for (_, old, new) in lines.iter().filter(|l| l.0 == *f) {
+            match old {
+                Some(o) => println!("- {o}\n+ {new}"),
+                None => println!("+ {new}   (added at the end)"),
+            }
+        }
+    }
+    let baks: Vec<String> = files.iter().map(|(f, _)| &cfgs[*f].0).filter(|p| p.exists()).map(|p| format!("{}.bak", p.display())).collect();
+    let keep = if baks.is_empty() { String::new() } else { format!(" (what is there kept as {})", baks.join(", ")) };
     if !crate::ext::confirm(&format!("Write it{keep}?"), yes) {
         return Err("not set".into());
     }
-    apply(path, &new)?;
+    let (written, done) = apply_all(&cfgs, &files);
+    if done.is_err() {
+        for w in &written {
+            println!("{w}");
+        }
+    }
+    done?;
     println!("{}", reload(term));
+    if size.is_some_and(|s| lines.iter().any(|l| l.2 == term.size_line(s))) {
+        println!("{}", reload_size(term));
+    }
     Ok(())
+}
+
+/// `files` (each by its index in `cfgs`, with its new text) written in turn, each old one
+/// kept (`apply`), up to the first that fails: a line for each written, as Settings › Fonts
+/// says it, and that failure.
+fn apply_all(cfgs: &[(PathBuf, String)], files: &[(usize, String)]) -> (Vec<String>, Result<(), String>) {
+    let mut written = Vec::new();
+    for (f, text) in files {
+        let path = &cfgs[*f].0;
+        match apply(path, text) {
+            Ok(bak) => {
+                let kept = bak.and_then(|b| b.file_name().map(|n| format!(" (the old one kept as {})", n.to_string_lossy()))).unwrap_or_default();
+                written.push(format!("Written: {}{kept}.", path.display()));
+            }
+            Err(e) => return (written, Err(e)),
+        }
+    }
+    (written, Ok(()))
 }
 
 /// Whether fontconfig has a font of `family`: true where there is no fontconfig to ask.
@@ -667,12 +727,64 @@ impl Term {
         }
     }
 
+    /// Its font size setting's key.
+    pub(crate) fn size_key(self) -> &'static str {
+        match self {
+            Term::Ghostty => "font-size",
+            Term::Kitty => "font_size",
+        }
+    }
+
+    /// Its line setting `key` to `value`: Ghostty's `key = value`, kitty's `key value`.
+    pub(crate) fn setting(self, key: &str, value: &str) -> String {
+        match self {
+            Term::Ghostty => format!("{key} = {value}"),
+            Term::Kitty => format!("{key} {value}"),
+        }
+    }
+
     /// Its line setting the font to `family`.
     pub(crate) fn line(self, family: &str) -> String {
+        self.setting(self.key(), family)
+    }
+
+    /// Its line setting the font's size to `t` tenths of a point.
+    pub(crate) fn size_line(self, t: u16) -> String {
+        self.setting(self.size_key(), &points(t))
+    }
+
+    /// Its font size when its config sets none, in tenths of a point.
+    pub(crate) fn default_size(self) -> u16 {
         match self {
-            Term::Ghostty => format!("font-family = {family}"),
-            Term::Kitty => format!("font_family {family}"),
+            // ponytail: unverified (Ghostty's source has 13 on macOS, from memory); check
+            // `ghostty +show-config --default` on a Mac.
+            Term::Ghostty if cfg!(target_os = "macos") => 130,
+            // `ghostty +show-config --default` on Linux (Ghostty 1.4.0).
+            Term::Ghostty => 120,
+            // ponytail: unverified (kitty.conf's default, from memory; kitty is not installed
+            // where this was written); check kitty's font_size docs.
+            Term::Kitty => 110,
         }
+    }
+}
+
+/// The font sizes termcode writes, in tenths of a point: 6 to 72 points.
+pub(crate) const SIZES: std::ops::RangeInclusive<u16> = 60..=720;
+
+/// Points as a config or the command line give them (`13`, `13.5`: a dot, whatever the
+/// locale, as Ghostty and kitty read them) in tenths of a point; none for what is not a
+/// size.
+pub(crate) fn tenths(s: &str) -> Option<u16> {
+    let v = s.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)?;
+    Some((v * 10.0).round().min(f64::from(u16::MAX)) as u16)
+}
+
+/// Tenths of a point as a config takes them: `13`, `13.5` (digits and a dot, nothing else).
+pub(crate) fn points(t: u16) -> String {
+    if t.is_multiple_of(10) {
+        (t / 10).to_string()
+    } else {
+        format!("{}.{}", t / 10, t % 10)
     }
 }
 
@@ -728,18 +840,47 @@ pub(crate) fn font(cfgs: &[(PathBuf, String)], term: Term) -> Option<String> {
     font_line(&texts, term).map(|(_, _, v)| v.to_string())
 }
 
-/// What `set` changes in `cfgs` to make `family` the font: the file holding the font line
-/// (none: the last of them there, else the first), its new text and the line replaced;
-/// nothing if `family` is the font already.
-pub(crate) fn change(cfgs: &[(PathBuf, String)], term: Term, family: &str) -> Option<(usize, String, Option<String>)> {
+/// The font size `cfgs` (a terminal's configs, in its order) set, in tenths of a point:
+/// none where they set none (the terminal's default) or what is not a size.
+pub(crate) fn size(cfgs: &[(PathBuf, String)], term: Term) -> Option<u16> {
     let texts: Vec<&str> = cfgs.iter().map(|c| c.1.as_str()).collect();
-    let at = font_line(&texts, term);
-    if at.is_some_and(|(_, _, v)| v == family) {
-        return None;
+    line_of(&texts, term.size_key(), false).and_then(|(_, _, v)| tenths(v))
+}
+
+/// What `changes` changes: each file (by its index in the configs) with its new text, and
+/// each line with its file, the line it replaces (none: added at the end) and itself.
+pub(crate) type Changes = (Vec<(usize, String)>, Vec<(usize, Option<String>, String)>);
+
+/// What `set` changes in `cfgs` to make `family` the font and `size` (tenths of a point)
+/// its size, each in the file holding its line now (none: the last of them there, else the
+/// first). Nothing for what is so already: the same family, the same size however written
+/// (none set: the terminal's default).
+pub(crate) fn changes(cfgs: &[(PathBuf, String)], term: Term, family: Option<&str>, size: Option<u16>) -> Changes {
+    let mut texts: Vec<String> = cfgs.iter().map(|c| c.1.clone()).collect();
+    let (mut files, mut lines): Changes = Default::default();
+    // Each setting's key, whether its first line counts (Ghostty's font-family; else the
+    // last), and its new line; the font first, the size then in the text it left.
+    for (key, first, new) in [(term.key(), term == Term::Ghostty, family.map(|f| term.line(f))), (term.size_key(), false, size.map(|t| term.size_line(t)))] {
+        let Some(new) = new else { continue };
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let at = line_of(&refs, key, first);
+        let now = at.map(|a| a.2);
+        let same = if key == term.key() { now == family } else { now.map_or(Some(term.default_size()), tenths) == size };
+        if same {
+            continue;
+        }
+        let f = at.map_or_else(|| cfgs.iter().rposition(|c| c.0.exists()).unwrap_or(0), |a| a.0);
+        let (text, old) = put(&texts[f], at.map(|a| a.1), &new);
+        texts[f] = text;
+        if !files.iter().any(|(g, _)| *g == f) {
+            files.push((f, String::new()));
+        }
+        lines.push((f, old, new));
     }
-    let f = at.map_or_else(|| cfgs.iter().rposition(|c| c.0.exists()).unwrap_or(0), |a| a.0);
-    let (new, old) = edit(texts[f], term, family);
-    Some((f, new, old))
+    for (f, text) in files.iter_mut() {
+        *text = std::mem::take(&mut texts[*f]);
+    }
+    (files, lines)
 }
 
 /// The fonts the terminal's configs set now: its own, or (no terminal known) Ghostty's and
@@ -768,12 +909,18 @@ fn value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 /// file, line and value. Ghostty's first `font-family` (the next ones are fallbacks, an
 /// empty one empties the list), kitty's last `font_family`.
 fn font_line<'a>(texts: &[&'a str], term: Term) -> Option<(usize, usize, &'a str)> {
+    line_of(texts, term.key(), term == Term::Ghostty)
+}
+
+/// The line that sets `key` in `texts` (config files in the order they are read): its file,
+/// line and value; the first one when `first`, else the last. An empty one resets it.
+fn line_of<'a>(texts: &[&'a str], key: &str, first: bool) -> Option<(usize, usize, &'a str)> {
     let mut at = None;
     for (f, &text) in texts.iter().enumerate() {
         for (i, l) in text.split_inclusive('\n').enumerate() {
-            match value(l, term.key()) {
+            match value(l, key) {
                 Some("") => at = None,
-                Some(v) if term == Term::Kitty || at.is_none() => at = Some((f, i, v)),
+                Some(v) if !first || at.is_none() => at = Some((f, i, v)),
                 _ => {}
             }
         }
@@ -781,11 +928,10 @@ fn font_line<'a>(texts: &[&'a str], term: Term) -> Option<(usize, usize, &'a str
     at
 }
 
-/// `text` with its font line set to `family` (one added at the end if it has none), and the
-/// line it replaced.
-fn edit(text: &str, term: Term, family: &str) -> (String, Option<String>) {
-    let new = term.line(family);
-    let Some((_, i, _)) = font_line(&[text], term) else {
+/// `text` with its line `at` replaced by `new` (none: `new` added at the end), and the line
+/// it replaced.
+fn put(text: &str, at: Option<usize>, new: &str) -> (String, Option<String>) {
+    let Some(i) = at else {
         let gap = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
         return (format!("{text}{gap}{new}\n"), None);
     };
@@ -825,6 +971,20 @@ pub(crate) fn reload(term: Term) -> &'static str {
     }
 }
 
+/// How a window whose font size was changed by hand takes a new size from the config
+/// (Ghostty's reload changes the others'): the user's to do, as `reload`.
+pub(crate) fn reload_size(term: Term) -> &'static str {
+    match term {
+        // `ghostty +list-keybinds --default` on Linux (Ghostty 1.4.0): ctrl+0=reset_font_size.
+        Term::Ghostty if cfg!(target_os = "linux") => "A window whose size you changed by hand: ctrl+0 resets it to the new size.",
+        Term::Ghostty => "A window whose size you changed by hand: Ghostty's reset_font_size action resets it to the new size.",
+        // ponytail: unverified (kitty's action from memory, kitty not installed where this was
+        // written); check kitty's docs for change_font_size and what reload_config_file does
+        // to font_size.
+        Term::Kitty => "A window whose size you changed by hand: kitty's change_font_size all 0 action resets it to the new size.",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -838,6 +998,107 @@ mod tests {
         assert_eq!(a(&["set", "x", "--term", "foot"]), Err("--terminal foot: ghostty or kitty".into()));
         assert_eq!(a(&["set", "x", "--te", "--y"]), Err("--terminal --y: ghostty or kitty".into()), "a value is never expanded");
         assert!(a(&["--bogus"]).unwrap_err().starts_with("unknown option \"--bogus\""));
+        // --size: checked before any config is read; a dot, whatever the locale; 6 to 72.
+        let bad = |v: &str| Err(format!("--size {v}: a size in points from 6 to 72, like 13 or 13.5"));
+        assert_eq!(a(&["set", "--si", "13,5"]), bad("13,5"));
+        assert_eq!(a(&["set", "x", "--s", "73"]), bad("73"));
+        assert_eq!(a(&["set", "--size", "--y"]), bad("--y"), "a value is never expanded");
+        assert_eq!(a(&["set"]), Err(USAGE.into()), "a font, a size or both");
+    }
+
+    /// `edit` as `set` makes it for the font alone: `text` with its font line set to `family`.
+    fn edit(text: &str, term: Term, family: &str) -> (String, Option<String>) {
+        put(text, font_line(&[text], term).map(|l| l.1), &term.line(family))
+    }
+
+    #[test]
+    fn sizes_are_tenths_of_a_point_written_with_a_dot() {
+        assert_eq!([tenths("13"), tenths("13.5"), tenths(" 12.0 "), tenths("10.25"), tenths("1e1")], [Some(130), Some(135), Some(120), Some(103), Some(100)]);
+        for bad in ["13,5", "abc", "", "NaN", "inf", "-5", "0"] {
+            assert_eq!(tenths(bad), None, "{bad:?}");
+        }
+        assert_eq!((points(130), points(135), points(60)), ("13".to_string(), "13.5".to_string(), "6".to_string()));
+        assert_eq!((Term::Ghostty.size_line(135), Term::Kitty.size_line(120)), ("font-size = 13.5".to_string(), "font_size 12".to_string()));
+        // Ghostty's on Linux (`ghostty +show-config --default`, 1.4.0); elsewhere unverified.
+        if cfg!(target_os = "linux") {
+            assert_eq!(Term::Ghostty.default_size(), 120);
+        }
+        assert!(SIZES.contains(&Term::Ghostty.default_size()) && SIZES.contains(&Term::Kitty.default_size()));
+    }
+
+    #[test]
+    fn the_size_is_changed_where_it_counts_with_the_font_in_one_go() {
+        // Ghostty's two configs, in its order (none there: the first takes what is added).
+        let cfgs = |a: &str, b: &str| vec![(PathBuf::from("/nonexistent-termcode-test/config"), a.to_string()), (PathBuf::from("/nonexistent-termcode-test/config.ghostty"), b.to_string())];
+        let g = Term::Ghostty;
+        // The last font-size counts (the first font-family): each changed where it is.
+        let c = cfgs("font-family = A\nfont-size = 10\n", "font-size = 11\n");
+        assert_eq!(size(&c, g), Some(110));
+        let (files, lines) = changes(&c, g, Some("B"), Some(140));
+        assert_eq!(files, [(0, "font-family = B\nfont-size = 10\n".to_string()), (1, "font-size = 14\n".to_string())]);
+        assert_eq!(lines, [(0, Some("font-family = A".to_string()), "font-family = B".to_string()), (1, Some("font-size = 11".to_string()), "font-size = 14".to_string())]);
+        // In one file: one new text with both.
+        let (files, lines) = changes(&cfgs("font-family = A\nfont-size = 10.5\n", ""), g, Some("B"), Some(140));
+        assert_eq!((files, lines.len()), (vec![(0, "font-family = B\nfont-size = 14\n".to_string())], 2));
+        // The same size written otherwise, or the font already: nothing.
+        assert_eq!(changes(&cfgs("font-family = A\nfont-size = 14.0\n", ""), g, Some("A"), Some(140)), (vec![], vec![]));
+        // Unset: the terminal's default, which is nothing to write; another size is added.
+        let c = cfgs("font-family = A\n", "");
+        assert_eq!(size(&c, g), None);
+        assert!(changes(&c, g, None, Some(g.default_size())).1.is_empty());
+        let other = if g.default_size() == 140 { 150 } else { 140 };
+        assert_eq!(changes(&c, g, None, Some(other)), (vec![(0, format!("font-family = A\n{}\n", g.size_line(other)))], vec![(0, None, g.size_line(other))]));
+        // An empty one resets it; what is not a number is no size.
+        assert_eq!(size(&cfgs("font-size = 10\n", "font-size =\n"), g), None);
+        assert_eq!(size(&cfgs("font-size = big\n", ""), g), None);
+        // kitty: its own syntax, the last one counts.
+        let k = vec![(PathBuf::from("/nonexistent-termcode-test/kitty.conf"), "font_size 11.0\nfont_family X\nfont_size 10\n".to_string())];
+        assert_eq!(size(&k, Term::Kitty), Some(100));
+        assert_eq!(changes(&k, Term::Kitty, None, Some(135)).0, [(0, "font_size 11.0\nfont_family X\nfont_size 13.5\n".to_string())]);
+    }
+
+    #[test]
+    fn set_writes_a_size_alone_keeping_the_old_config() {
+        let home = tmp("setsize");
+        let v = vars(&[("HOME", home.to_str().unwrap())]);
+        let conf = home.join(".config/kitty/kitty.conf");
+        std::fs::create_dir_all(conf.parent().unwrap()).unwrap();
+        std::fs::write(&conf, "font_family X\nfont_size 11.0\n").unwrap();
+        assert_eq!(set(&home.join("fonts"), None, Some(135), Ok(Term::Kitty), &v, true), Ok(()));
+        assert_eq!(std::fs::read_to_string(&conf).unwrap(), "font_family X\nfont_size 13.5\n");
+        assert_eq!(std::fs::read_to_string(home.join(".config/kitty/kitty.conf.bak")).unwrap(), "font_family X\nfont_size 11.0\n");
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_write_that_fails_part_way_says_what_it_wrote_before_it() {
+        // Ghostty's font in config, its size in config.ghostty, whose backup cannot be made
+        // (a folder where its .bak goes): config is written, then config.ghostty fails.
+        let d = tmp("partway");
+        let cfgs = vec![(d.join("config"), "font-family = A\n".to_string()), (d.join("config.ghostty"), "font-size = 11\n".to_string())];
+        for (p, t) in &cfgs {
+            std::fs::write(p, t).unwrap();
+        }
+        std::fs::create_dir(d.join("config.ghostty.bak")).unwrap();
+        let (files, _) = changes(&cfgs, Term::Ghostty, Some("B"), Some(140));
+        let (written, done) = apply_all(&cfgs, &files);
+        let e = done.unwrap_err();
+        assert!(e.starts_with(&format!("{}: ", d.join("config.ghostty").display())), "{e}");
+        assert_eq!(written, [format!("Written: {} (the old one kept as config.bak).", d.join("config").display())], "as Settings › Fonts says it");
+        assert_eq!(std::fs::read_to_string(d.join("config")).unwrap(), "font-family = B\n");
+        assert_eq!(std::fs::read_to_string(d.join("config.ghostty")).unwrap(), "font-size = 11\n");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn how_to_see_a_new_size_is_the_platform_s() {
+        let (g, k) = (reload_size(Term::Ghostty), reload_size(Term::Kitty));
+        if cfg!(target_os = "linux") {
+            assert!(g.contains("ctrl+0"), "{g}");
+        } else {
+            assert!(g.contains("reset_font_size"), "{g}");
+        }
+        assert!(k.contains("change_font_size"), "{k}");
     }
 
     fn tmp(name: &str) -> PathBuf {
@@ -1052,7 +1313,8 @@ mod tests {
                 }
             }
             let cfgs = configs(Term::Ghostty, &v).unwrap();
-            let (f, new, old) = change(&cfgs, Term::Ghostty, "Gamma Mono").unwrap();
+            let (files, lines) = changes(&cfgs, Term::Ghostty, Some("Gamma Mono"), None);
+            let ((f, new), old) = (files[0].clone(), lines[0].1.clone());
             (font(&cfgs, Term::Ghostty), cfgs[f].0.file_name().unwrap().to_string_lossy().into_owned(), new, old)
         };
         // Ghostty reads config, then config.ghostty: the first font-family is the font.
@@ -1072,7 +1334,7 @@ mod tests {
         assert_eq!((now, file.as_str(), new.as_str()), (None, "config", "font-family = Gamma Mono\n"));
         // The font already: nothing to change.
         std::fs::write(dir.join("config"), "font-family = Gamma Mono\n").unwrap();
-        assert!(change(&configs(Term::Ghostty, &v).unwrap(), Term::Ghostty, "Gamma Mono").is_none());
+        assert!(changes(&configs(Term::Ghostty, &v).unwrap(), Term::Ghostty, Some("Gamma Mono"), None).1.is_empty());
         // No terminal known (as in termcode's own terminal): Ghostty's and kitty's fonts both count.
         std::fs::create_dir_all(home.join(".config/kitty")).unwrap();
         std::fs::write(home.join(".config/kitty/kitty.conf"), "font_family Delta Mono\n").unwrap();
@@ -1168,10 +1430,16 @@ mod tests {
         let home = tmp("hint");
         std::fs::create_dir_all(home.join(".config/kitty")).unwrap();
         std::fs::write(home.join(".config/kitty/kitty.conf"), b"font_family \xff\xfe\n").unwrap();
-        let h = hint("termcode-mono", "Termcode Mono Draft", &vars(&[("HOME", home.to_str().unwrap())]));
+        let v = vars(&[("HOME", home.to_str().unwrap())]);
+        let h = hint(Some("termcode-mono"), Some("Termcode Mono Draft"), None, &v);
         assert_eq!(h.len(), 3, "{h:?}");
         assert!(h[0].starts_with("  Ghostty: `font-family = Termcode Mono Draft` in ") && h[0].ends_with("--terminal ghostty)"), "{h:?}");
         assert!(h[1].contains("kitty.conf") && h[1].contains("cannot be read"), "{h:?}");
+        // A size alone: its line, and the command with --size.
+        let h = hint(None, None, Some(140), &v);
+        assert!(h[0].starts_with("  Ghostty: `font-size = 14` in ") && h[0].ends_with("(or: termcode font set --size 14 --terminal ghostty)"), "{h:?}");
+        assert!(h[1].contains("`font_size 14`") && h[1].contains("cannot be read"), "{h:?}");
+        assert_eq!(h[2], "  another terminal: pick 14 pt in its font settings.");
         std::fs::remove_dir_all(home).unwrap();
     }
 }

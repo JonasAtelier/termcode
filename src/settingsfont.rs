@@ -21,6 +21,9 @@ const ROWS: usize = 5;
 /// The preview's rows: its lines, a line a cell row, half a row above and below them.
 const PREVIEW_H: u16 = 5;
 
+/// The size's width: " − 13.5 pt + ".
+const SIZE_W: u16 = 13;
+
 /// What the preview draws: the characters that tell coding fonts apart (0O 1lI|), a
 /// pangram, the operators ligatures join (fontdue draws them as single glyphs), the rest.
 const SAMPLE: [&str; 4] = [
@@ -46,23 +49,35 @@ struct List {
     off: usize,
 }
 
-/// The change Use asks about: the terminal, its config file (whether it is there) and the
-/// text it had when the change was worked out, its new text, the line replaced, the font;
-/// the button chosen (Cancel first).
-struct Ask {
-    term: Term,
+/// A config file Use changes: where it is, whether it is there, the text it had when the
+/// change was worked out, its new text, and its lines (each the line it replaces, none for
+/// one added, and itself).
+struct Change {
     path: PathBuf,
     there: bool,
     was: String,
     new: String,
-    old: Option<String>,
-    family: String,
+    lines: Vec<(Option<String>, String)>,
+}
+
+/// The change Use asks about: the terminal, the files it changes (one, or Ghostty's two
+/// when the font is set in one and the size in the other), whether the size is in it; the
+/// button chosen (Cancel first).
+struct Ask {
+    term: Term,
+    files: Vec<Change>,
+    size: bool,
     button: usize,
 }
+
+/// What Use wrote: each config with what its old copy is kept as, the terminal, whether a
+/// size was among it.
+type Written = (Vec<(PathBuf, String)>, Term, bool);
 
 #[derive(Default)]
 struct Hits {
     dropdown: Rect,
+    size: Rect,
     use_btn: Rect,
     list: Rect,
     rows: Vec<(Rect, usize)>,
@@ -77,13 +92,18 @@ pub struct FontPage {
     current: Option<String>,
     /// The font chosen (shown, not yet the terminal's).
     sel: Option<usize>,
+    /// The font size the terminal's config sets now (none: its default), and the one
+    /// chosen, in tenths of a point.
+    size_now: Option<u16>,
+    size: u16,
     list: Option<List>,
     ask: Option<Ask>,
     /// What Use said last: why it did not write, or that there was nothing to.
     note: String,
-    /// What Use wrote last (shown while `note` is empty): the config, what its old copy is
-    /// kept as, the terminal (how to reload it). The path is cut to the page when drawn.
-    written: Option<(PathBuf, String, Term)>,
+    /// What Use wrote last (shown while `note` is empty): each config with what its old copy
+    /// is kept as, the terminal (how to reload it), whether a size (how a window takes it).
+    /// The paths are cut to the page when drawn.
+    written: Option<Written>,
     /// The chosen font's file read, by its file and face: for the preview.
     // ponytail: read on the UI thread when chosen; a large CJK font may stall a moment, a
     // worker thread if that shows.
@@ -111,18 +131,25 @@ impl FontPage {
 
     pub(crate) fn new(fonts: Vec<Mono>, env: Env) -> Self {
         let term = font::detect(&*env);
-        let mut p = Self { fonts, env, term, current: None, sel: None, list: None, ask: None, note: String::new(), written: None, face: None, hits: Hits::default() };
+        let mut p = Self { fonts, env, term, current: None, sel: None, size_now: None, size: 0, list: None, ask: None, note: String::new(), written: None, face: None, hits: Hits::default() };
         p.reread();
         p
     }
 
-    /// The terminal's font read again from its config, and chosen when fontconfig has it.
+    /// The terminal's font and size read again from its config: the font chosen when
+    /// fontconfig has it, the size chosen.
     fn reread(&mut self) {
-        self.current = match &self.term {
-            Ok(t) => font::configs(*t, &*self.env).ok().and_then(|c| font::font(&c, *t)),
-            Err(_) => None,
-        };
+        let cfgs = self.term.as_ref().ok().and_then(|t| Some((*t, font::configs(*t, &*self.env).ok()?)));
+        self.current = cfgs.as_ref().and_then(|(t, c)| font::font(c, *t));
+        self.size_now = cfgs.as_ref().and_then(|(t, c)| font::size(c, *t));
         self.sel = self.current.as_ref().and_then(|c| self.fonts.iter().position(|m| m.family.eq_ignore_ascii_case(c))).or(self.sel);
+        self.size = self.size_was();
+    }
+
+    /// The size the terminal draws in now: its config's, else its default (no terminal
+    /// known: Ghostty's, which only scales the preview by 1).
+    fn size_was(&self) -> u16 {
+        self.size_now.unwrap_or_else(|| self.term.as_ref().map_or(Term::Ghostty, |t| *t).default_size())
     }
 
     /// Its list or its question is open: they take every key and click.
@@ -130,10 +157,11 @@ impl FontPage {
         self.list.is_some() || self.ask.is_some()
     }
 
-    /// Its controls Tab goes through: the dropdown, and Use where the terminal is known.
+    /// Its controls Tab goes through: the dropdown, and the size and Use where the terminal
+    /// is known.
     pub fn controls(&self) -> usize {
         if self.term.is_ok() {
-            2
+            3
         } else {
             1
         }
@@ -169,10 +197,31 @@ impl FontPage {
         }
     }
 
-    /// Control `n` used: the dropdown opens its list, Use asks about the change.
-    pub fn activate(&mut self, n: usize) {
+    /// The size a point smaller (-1) or bigger (1), within `font::SIZES`.
+    fn step_size(&mut self, d: i32) {
+        let (lo, hi) = (i32::from(*font::SIZES.start()), i32::from(*font::SIZES.end()));
+        self.size = (i32::from(self.size) + d * 10).clamp(lo, hi) as u16;
+        self.note.clear();
+        self.written = None;
+    }
+
+    /// Control `n` clicked at `p`: the size's − (its left half) or + (its right half), else
+    /// as `activate`.
+    pub fn press(&mut self, n: usize, p: Position) {
         if n == 1 {
-            return self.ask_use();
+            let r = self.hits.size;
+            return self.step_size(if p.x < r.x + r.width / 2 { -1 } else { 1 });
+        }
+        self.activate(n);
+    }
+
+    /// Control `n` used: the dropdown opens its list, Use asks about the change (the size
+    /// steps with ←→, - and +).
+    pub fn activate(&mut self, n: usize) {
+        match n {
+            1 => return,
+            2 => return self.ask_use(),
+            _ => {}
         }
         if self.fonts.is_empty() {
             self.note = "fontconfig lists no monospace fonts here (fc-list :spacing=mono).".into();
@@ -186,52 +235,82 @@ impl FontPage {
     /// before anything is written.
     fn ask_use(&mut self) {
         let Ok(&term) = self.term.as_ref() else { return };
-        let Some(family) = self.sel.and_then(|i| self.fonts.get(i)).map(|m| m.family.clone()) else {
-            self.note = "Choose a font first.".into();
+        let family = self.sel.and_then(|i| self.fonts.get(i)).map(|m| m.family.clone());
+        if family.is_none() && self.size == self.size_was() {
+            self.note = "Choose a font or a size first.".into();
             return;
-        };
+        }
         match font::configs(term, &*self.env) {
             Err(e) => self.note = format!("Cannot read the config: {e}"),
-            Ok(cfgs) => match font::change(&cfgs, term, &family) {
-                None => self.note = format!("{family} is {}'s font already.", term.name()),
-                Some((f, new, old)) => {
-                    let (path, was) = cfgs[f].clone();
-                    self.ask = Some(Ask { term, there: path.exists(), path, was, new, old, family, button: 0 });
+            Ok(cfgs) => {
+                let (files, lines) = font::changes(&cfgs, term, family.as_deref(), Some(self.size));
+                if lines.is_empty() {
+                    let pt = font::points(self.size);
+                    self.note = match family {
+                        Some(f) => format!("{f} at {pt} pt is {}'s font already.", term.name()),
+                        None => format!("{pt} pt is {}'s font size already.", term.name()),
+                    };
+                    return;
                 }
-            },
+                let size = lines.iter().any(|l| l.2 == term.size_line(self.size));
+                let files = files
+                    .into_iter()
+                    .map(|(f, new)| {
+                        let (path, was) = cfgs[f].clone();
+                        let lines = lines.iter().filter(|l| l.0 == f).map(|l| (l.1.clone(), l.2.clone())).collect();
+                        Change { there: path.exists(), path, was, new, lines }
+                    })
+                    .collect();
+                self.ask = Some(Ask { term, files, size, button: 0 });
+            }
         }
     }
 
-    /// The change written (the old file kept as .bak), unless the file changed since it was
+    /// The change written (each old file kept as .bak), unless a file changed since it was
     /// shown; then how to reload the terminal's config (the user's to do: no signal).
     fn write(&mut self) {
         let Some(a) = self.ask.take() else { return };
-        let now = match std::fs::read_to_string(&a.path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => {
-                self.note = format!("Not written: {}: {e}", a.path.display());
+        // Every file as it was shown, or none written.
+        for c in &a.files {
+            let now = match std::fs::read_to_string(&c.path) {
+                Ok(t) => t,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+                Err(e) => {
+                    self.note = format!("Not written: {}: {e}", c.path.display());
+                    return;
+                }
+            };
+            if now != c.was {
+                let name = c.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.note = format!("Not written: {name} changed since it was shown. Use again shows the change now.");
                 return;
             }
-        };
-        if now != a.was {
-            let name = a.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            self.note = format!("Not written: {name} changed since it was shown. Use again shows the change now.");
-            return;
         }
-        match font::apply(&a.path, &a.new) {
-            Ok(bak) => {
-                let kept = bak.and_then(|b| b.file_name().map(|n| format!(" (the old one kept as {})", n.to_string_lossy()))).unwrap_or_default();
-                self.note.clear();
-                self.written = Some((a.path, kept, a.term));
+        let mut written = Vec::new();
+        for c in a.files {
+            match font::apply(&c.path, &c.new) {
+                Ok(bak) => {
+                    let kept = bak.and_then(|b| b.file_name().map(|n| format!(" (the old one kept as {})", n.to_string_lossy()))).unwrap_or_default();
+                    written.push((c.path, kept));
+                }
+                // One written before it is said too (Ghostty's two files).
+                Err(e) => {
+                    self.note = format!("Not written: {e}");
+                    for (path, kept) in &written {
+                        self.note.push_str(&format!("\nWritten: {}{kept}.", path.display()));
+                    }
+                    return self.reread();
+                }
             }
-            Err(e) => self.note = format!("Not written: {e}"),
         }
+        self.note.clear();
+        self.written = Some((written, a.term, a.size));
         self.reread();
     }
 
     /// A key on the page: its list's or question's when open (every key theirs), else its
-    /// controls' (`selected`: 0 the dropdown, 1 Use). False for one it leaves to the window.
+    /// controls' (`selected`: 0 the dropdown, 1 the size, 2 Use). False for one it leaves
+    /// to the window.
     pub fn key(&mut self, k: KeyEvent, selected: &mut usize) -> bool {
         if let Some(a) = self.ask.as_mut() {
             match k.code {
@@ -275,15 +354,17 @@ impl FontPage {
             KeyCode::Down => *selected = self.controls() - 1,
             KeyCode::Left if *selected == 0 => self.step(-1),
             KeyCode::Right if *selected == 0 => self.step(1),
+            KeyCode::Left | KeyCode::Char('-') if *selected == 1 => self.step_size(-1),
+            KeyCode::Right | KeyCode::Char('+') if *selected == 1 => self.step_size(1),
             KeyCode::Enter | KeyCode::Char(' ') => self.activate(*selected),
             _ => return false,
         }
         true
     }
 
-    /// The control at `p` (0 the dropdown, 1 Use).
+    /// The control at `p` (0 the dropdown, 1 the size, 2 Use).
     pub fn control_at(&self, p: Position) -> Option<usize> {
-        [self.hits.dropdown, self.hits.use_btn].iter().position(|r| r.contains(p))
+        [self.hits.dropdown, self.hits.size, self.hits.use_btn].iter().position(|r| r.contains(p))
     }
 
     /// A click while the list or the question is open: a font chosen, a button pressed;
@@ -356,33 +437,54 @@ impl FontPage {
                 text(f, Rect::new(area.x, y, area.width, 1), s, style);
             }
         };
+        let use_label = self.term.as_ref().ok().map(|t| format!("Use in {}", t.name()));
+        let bw = use_label.as_deref().map_or(0, |l| kit::button_w(l) + 2);
+        // The size beside the dropdown (a known terminal's): " − 13.5 pt + "; on a row of its
+        // own under it where the row has no room for it, the dropdown and Use.
+        let sw = if use_label.is_some() { SIZE_W + 2 } else { 0 };
+        let wrap = sw > 0 && area.width < 16 + sw + bw;
         // The setting, as the window shows one: its block lit while it has the keys.
-        let block = Rect::new(area.x.saturating_sub(1), area.y, area.width + 1, 3.min(area.height));
+        let block = Rect::new(area.x.saturating_sub(1), area.y, area.width + 1, (3 + u16::from(wrap)).min(area.height));
         let bg = if focus.is_some() { P.list_inactive_bg } else { P.widget_bg };
         fill(f, block, bg);
         let row_st = st.bg(bg);
         line(f, area.y, "Terminal font", row_st.add_modifier(Modifier::BOLD).fg(if focus.is_some() { P.focus_border } else { P.widget_fg }));
         let what = match &self.term {
-            Ok(t) => format!("{} draws termcode's text in it: Use writes `{}`.", t.name(), t.line("…")),
+            Ok(t) => format!("{} draws termcode's text in it: Use writes `{}` and `{}`.", t.name(), t.line("…"), t.setting(t.size_key(), "…")),
             Err(why) => format!("termcode cannot tell which terminal this is ({why}): add the line below to its config."),
         };
         line(f, area.y + 1, &what, row_st.fg(P.dim));
         let y = area.y + 2;
         if y < area.bottom() {
-            let use_label = self.term.as_ref().ok().map(|t| format!("Use in {}", t.name()));
-            let bw = use_label.as_deref().map_or(0, |l| kit::button_w(l) + 2);
             let label = self.label();
             let longest = self.fonts.iter().map(|m| m.family.width()).max().unwrap_or(0).max(label.width());
-            let dw = (longest as u16 + 5).clamp(16, 44).min(area.width.saturating_sub(bw)).max(6);
+            let dw = (longest as u16 + 5).clamp(16, 44).min(area.width.saturating_sub(bw + if wrap { 0 } else { sw })).max(6);
             let dd = Rect::new(area.x, y, dw, 1);
             let inside = usize::from(dw - 5);
-            text(f, dd, &format!(" {:<inside$} {} ", fit(&label, inside), icons().chev_down), Style::new().fg(P.input_fg).bg(P.input_bg));
+            let input = Style::new().fg(P.input_fg).bg(P.input_bg);
+            text(f, dd, &format!(" {:<inside$} {} ", fit(&label, inside), icons().chev_down), input);
             crate::ui::pixels::round_box(f, dd, bg);
             self.hits.dropdown = dd;
+            let mut x = dd.right();
+            let s = if wrap { Rect::new(area.x, y + 1, SIZE_W, 1) } else { Rect::new(x + 2, y, SIZE_W, 1) };
+            if sw > 0 && s.right() <= area.right() && s.y < area.bottom() {
+                let (minus, plus) = if crate::theme::ascii() { ("-", "+") } else { ("−", "+") };
+                text(f, s, &format!(" {minus} {:>4} pt {plus} ", font::points(self.size)), input);
+                if focus == Some(1) {
+                    let lit = input.fg(P.focus_border).add_modifier(Modifier::BOLD);
+                    text(f, Rect::new(s.x + 1, s.y, 1, 1), minus, lit);
+                    text(f, Rect::new(s.right() - 2, s.y, 1, 1), plus, lit);
+                }
+                crate::ui::pixels::round_box(f, s, bg);
+                self.hits.size = s;
+                if !wrap {
+                    x = s.right();
+                }
+            }
             if let Some(l) = use_label {
-                let b = Rect::new(dd.right() + 2, y, bw - 2, 1);
+                let b = Rect::new(x + 2, y, bw - 2, 1);
                 if b.right() <= area.right() {
-                    kit::button(f, b, &l, Look::Primary, bg, focus == Some(1));
+                    kit::button(f, b, &l, Look::Primary, bg, focus == Some(2));
                     self.hits.use_btn = b;
                 }
             }
@@ -391,14 +493,24 @@ impl FontPage {
             crate::ui::pixels::round_box(f, block, P.widget_bg);
         }
         // What Use did, or (no terminal known) the lines to add for the font chosen.
-        let mut y = area.y + 3;
+        let mut y = block.bottom();
         let said: Vec<String> = match (&self.term, self.sel.and_then(|i| self.fonts.get(i)), &self.written) {
-            (Err(_), Some(m), _) => font::hint(&m.family, &m.family, &*self.env).into_iter().map(|l| l.split(" (or: ").next().unwrap_or_default().to_string()).collect(),
-            // The config's path cut from the left to fit (its name in view, as Use's question
-            // shows it); how to reload on a line of its own.
-            (.., Some((path, kept, term))) if self.note.is_empty() => {
-                let room = usize::from(area.width).saturating_sub("Written: .".len() + kept.width());
-                vec![format!("Written: {}{kept}.", crate::ui::fit_left(&path.display().to_string(), room)), font::reload(*term).to_string()]
+            (Err(_), Some(m), _) => font::hint(Some(&m.family), Some(&m.family), None, &*self.env).into_iter().map(|l| l.split(" (or: ").next().unwrap_or_default().to_string()).collect(),
+            // Each config's path cut from the left to fit (its name in view, as Use's
+            // question shows it); how to reload on a line of its own, and a size's.
+            (.., Some((files, term, size))) if self.note.is_empty() => {
+                let mut v: Vec<String> = files
+                    .iter()
+                    .map(|(path, kept)| {
+                        let room = usize::from(area.width).saturating_sub("Written: .".len() + kept.width());
+                        format!("Written: {}{kept}.", crate::ui::fit_left(&path.display().to_string(), room))
+                    })
+                    .collect();
+                v.push(font::reload(*term).to_string());
+                if *size {
+                    v.push(font::reload_size(*term).to_string());
+                }
+                v
             }
             _ => self.note.lines().map(str::to_string).collect(),
         };
@@ -407,9 +519,23 @@ impl FontPage {
             y += 1;
         }
         y += 1;
-        line(f, y, "Preview, at this size", dim);
+        let rows = PREVIEW_H.min(area.bottom().saturating_sub(y + 1));
+        // The size chosen, by the one the terminal draws in now; drawn at most at the size
+        // whose line its rows hold (`line_px`).
+        // ponytail: "now" is the config's size; a window zoomed by hand (ctrl+=) draws the
+        // preview off by its zoom. The terminal's real size would need its pixel font size.
+        let (now, want) = (u32::from(self.size_was()), u32::from(self.size));
+        let title = match &self.term {
+            Err(_) => "Preview, at this size".to_string(),
+            Ok(_) if rows > 0 && want * 2 > now * u32::from(rows) => {
+                format!("Preview, at {} pt (drawn at {} pt, the most its rows hold)", font::points(want as u16), font::points((now * u32::from(rows) / 2) as u16))
+            }
+            Ok(t) if self.size_now.is_none() && want == now => format!("Preview, at {} pt ({}'s default)", font::points(want as u16), t.name()),
+            Ok(t) if want != now => format!("Preview, at {} pt ({}'s is {} pt)", font::points(want as u16), t.name(), font::points(now as u16)),
+            Ok(_) => format!("Preview, at {} pt", font::points(want as u16)),
+        };
+        line(f, y, &title, dim);
         y += 1;
-        let rows = PREVIEW_H.min(area.bottom().saturating_sub(y));
         let pic = Rect::new(area.x, y, area.width.min(60), rows);
         self.load_face();
         let face = self.sel.and(self.face.as_ref()).map(|(file, i, r)| (file, *i, r.as_ref()));
@@ -422,9 +548,9 @@ impl FontPage {
             Some((file, index, Ok(font))) => {
                 use std::hash::{Hash, Hasher};
                 let mut h = std::hash::DefaultHasher::new();
-                (file, index, P.editor_fg, P.editor_bg).hash(&mut h);
-                let line_h = |h: u32| h / u32::from(pic.height);
-                g.raw(f, pic, SLOT, h.finish(), |w, h| sample(font, w, h, line_h(h), P.editor_fg, P.editor_bg));
+                (file, index, P.editor_fg, P.editor_bg, want, now).hash(&mut h);
+                let rows = u32::from(pic.height);
+                g.raw(f, pic, SLOT, h.finish(), |w, h| sample(font, w, h, line_px(h / rows, h, want, now), P.editor_fg, P.editor_bg));
             }
         }
         y += rows.max(1);
@@ -493,7 +619,34 @@ impl FontPage {
             kit::slider(f, Rect::new(panel.right() - 1, inner.y + 1, 1, view as u16), found.len(), view, l.off);
         }
         if let Some(a) = &self.ask {
-            let (w, h) = (dlg.width.saturating_sub(4).min(76), 9.min(dlg.height.saturating_sub(2)));
+            // What it sets, then each file: its path, the lines replaced and their new ones;
+            // what is kept.
+            let what = match (a.size, a.files.iter().map(|c| c.lines.len()).sum::<usize>()) {
+                (true, 1) => "font size",
+                (true, _) => "font and size",
+                _ => "font",
+            };
+            let room = usize::from(dlg.width.saturating_sub(4).min(76).saturating_sub(4));
+            let mut lines = vec![(format!("Set {}'s {what}", a.term.name()), st.add_modifier(Modifier::BOLD))];
+            for c in &a.files {
+                lines.push((crate::ui::fit_left(&c.path.display().to_string(), room), st.fg(P.dim)));
+                for (old, new) in &c.lines {
+                    if let Some(o) = old {
+                        lines.push((format!("- {o}"), st.fg(P.gutter_deleted)));
+                    }
+                    lines.push((format!("+ {new}{}", if old.is_none() { "   (added at the end)" } else { "" }), st.fg(P.gutter_added)));
+                }
+            }
+            let kept: Vec<String> = a.files.iter().filter(|c| c.there).map(|c| format!("{}.bak", c.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())).collect();
+            let keep = match (kept.len(), a.files.len()) {
+                (0, 1) => "A new file.".to_string(),
+                (0, _) => "New files.".to_string(),
+                (_, 1) => format!("The file as it is is kept beside it, as {}.", kept[0]),
+                _ => format!("What is there is kept beside it, as {}.", kept.join(", ")),
+            };
+            lines.push((keep, st));
+            // Its lines, a blank one, the buttons; its frame.
+            let (w, h) = (dlg.width.saturating_sub(4).min(76), (lines.len() as u16 + 4).min(dlg.height.saturating_sub(2)));
             let pop = Rect::new(dlg.x + (dlg.width - w) / 2, dlg.y + (dlg.height - h) / 2, w, h);
             f.render_widget(Clear, pop);
             let block = popup_block(P.widget_bg, P.widget_fg, (1, 0));
@@ -502,18 +655,8 @@ impl FontPage {
             if inner.height < 2 || inner.width < 22 {
                 return;
             }
-            let new = format!("+ {}{}", a.term.line(&a.family), if a.old.is_none() { "   (added at the end)" } else { "" });
-            let name = a.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let keep = if a.there { format!("The file as it is is kept beside it, as {name}.bak.") } else { "A new file.".into() };
-            let lines = [
-                (format!("Set {}'s font", a.term.name()), st.add_modifier(Modifier::BOLD)),
-                (crate::ui::fit_left(&a.path.display().to_string(), usize::from(inner.width)), st.fg(P.dim)),
-                (a.old.as_ref().map(|o| format!("- {o}")).unwrap_or_default(), st.fg(P.gutter_deleted)),
-                (new, st.fg(P.gutter_added)),
-                (keep, st),
-            ];
             let by = inner.bottom() - 1;
-            for (i, (s, style)) in lines.iter().filter(|l| !l.0.is_empty()).enumerate() {
+            for (i, (s, style)) in lines.iter().enumerate() {
                 let y = inner.y + i as u16;
                 if y < by {
                     text(f, Rect::new(inner.x, y, inner.width, 1), s, *style);
@@ -534,7 +677,7 @@ impl FontPage {
         } else if self.list.is_some() {
             "Type to find · ↑↓ choose · Enter takes it · Esc back"
         } else {
-            "Tab moves · ←→ change the font · Enter opens the list · Esc closes"
+            "Tab moves · ←→ change the font or the size · Enter opens the list · Esc closes"
         }
     }
 
@@ -542,7 +685,7 @@ impl FontPage {
     #[cfg(test)]
     pub(crate) fn rects(&self) -> Vec<(&'static str, Rect)> {
         let h = &self.hits;
-        let mut v = vec![("dropdown", h.dropdown), ("use", h.use_btn), ("list", h.list)];
+        let mut v = vec![("dropdown", h.dropdown), ("size", h.size), ("use", h.use_btn), ("list", h.list)];
         v.extend(h.rows.iter().map(|r| ("font", r.0)));
         v.extend(h.buttons.iter().map(|b| ("button", b.0)));
         v.retain(|r| !r.1.is_empty());
@@ -556,16 +699,24 @@ fn text(f: &mut Frame, r: Rect, s: &str, style: Style) {
     }
 }
 
+/// A line's pixels in a picture `h` pixels high for the size `want`, from a cell row's
+/// (`cell`) at the size `now` (as the terminal sizes its cells to its font): at most half
+/// the picture, a line with half a line above and below it. Past that the line is cut on
+/// the right as a terminal that wide would cut it.
+fn line_px(cell: u32, h: u32, want: u32, now: u32) -> u32 {
+    (cell * want / now.max(1)).min(h / 2).max(1)
+}
+
 /// `SAMPLE` drawn with `font` into `w`×`h` pixels, `fg` on `bg`: a line each `line_h`
-/// pixels (a cell row: the font at the size whose line fills it, as the terminal sizes its
-/// cells to its font), as many as fit with half a line above and below them.
+/// pixels (the font at the size whose line fills it), as many as fit with half a line above
+/// and below them, in the middle.
 fn sample(font: &fontdue::Font, w: u32, h: u32, line_h: u32, fg: Color, bg: Color) -> RgbaImage {
     let (fgp, bgp) = (pixel(fg), pixel(bg));
     let mut img = RgbaImage::from_pixel(w, h, bgp);
     let Some(lm) = font.horizontal_line_metrics(1.0) else { return img };
     let line_h = line_h.max(1);
     let px = line_h as f32 / lm.new_line_size.max(0.1);
-    let lines = (h / line_h).saturating_sub(1).max(1);
+    let lines = (h / line_h).saturating_sub(1).clamp(1, SAMPLE.len() as u32);
     let top = h.saturating_sub(lines * line_h) / 2;
     for (n, s) in SAMPLE.iter().take(lines as usize).enumerate() {
         let base = (top + n as u32 * line_h) as f32 + lm.ascent * px;
@@ -674,7 +825,7 @@ mod tests {
         }));
         let mut sel = 0;
         p.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &mut sel);
-        p.activate(1);
+        p.activate(2);
         let mut t = Terminal::new(TestBackend::new(60, 16)).unwrap();
         t.draw(|f| p.draw_popups(f, Rect::new(0, 0, 60, 16))).unwrap();
         let b = t.backend().buffer().clone();
@@ -696,7 +847,7 @@ mod tests {
         }));
         let mut sel = 0;
         p.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &mut sel);
-        p.activate(1);
+        p.activate(2);
         for k in [KeyCode::Right, KeyCode::Enter] {
             p.key(KeyEvent::new(k, KeyModifiers::NONE), &mut sel);
         }
@@ -705,7 +856,25 @@ mod tests {
         let s = (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>()).collect::<Vec<_>>().join("\n");
         assert!(s.lines().any(|l| l.contains("Written: …") && l.contains("/.config/ghostty/config")), "cut from the left, its name kept\n{s}");
         assert!(s.contains(font::reload(Term::Ghostty)), "how to reload, whole\n{s}");
+        assert!(!s.contains(font::reload_size(Term::Ghostty)), "no size written, nothing on it\n{s}");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_preview_draws_the_size_chosen_up_to_one_line_in_its_rows() {
+        // A line's pixels: a cell row at the size now, scaled to the one chosen, at most half
+        // the picture (a line, half a line above and below).
+        assert_eq!([line_px(16, 80, 120, 120), line_px(16, 80, 240, 120), line_px(16, 80, 60, 120)], [16, 32, 8]);
+        assert_eq!(line_px(16, 80, 720, 120), 40, "capped");
+        let font = fontdue::Font::from_bytes(MONO, fontdue::FontSettings::default()).unwrap();
+        let (fg, bg) = (Color::Rgb(220, 220, 220), Color::Rgb(30, 30, 30));
+        let inked = |img: &RgbaImage, y: std::ops::Range<u32>| y.flat_map(|y| (0..480).map(move |x| (x, y))).filter(|&(x, y)| img.get_pixel(x, y).0[0] > 150).count();
+        // Twice the size: one line, centred; smaller: the four lines, centred too.
+        for line_h in [32, 8] {
+            let img = sample(&font, 480, 80, line_h, fg, bg);
+            assert!(inked(&img, 24..56) > 100, "{line_h}: the text in the middle");
+            assert_eq!(inked(&img, 0..20) + inked(&img, 60..80), 0, "{line_h}: none above or below it");
+        }
     }
 
     #[test]
@@ -714,9 +883,9 @@ mod tests {
         let mut p = FontPage::load();
         let mut sel = 0;
         p.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &mut sel);
-        p.activate(1);
+        p.activate(2);
         let a = p.ask.as_ref().expect("Use asks");
-        assert!(a.path.starts_with(std::env::temp_dir().join(format!("termcode-fonts-home-{}", std::process::id()))), "{}", a.path.display());
+        assert!(a.files[0].path.starts_with(std::env::temp_dir().join(format!("termcode-fonts-home-{}", std::process::id()))), "{}", a.files[0].path.display());
         assert!(p.fonts.iter().all(|m| m.file.starts_with(std::env::temp_dir())));
     }
 

@@ -26,19 +26,24 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   `install` takes the monospace (fixed-pitch) .ttf and .otf fonts of a file, a .zip or a
   folder you downloaded (not .woff, .woff2, .ttc or .tar.xz), their license file with them,
   into ~/.local/share/fonts/termcode; Termcode Mono, termcode's own font (SIL OFL 1.1), is
-  built in as `termcode-mono`. `set` shows the change to Ghostty's or kitty's config, asks,
-  keeps the old file as .bak, and tells you how to reload the terminal (it signals none);
-  other terminals get the line to add. `remove` refuses the font your terminal uses
-  (Ghostty's or kitty's when it cannot tell which terminal it is in). The README's Nerd
-  Font steps are now these two commands.
+  built in as `termcode-mono`. `set` (with `--size N` for the font's size, 6 to 72 points,
+  like 13 or 13.5; a size alone is `set --size N`) shows the change to Ghostty's or kitty's
+  config, asks once for the font and the size, keeps the old file as .bak, and tells you
+  how to reload the terminal (it signals none); other terminals get the lines to add.
+  `remove` refuses the font your terminal uses (Ghostty's or kitty's when it cannot tell
+  which terminal it is in). The README's Nerd Font steps are now these two commands.
 - Settings, **Fonts**: your terminal's font from a list of your monospace fonts
   (fontconfig's, termcode's own marked, the terminal's chosen), five at a time; typing finds
-  one, the wheel and the arrows go through them. Below it, a picture of the font chosen,
-  drawn with it at your terminal's size, in Ghostty and kitty (elsewhere a line says so).
-  **Use in Ghostty** (or kitty) shows the change `font set` makes and writes it once you
-  agree (the old file kept as .bak; not written if the file changed meanwhile), then tells
-  you how to reload the config. A terminal termcode cannot tell gets the lines to add.
-  Install and remove stay `termcode font` commands.
+  one, the wheel and the arrows go through them. Beside it, the font's size in points, as
+  the terminal's config sets it (its default when it sets none): ←→, - and + or a click on
+  − and + change it a point, from 6 to 72. Below them, a picture of the font chosen, drawn
+  with it at the size chosen, in Ghostty and kitty (elsewhere a line says so); a size
+  bigger than its rows hold is drawn at the biggest they do, and the picture says so.
+  **Use in Ghostty** (or kitty) shows the change `font set` makes, the font and the size
+  in one question, and writes it once you agree (the old file kept as .bak; not written
+  if the file changed meanwhile), then tells you how to reload the config, and for a new
+  size how a window whose size you changed by hand takes it. A terminal termcode cannot
+  tell gets the lines to add. Install and remove stay `termcode font` commands.
 - Long options may be abbreviated to any unique prefix, as GNU tools allow:
   `termcode --vers`, `termcode font --he`, `font set NAME --term ghostty`. A prefix of more
   than one is an error naming them: `option '--he' is ambiguous: --headless, --help`.

@@ -18,7 +18,7 @@ _termcode() {
         if [[ $prev == --terminal ]]; then
             words='ghostty kitty'
         elif [[ $cur == -* ]]; then
-            words='--terminal --yes -y'
+            words='--size --terminal --yes -y'
         elif [[ $prev == install ]]; then
             words=termcode-mono files=1
         fi ;;

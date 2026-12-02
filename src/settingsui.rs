@@ -1162,7 +1162,7 @@ impl Dialog {
                         }
                         if let Some(n) = f.control_at(p) {
                             (self.focus, self.selected) = (Focus::Fields, n);
-                            f.activate(n);
+                            f.press(n, p);
                             return true;
                         }
                     }
@@ -1985,7 +1985,7 @@ fn template_with(user: Option<&serde_json::Map<String, Value>>) -> String {
     for (c, name) in CATEGORIES.iter().enumerate() {
         out.push_str(&format!("\n    // ---- {name} ----\n"));
         if c == FONTS {
-            out.push_str("    // The terminal's font is set in the terminal's own config, not here: Settings › Fonts,\n    // or termcode font set.\n");
+            out.push_str("    // The terminal's font and its size are set in the terminal's own config, not here:\n    // Settings › Fonts, or termcode font set.\n");
         }
         let mut group: Option<(&str, bool)> = None;
         for f in FIELDS.iter().filter(|f| f.category == c) {
@@ -2709,6 +2709,99 @@ mod tests {
         press(&mut app, KeyCode::Down);
         press(&mut app, KeyCode::Enter);
         assert!(screen(&mut app, &mut t).contains("is Ghostty's font already"));
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn the_font_size_steps_within_its_bounds_and_use_writes_it_with_the_font_in_one_question() {
+        use crate::font::{reload, reload_size, Term};
+        let was = "font-size = 11\nfont-family = Font 02\n";
+        let (mut app, mut t, home) = fonts("fonts-size", 6, true, Some(was));
+        let cfg = home.join(".config/ghostty/config");
+        let shows = |app: &mut App, t: &mut Terminal<TestBackend>, pt: &str| screen(app, t).contains(&format!(" {pt} pt + "));
+        assert!(shows(&mut app, &mut t, "11"), "the config's\n{}", screen(&mut app, &mut t));
+        // Into the page, Tab to the size: ←→ and -/+ step it a point, within 6 to 72.
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Tab);
+        for _ in 0..3 {
+            press(&mut app, KeyCode::Right);
+        }
+        assert!(shows(&mut app, &mut t, "14"), "{}", screen(&mut app, &mut t));
+        assert!(screen(&mut app, &mut t).contains("Preview, at 14 pt (Ghostty's is 11 pt)"));
+        for _ in 0..100 {
+            press(&mut app, KeyCode::Right);
+        }
+        assert!(shows(&mut app, &mut t, "72"));
+        for _ in 0..100 {
+            press(&mut app, KeyCode::Char('-'));
+        }
+        assert!(shows(&mut app, &mut t, "6"));
+        for _ in 0..8 {
+            press(&mut app, KeyCode::Char('+'));
+        }
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), was, "nothing written yet");
+        // And another font: Use shows both lines in one question, then writes them.
+        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Enter);
+        let s = screen(&mut app, &mut t);
+        for want in ["Set Ghostty's font and size", "- font-family = Font 02", "+ font-family = Font 03", "- font-size = 11", "+ font-size = 14", "config.bak"] {
+            assert!(s.contains(want), "{want}\n{s}");
+        }
+        assert_eq!(s.lines().filter(|l| l.contains("/.config/ghostty/config")).count(), 1, "one file\n{s}");
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), "font-size = 14\nfont-family = Font 03\n");
+        assert_eq!(fs::read_to_string(home.join(".config/ghostty/config.bak")).unwrap(), was);
+        let s = screen(&mut app, &mut t);
+        assert!(s.contains(reload(Term::Ghostty)) && s.contains(reload_size(Term::Ghostty)), "{s}");
+        // The size alone, by a click on its +.
+        let size = app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().rects().into_iter().find(|r| r.0 == "size").expect("the size on screen").1;
+        at(&mut app, MouseEventKind::Down(MouseButton::Left), size.right() - 2, size.y);
+        assert!(shows(&mut app, &mut t, "15"), "{}", screen(&mut app, &mut t));
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Enter);
+        let s = screen(&mut app, &mut t);
+        assert!(s.contains("Set Ghostty's font size") && s.contains("- font-size = 14") && s.contains("+ font-size = 15") && !s.contains("- font-family") && !s.contains("+ font-family"), "{s}");
+        press(&mut app, KeyCode::Esc);
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn an_unset_font_size_shows_the_terminal_s_default_and_writes_only_another() {
+        use crate::font::{points, Term};
+        let (mut app, mut t, home) = fonts("fonts-size-unset", 3, true, None);
+        let cfg = home.join(".config/ghostty/config");
+        // (Ghostty's default on Linux; elsewhere its own.)
+        let d = Term::Ghostty.default_size();
+        let s = screen(&mut app, &mut t);
+        assert!(s.contains(&format!(" {} pt + ", points(d))) && s.contains(&format!("Preview, at {} pt (Ghostty's default)", points(d))), "{s}");
+        // Narrow: the size on a row of its own under the dropdown, Use still beside it.
+        let s = screen(&mut app, &mut Terminal::new(TestBackend::new(64, 20)).unwrap());
+        let row = |w: &str| s.lines().position(|l| l.contains(w));
+        assert!(row(" pt + ").is_some() && row(" pt + ") == row("Use in").map(|r| r + 1), "{s}");
+        // Stepped back to it: nothing to write.
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Left);
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().modal(), "no question");
+        assert!(screen(&mut app, &mut t).contains("Choose a font or a size first."));
+        assert!(!cfg.exists());
+        // Another: added, in a new file.
+        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Enter);
+        let s = screen(&mut app, &mut t);
+        assert!(s.contains(&format!("+ font-size = {}   (added at the end)", points(d + 10))) && s.contains("A new file."), "{s}");
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), format!("font-size = {}\n", points(d + 10)));
         let _ = fs::remove_dir_all(home);
     }
 

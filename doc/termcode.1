@@ -148,14 +148,17 @@ in
 \fBfont list\fR, \fBfont remove\fR \fIname\fR [\fB\-y\fR|\fB\-\-yes\fR]
 List the fonts installed this way; remove one.
 .TP
-\fBfont set\fR \fIname\fR|\fIfamily\fR [\fB\-\-terminal ghostty\fR|\fBkitty\fR] [\fB\-y\fR|\fB\-\-yes\fR]
-Make it the terminal's font: show the change to Ghostty's or kitty's config and ask
-first (the old file kept as
+\fBfont set\fR [\fIname\fR|\fIfamily\fR] [\fB\-\-size\fR \fIpoints\fR] [\fB\-\-terminal ghostty\fR|\fBkitty\fR] [\fB\-y\fR|\fB\-\-yes\fR]
+Make it the terminal's font,
+.B \-\-size
+its size (6 to 72 points, like 13 or 13.5), or both: show the change to Ghostty's or
+kitty's config and ask once first (the old file kept as
 .BR .bak ),
 then print how to reload that config; termcode does not reload the terminal. Another
 terminal: print what to set.
 .BR \-y " (" \-\-yes )
-does not ask. Settings, Fonts does the same in a window, with a preview of the font.
+does not ask. Settings, Fonts does the same in a window, with a preview of the font at
+the size chosen.
 .PP
 .BR pager ,
 .B \%git\-editor
