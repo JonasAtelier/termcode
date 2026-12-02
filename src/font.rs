@@ -951,7 +951,13 @@ pub(crate) fn apply(path: &Path, text: &str) -> Result<Option<PathBuf>, String> 
         PathBuf::from(b)
     });
     if let Some(b) = &bak {
-        std::fs::copy(path, b).map_err(err)?;
+        // A new file, the config's mode with the owner's write: a read-only config's copy
+        // (as fs::copy made it) stopped the next one; a private config's stays private.
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let mode = (std::fs::metadata(path).map_err(err)?.permissions().mode() & 0o777) | 0o200;
+        let _ = std::fs::remove_file(b);
+        std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(b).and_then(|mut f| f.write_all(&std::fs::read(path)?)).map_err(err)?;
     } else if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(err)?;
     }
@@ -1377,6 +1383,31 @@ mod tests {
         // No file yet: made, with its folder; nothing to keep.
         assert_eq!(apply(&d.join("new/kitty.conf"), "font_family C\n"), Ok(None));
         assert_eq!(std::fs::read_to_string(d.join("new/kitty.conf")).unwrap(), "font_family C\n");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn the_old_copy_of_a_read_only_config_does_not_stop_the_next_one() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tmp("readonly");
+        let (cfg, bak) = (d.join("config"), d.join("config.bak"));
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        // A read-only config: its old copy is the owner's to write (not read-only as it is).
+        std::fs::write(&cfg, "font-family = A\n").unwrap();
+        std::fs::set_permissions(&cfg, std::fs::Permissions::from_mode(0o444)).unwrap();
+        let _ = apply(&cfg, "font-family = B\n");
+        assert_eq!((std::fs::read_to_string(&bak).unwrap().as_str(), mode(&bak) & 0o200), ("font-family = A\n", 0o200));
+        // An old copy left read-only (as `font set` made them until now) is replaced all the
+        // same, once the config may be written.
+        std::fs::set_permissions(&bak, std::fs::Permissions::from_mode(0o444)).unwrap();
+        std::fs::set_permissions(&cfg, std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::write(&cfg, "font-family = C\n").unwrap();
+        assert_eq!(apply(&cfg, "font-family = D\n"), Ok(Some(bak.clone())));
+        assert_eq!(std::fs::read_to_string(&bak).unwrap(), "font-family = C\n");
+        // A private config's copy stays private.
+        std::fs::set_permissions(&cfg, std::fs::Permissions::from_mode(0o600)).unwrap();
+        apply(&cfg, "font-family = E\n").unwrap();
+        assert_eq!(mode(&bak), 0o600);
         std::fs::remove_dir_all(d).unwrap();
     }
 
