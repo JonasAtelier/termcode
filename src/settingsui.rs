@@ -2640,9 +2640,14 @@ mod tests {
         press(&mut app, KeyCode::Down);
         press(&mut app, KeyCode::Enter);
         let s = screen(&mut app, &mut t);
-        for want in ["Set Ghostty's font", cfg.to_str().unwrap(), "- font-family = Font 02", "+ font-family = Font 04", "config.bak", "Cancel", "Write"] {
+        for want in ["Set Ghostty's font", "- font-family = Font 02", "+ font-family = Font 04", "config.bak", "Cancel", "Write"] {
             assert!(s.contains(want), "{want}\n{s}");
         }
+        // The config's path whole, or its end after "…" where it is long (macOS's temporary
+        // folder): its name always in view.
+        let full = cfg.to_string_lossy();
+        let shown = s.lines().find_map(|l| l.split_whitespace().find(|w| w.ends_with("/.config/ghostty/config"))).unwrap_or_else(|| panic!("the config's path\n{s}"));
+        assert!(shown == full || shown.strip_prefix('…').is_some_and(|end| full.ends_with(end)), "{shown} for {full}");
         press(&mut app, KeyCode::Enter);
         assert_eq!(fs::read_to_string(&cfg).unwrap(), was, "Cancel writes nothing");
         assert!(!home.join(".config/ghostty/config.bak").exists());
