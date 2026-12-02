@@ -1031,6 +1031,9 @@ pub fn tick(app: &mut App) -> bool {
             Msg::Avatar(login, img) => {
                 if let Some(img) = img {
                     app.gh.avatar = Some((login, img));
+                } else if app.gh.avatar_asked.as_ref() == Some(&login) {
+                    // None came: asked again with the account's next fetch, not waited for.
+                    app.gh.avatar_asked = None;
                 }
             }
             Msg::Year(y, a) => {
@@ -1685,5 +1688,25 @@ mod tests {
         assert_eq!(keys_of(&gh, Row::Pr(Sec::RepoPrs, 0)), [Key::Edit, Key::Open], "not the folder's: no checkout");
         gh.folded[Sec::Repos as usize] = true;
         assert!(!rows(&gh, TOP).contains(&Row::Repo(0)), "a folded section hides its rows");
+    }
+
+    #[test]
+    fn an_account_picture_that_did_not_come_leaves_the_loop_resting() {
+        let mut app = App::new(std::env::temp_dir(), None);
+        app.gh.fetched = Some(Instant::now()); // no fetch of the account's own meanwhile
+        app.gh.data = Some(Data { login: "tester".into(), avatar_url: "https://avatars.githubusercontent.com/u/1".into(), ..Data::default() });
+        // No gh in tests: the picture fails.
+        want_avatar(&mut app);
+        assert!(app.gh.busy(), "its picture coming");
+        let m = app.gh.rx.recv_timeout(Duration::from_secs(10)).expect("a reply");
+        assert!(matches!(m, Msg::Avatar(_, None)), "no picture");
+        app.gh.tx.send(m).unwrap();
+        tick(&mut app);
+        assert!(!app.gh.busy() && app.gh.avatar_ready(), "nothing more to come: the loop rests");
+        // Asked again with the account's next fetch (a minute on), not at every turn.
+        tick(&mut app);
+        assert!(app.gh.avatar_asked.is_none() && !app.gh.busy());
+        want_avatar(&mut app);
+        assert!(app.gh.busy(), "the next fetch asks again");
     }
 }

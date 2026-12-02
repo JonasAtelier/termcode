@@ -44,6 +44,8 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
 
 ### Fixed
 
+- termcode no longer wakes ten times a second for good once your GitHub account's picture
+  failed to load: it kept waiting for it. It is asked again with the account's next fetch.
 - In a headless termcode, git in its terminal pages with git's own pager: `git log` waited
   on a window no one could see.
 - A GitHub repository page switched to another branch and back keeps only what the last
