@@ -865,6 +865,9 @@ impl Dialog {
             match k.code {
                 KeyCode::Esc => return self.close(app),
                 KeyCode::Tab | KeyCode::BackTab => self.tab(k.code == KeyCode::BackTab),
+                // A search that found nothing: the categories still go by ↑↓ (the search let go).
+                KeyCode::Up if self.focus == Focus::Categories => self.category((self.category + CATEGORIES.len() - 1) % CATEGORIES.len()),
+                KeyCode::Down if self.focus == Focus::Categories => self.category((self.category + 1) % CATEGORIES.len()),
                 _ => {}
             }
             return true;
@@ -2107,6 +2110,36 @@ mod tests {
         for c in q.chars() {
             press(app, KeyCode::Char(c));
         }
+    }
+
+    #[test]
+    fn the_arrows_go_through_the_categories_when_a_search_finds_nothing() {
+        let (mut app, mut t, path) = setup("search-none-arrows");
+        fn dlg(app: &App) -> &Dialog {
+            app.settings_dlg.as_ref().unwrap()
+        }
+        search(&mut app, "zzzz");
+        assert!(dlg(&app).rows().is_empty());
+        // Tab: from the box to the categories, then Apply, Save and round (as before).
+        press(&mut app, KeyCode::Tab);
+        assert!(dlg(&app).focus == Focus::Categories);
+        // ↓ and ↑ go to the next and the one before, the search let go, as with settings found.
+        press(&mut app, KeyCode::Down);
+        assert_eq!((dlg(&app).category, dlg(&app).query.as_str()), (1, ""));
+        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Up);
+        assert_eq!(dlg(&app).category, CATEGORIES.len() - 1, "round to the last");
+        search(&mut app, "zzzz");
+        for want in [Focus::Categories, Focus::Apply, Focus::Save, Focus::Search] {
+            press(&mut app, KeyCode::Tab);
+            assert!(dlg(&app).focus == want);
+        }
+        // A click on a category still opens it.
+        screen(&mut app, &mut t);
+        let cr = dlg(&app).hits.categories.iter().find(|c| c.1 == 2).unwrap().0;
+        tap(&mut app, cr);
+        assert_eq!((dlg(&app).category, dlg(&app).query.as_str()), (2, ""));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     fn click(app: &mut App, t: &mut Terminal<TestBackend>, label: &str) {
