@@ -245,7 +245,7 @@ impl App {
             }
         }
         match k.code {
-            KeyCode::Char('a') if ctrl => f.all = true,
+            KeyCode::Char('a') if ctrl => (f.all, f.back[f.field]) = (true, 0),
             // Nothing selected: Ctrl+C still takes the whole field.
             KeyCode::Char('c') if ctrl && !text.is_empty() => {
                 f.all = all;
@@ -273,19 +273,13 @@ impl App {
                     f.field = 1 - f.field;
                 }
             }
-            KeyCode::Backspace => {
-                if let Some(s) = field {
-                    s.pop();
+            // The field's own keys, at its caret: an edit (Backspace in an empty one too) finds again.
+            _ => {
+                let edit = field.and_then(|s| crate::ui::kit::line_key(s, &mut f.back[f.field], k));
+                if edit.is_some() && matches!(k.code, KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete) {
+                    self.find_incremental();
                 }
-                self.find_incremental();
             }
-            KeyCode::Char(c) if !modded => {
-                if let Some(s) = field {
-                    s.push(c);
-                }
-                self.find_incremental();
-            }
-            _ => {}
         }
     }
 
@@ -840,9 +834,9 @@ impl App {
                     let all = std::mem::take(&mut f.all);
                     let s = if f.field == 1 { f.replace.get_or_insert_with(String::new) } else { &mut f.query };
                     if all {
-                        s.clear();
+                        (*s, f.back[f.field]) = (String::new(), 0);
                     }
-                    s.push_str(text.lines().next().unwrap_or(""));
+                    s.insert_str(crate::ui::kit::line_caret(s, f.back[f.field]), text.lines().next().unwrap_or(""));
                 }
                 self.find_refresh();
             }

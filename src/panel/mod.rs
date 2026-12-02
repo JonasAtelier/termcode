@@ -624,6 +624,8 @@ pub struct Find {
     pub field: usize,
     /// The focused field's whole text is selected (Ctrl+A, a double-click).
     pub all: bool,
+    /// Each field's caret, as chars from its end (`kit::line_caret`).
+    pub back: [usize; 2],
     pub matches: Vec<(Pos, Pos)>,
     pub cur: Option<usize>,
     /// Match Case / Match Whole Word toggles.

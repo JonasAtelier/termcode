@@ -8,6 +8,7 @@
 //! onto or off one redraws and a press shows, with no view keeping its own list.
 
 use super::*;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::cell::{Cell, RefCell};
 
 #[derive(Clone, Copy)]
@@ -563,7 +564,52 @@ pub(crate) fn badge(n: usize, under: Color) -> Vec<Span<'static>> {
 }
 
 pub(crate) fn input(f: &mut Frame, r: Rect, text: &str, placeholder: &str, focused: bool) {
-    input_marked(f, r, text, placeholder, focused.then_some(P.focus_border));
+    input_marked(f, r, text, placeholder, focused.then_some(P.focus_border), text.len());
+}
+
+/// A one-line input's caret, kept as chars from its end (`back`, 0: at the end) so text set
+/// or pushed elsewhere leaves it valid: its byte in `s`.
+pub(crate) fn line_caret(s: &str, back: usize) -> usize {
+    s.char_indices().rev().take(back).last().map_or(s.len(), |(i, _)| i)
+}
+
+/// A key in a one-line input at its caret: typing, Backspace, Delete, ←/→ (Ctrl: a word),
+/// Home, End. None: not one of these; else whether the text changed.
+pub(crate) fn line_key(s: &mut String, back: &mut usize, k: KeyEvent) -> Option<bool> {
+    // Past the blanks and marks, then the word.
+    fn word(it: impl Iterator<Item = char>) -> usize {
+        let mut seen = false;
+        it.take_while(|&c| {
+            let w = c.is_alphanumeric() || c == '_';
+            seen |= w;
+            w || !seen
+        })
+        .count()
+    }
+    let n = s.chars().count();
+    *back = (*back).min(n);
+    let at = line_caret(s, *back);
+    let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+    match k.code {
+        KeyCode::Char(c) if !k.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => s.insert(at, c),
+        KeyCode::Backspace if at > 0 => {
+            let c = s[..at].chars().next_back().map_or(0, char::len_utf8);
+            s.replace_range(at - c..at, "");
+        }
+        KeyCode::Delete if *back > 0 => {
+            s.remove(at);
+            *back -= 1;
+        }
+        KeyCode::Backspace | KeyCode::Delete => return Some(false),
+        KeyCode::Left if ctrl => *back += word(s[..at].chars().rev()),
+        KeyCode::Left => *back = (*back + 1).min(n),
+        KeyCode::Right if ctrl => *back -= word(s[at..].chars()),
+        KeyCode::Right => *back = back.saturating_sub(1),
+        KeyCode::Home => *back = n,
+        KeyCode::End => *back = 0,
+        _ => return None,
+    }
+    Some(matches!(k.code, KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete))
 }
 
 /// An `input` field's whole text drawn selected (Ctrl+A, a double-click).
@@ -574,9 +620,10 @@ pub(crate) fn select_all(f: &mut Frame, r: Rect, text: &str) {
     }
 }
 
-/// `input` with the focus mark in `mark`: a thin bar at its left edge, as a tab's.
-pub(crate) fn input_marked(f: &mut Frame, r: Rect, text: &str, placeholder: &str, mark: Option<Color>) {
-    if r.is_empty() { return; }
+/// `input` with the focus mark in `mark`: a thin bar at its left edge, as a tab's. The
+/// column of the caret at byte `caret` of `text`.
+pub(crate) fn input_marked(f: &mut Frame, r: Rect, text: &str, placeholder: &str, mark: Option<Color>, caret: usize) -> u16 {
+    if r.is_empty() { return r.x; }
     fill(f, r, P.input_bg);
     let (t, st) = if text.is_empty() {
         (placeholder.to_string(), Style::new().fg(P.placeholder))
@@ -586,19 +633,23 @@ pub(crate) fn input_marked(f: &mut Frame, r: Rect, text: &str, placeholder: &str
     // A blank before the text, and its last cell kept for the caret (the callers put it
     // at most there), so a long text never runs under it or into what follows.
     let w = r.width.saturating_sub(2) as usize;
-    // Keep the end (where the caret is) visible.
-    let shown = if t.width() > w && !text.is_empty() {
-        t.chars().rev().scan(0, |acc, c| {
+    // Keep the caret visible: the text from its start while the caret fits, else ending at it.
+    let before = &text[..caret];
+    let (shown, x) = if before.width() >= w && !text.is_empty() {
+        let s: String = before.chars().rev().scan(0, |acc, c| {
             *acc += unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
             (*acc <= w).then_some(c)
-        }).collect::<Vec<_>>().into_iter().rev().collect()
+        }).collect::<Vec<_>>().into_iter().rev().collect();
+        let x = s.width();
+        (s, x)
     } else {
-        fit(&t, w)
+        (fit(&t, w), before.width())
     };
     f.render_widget(Span::styled(format!(" {shown}"), st), r);
     if let Some(c) = mark {
         f.buffer_mut()[(r.x, r.y)].set_symbol(if crate::theme::ascii() { "|" } else { "▎" }).set_fg(c);
     }
+    r.x + 1 + x as u16
 }
 
 /// How a tool button with `label` reads on screen (between its round caps, or blanks).
@@ -690,5 +741,86 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "draw these with ui/kit.rs:\n{}", bad.join("\n"));
+    }
+
+    #[test]
+    fn a_one_line_input_edits_at_its_caret_and_keeps_it_in_view() {
+        fn k(s: &mut String, back: &mut usize, code: KeyCode, m: KeyModifiers) -> Option<bool> {
+            line_key(s, back, KeyEvent::new(code, m))
+        }
+        let (mut s, mut back) = ("héllo wörld".to_string(), 0);
+        let tail = |s: &str, back: usize| s[line_caret(s, back)..].to_string();
+        assert_eq!(k(&mut s, &mut back, KeyCode::Left, KeyModifiers::CONTROL), Some(false));
+        assert_eq!(tail(&s, back), "wörld", "Ctrl+←: a word back");
+        k(&mut s, &mut back, KeyCode::Left, KeyModifiers::CONTROL);
+        assert_eq!(tail(&s, back), s, "past the blank, the word before");
+        k(&mut s, &mut back, KeyCode::Right, KeyModifiers::CONTROL);
+        assert_eq!(tail(&s, back), " wörld", "Ctrl+→: to the word's end");
+        assert_eq!(k(&mut s, &mut back, KeyCode::Char(','), KeyModifiers::NONE), Some(true));
+        assert_eq!((s.as_str(), tail(&s, back).as_str()), ("héllo, wörld", " wörld"), "typed at the caret");
+        k(&mut s, &mut back, KeyCode::Delete, KeyModifiers::NONE);
+        k(&mut s, &mut back, KeyCode::Backspace, KeyModifiers::NONE);
+        assert_eq!((s.as_str(), tail(&s, back).as_str()), ("héllowörld", "wörld"), "Delete after, Backspace before");
+        k(&mut s, &mut back, KeyCode::Home, KeyModifiers::NONE);
+        assert_eq!(k(&mut s, &mut back, KeyCode::Backspace, KeyModifiers::NONE), Some(false), "nothing before the start");
+        k(&mut s, &mut back, KeyCode::Char('X'), KeyModifiers::SHIFT);
+        k(&mut s, &mut back, KeyCode::End, KeyModifiers::NONE);
+        assert_eq!(k(&mut s, &mut back, KeyCode::Right, KeyModifiers::NONE), Some(false));
+        assert_eq!(k(&mut s, &mut back, KeyCode::Delete, KeyModifiers::NONE), Some(false), "nothing after the end");
+        assert_eq!((s.as_str(), back), ("Xhéllowörld", 0));
+        assert_eq!(k(&mut s, &mut back, KeyCode::Up, KeyModifiers::NONE), None, "not the box's");
+        assert_eq!(k(&mut s, &mut back, KeyCode::Char('a'), KeyModifiers::CONTROL), None, "nor a Ctrl key");
+        // Text emptied elsewhere: the caret stays inside it.
+        (s, back) = (String::new(), 7);
+        for c in "ab".chars() {
+            k(&mut s, &mut back, KeyCode::Char(c), KeyModifiers::NONE);
+        }
+        assert_eq!(s, "ab");
+        // Drawn: from the start while the caret fits, else ending at the caret.
+        let mut t = Terminal::new(TestBackend::new(12, 1)).unwrap();
+        let text = "abcdefghijklmnop";
+        let mut x = (0, 0);
+        t.draw(|f| x.0 = input_marked(f, Rect::new(0, 0, 12, 1), text, "", None, 2)).unwrap();
+        let row = |t: &Terminal<TestBackend>| (0..12).map(|i| t.backend().buffer()[(i, 0)].symbol().to_string()).collect::<String>();
+        assert_eq!((row(&t).as_str(), x.0), (" abcdefghi… ", 3));
+        t.draw(|f| x.1 = input_marked(f, Rect::new(0, 0, 12, 1), text, "", None, text.len())).unwrap();
+        assert_eq!((row(&t).as_str(), x.1), (" ghijklmnop ", 11));
+    }
+
+    #[test]
+    fn wide_characters_move_the_caret_one_each_and_take_two_cells_drawn() {
+        fn k(s: &mut String, back: &mut usize, code: KeyCode, m: KeyModifiers) -> Option<bool> {
+            line_key(s, back, KeyEvent::new(code, m))
+        }
+        let (mut s, mut back) = ("日本語".to_string(), 0);
+        let tail = |s: &str, back: usize| s[line_caret(s, back)..].to_string();
+        k(&mut s, &mut back, KeyCode::Left, KeyModifiers::NONE);
+        assert_eq!((line_caret(&s, back), tail(&s, back).as_str()), (6, "語"), "one character back, three bytes");
+        k(&mut s, &mut back, KeyCode::Char('の'), KeyModifiers::NONE);
+        assert_eq!((s.as_str(), tail(&s, back).as_str()), ("日本の語", "語"), "typed at the caret");
+        k(&mut s, &mut back, KeyCode::Backspace, KeyModifiers::NONE);
+        k(&mut s, &mut back, KeyCode::Home, KeyModifiers::NONE);
+        k(&mut s, &mut back, KeyCode::Delete, KeyModifiers::NONE);
+        assert_eq!((s.as_str(), tail(&s, back).as_str()), ("本語", "本語"), "Backspace and Delete take a whole character");
+        k(&mut s, &mut back, KeyCode::Right, KeyModifiers::NONE);
+        assert_eq!(tail(&s, back), "語");
+        (s, back) = ("日本 語".to_string(), 0);
+        k(&mut s, &mut back, KeyCode::Left, KeyModifiers::CONTROL);
+        assert_eq!(tail(&s, back), "語", "Ctrl+←: a run of them is a word");
+        k(&mut s, &mut back, KeyCode::Left, KeyModifiers::CONTROL);
+        assert_eq!(tail(&s, back), s);
+        // Drawn: the caret's column counts cells (two a character), never one in a character.
+        let text = "日本語日本語";
+        let mut t = Terminal::new(TestBackend::new(8, 1)).unwrap();
+        let mut drawn = |w: u16, caret: usize| {
+            let mut x = 0;
+            t.draw(|f| x = input_marked(f, Rect::new(0, 0, w, 1), text, "", None, caret)).unwrap();
+            let cell = |i: u16| t.backend().buffer()[(i, 0)].symbol().to_string();
+            (x, cell(1), x.checked_sub(2).map(cell))
+        };
+        assert_eq!(drawn(8, 3), (3, "日".into(), Some("日".into())), "from the start: after 日");
+        assert_eq!(drawn(8, 12), (7, "本".into(), Some("日".into())), "past the box: the text ends at the caret");
+        assert_eq!(drawn(8, text.len()), (7, "日".into(), Some("語".into())), "at the end");
+        assert_eq!(drawn(7, 9), (5, "本".into(), Some("語".into())), "an odd room: no half character, the caret after it");
     }
 }

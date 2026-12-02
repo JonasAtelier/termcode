@@ -52,6 +52,9 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
 
 ### Fixed
 
+- Find (Ctrl+F) and Replace (Ctrl+H) move their caret: ← and → (Ctrl: a word), Home and
+  End; typing, Backspace, Delete and a paste work where it is. ↑, ↓, Enter and F3 still go
+  through the matches. The caret only stayed at the end.
 - termcode no longer wakes ten times a second for good once your GitHub account's picture
   failed to load: it kept waiting for it. It is asked again with the account's next fetch.
 - In a headless termcode, git in its terminal pages with git's own pager: `git log` waited

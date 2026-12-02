@@ -5202,6 +5202,48 @@ fn the_find_box_is_the_query_and_its_count_and_toggles_show_while_on() {
 }
 
 #[test]
+fn the_find_fields_move_the_caret_with_the_arrows_home_end_and_delete() {
+    let root = repo("find-caret");
+    let mut app = App::new(root.clone(), None);
+    app.open_file(0, "README.md", false);
+    app.focus = Focus::Editor;
+    let mut t = Terminal::new(TestBackend::new(110, 20)).unwrap();
+    let press = |app: &mut App, code| key(app, code, KeyModifiers::NONE);
+    let query = |app: &App| app.find.as_ref().unwrap().query.clone();
+    let cur = |app: &App| app.find.as_ref().unwrap().cur;
+    key(&mut app, KeyCode::Char('f'), KeyModifiers::CONTROL);
+    typ(&mut app, "l");
+    press(&mut app, KeyCode::Down);
+    assert_eq!(cur(&app), Some(1), "↓ still goes to the next match");
+    press(&mut app, KeyCode::Left);
+    assert_eq!(cur(&app), Some(1), "← moves the caret, not the match");
+    typ(&mut app, "x");
+    assert_eq!(query(&app), "xl", "typed where the caret is");
+    press(&mut app, KeyCode::End);
+    typ(&mut app, "o");
+    press(&mut app, KeyCode::Home);
+    typ(&mut app, "a");
+    assert_eq!(query(&app), "axlo");
+    press(&mut app, KeyCode::Delete);
+    assert_eq!(query(&app), "alo", "Delete: the character after the caret");
+    press(&mut app, KeyCode::Right);
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(query(&app), "ao", "Backspace: the one before it");
+    screen(&mut app, &mut t);
+    let (q, _) = app.ui.find_inputs[0];
+    assert_eq!(t.get_cursor_position().unwrap(), Position::new(q.x + 2, q.y), "the terminal cursor at the caret");
+    app.paste_text("Z");
+    assert_eq!(query(&app), "aZo", "a paste goes in at the caret");
+    // The Replace field has a caret of its own.
+    key(&mut app, KeyCode::Char('h'), KeyModifiers::CONTROL);
+    typ(&mut app, "ac");
+    press(&mut app, KeyCode::Left);
+    typ(&mut app, "b");
+    assert_eq!(app.find.as_ref().unwrap().replace.as_deref(), Some("abc"));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn changes_follow_the_disk_without_a_focus_or_view_switch() {
     let root = repo("status-poll");
     let mut app = App::new(root.clone(), None);

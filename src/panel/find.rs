@@ -33,6 +33,7 @@ impl App {
             replace: None,
             field: 0,
             all: false,
+            back: [0, 0],
             matches: Vec::new(),
             cur: None,
             case: false,
@@ -47,7 +48,7 @@ impl App {
             f.replace = None;
         }
         if let Some(s) = seed {
-            f.query = s;
+            (f.query, f.back[0]) = (s, 0);
         }
         if replace && f.replace.is_none() {
             f.replace = Some(String::new());

@@ -2035,7 +2035,7 @@ fn find_widget(app: &mut App, f: &mut Frame, text: Rect, lay: Lay) {
     // The query's text stops before the toggles that are on (drawn at its right end).
     let qt = Rect { width: iw.saturating_sub(2 * on_count(fd)), ..q };
     fill(f, q, P.input_bg);
-    input_marked(f, qt, &fd.query, "Find", mark);
+    let mut caret_x = input_marked(f, qt, &fd.query, "Find", mark, kit::line_caret(&fd.query, fd.back[0]));
     if mark.is_some() && fd.all {
         select_all(f, qt, &fd.query);
     }
@@ -2053,7 +2053,10 @@ fn find_widget(app: &mut App, f: &mut Frame, text: Rect, lay: Lay) {
     app.ui.find_inputs.push((q, 0));
     if let Some(rep) = &fd.replace {
         let rq = Rect::new(q.x, r.y + 1, iw, 1);
-        input(f, rq, rep, "Replace", app.focus == Focus::Find && fd.field == 1);
+        let x = input_marked(f, rq, rep, "Replace", (app.focus == Focus::Find && fd.field == 1).then_some(P.focus_border), kit::line_caret(rep, fd.back[1]));
+        if fd.field == 1 {
+            caret_x = x;
+        }
         if app.focus == Focus::Find && fd.field == 1 && fd.all {
             select_all(f, rq, rep);
         }
@@ -2065,9 +2068,7 @@ fn find_widget(app: &mut App, f: &mut Frame, text: Rect, lay: Lay) {
         }
     }
     if app.focus == Focus::Find {
-        let (field, s, w) = if fd.field == 1 { (1, fd.replace.as_deref().unwrap_or(""), iw) } else { (0, fd.query.as_str(), qt.width) };
-        let cx = q.x + 1 + (s.width() as u16).min(w.saturating_sub(2));
-        crate::ui::caret((cx, r.y + field));
+        crate::ui::caret((caret_x, r.y + u16::from(fd.field == 1)));
     }
     app.ui.find_btns.extend(btns);
 }
