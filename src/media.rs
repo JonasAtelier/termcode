@@ -4,9 +4,10 @@
 //! the wheel and the keys to move through it, two side by side while whole pages fit; its
 //! text selected with the mouse (the words' places from pdftotext -bbox-layout) and copied
 //! with Ctrl+C; its table of contents (pdftohtml) in the Outline. The banner's buttons show
-//! the file's bytes as a hexdump instead, a PDF also as its text (pdftotext). Pictures go
-//! out by the Kitty graphics protocol where the terminal has it, as half-blocks elsewhere
-//! (settingsgraphics).
+//! the file's bytes as a hexdump instead, a PDF also as its text (pdftotext). An STL file
+//! is a 3D model (stl.rs), drawn shaded off the UI thread: the arrows and a drag turn it,
+//! the wheel zooms. Pictures go out by the Kitty graphics protocol where the terminal has
+//! it, as half-blocks elsewhere (settingsgraphics).
 
 use crate::panel::{App, Doc, Drag, Focus, ScrollTarget};
 use crate::symbols::Symbol;
@@ -41,11 +42,15 @@ const TILES_KEPT: usize = 48;
 const WAIT: Duration = Duration::from_secs(20);
 /// Between a PDF's pages, in points.
 const GAP: f32 = 8.0;
+/// The biggest STL file shown (its triangles take about as much again: 5 million of them).
+const MAX_STL_BYTES: u64 = 256 << 20;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Image,
     Pdf,
+    /// An STL 3D model.
+    Stl,
 }
 
 /// What a file is shown as, when it is one of these.
@@ -54,6 +59,7 @@ pub fn kind(p: &Path) -> Option<Kind> {
     match ext.as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "ico" => Some(Kind::Image),
         "pdf" => Some(Kind::Pdf),
+        "stl" => Some(Kind::Stl),
         _ => None,
     }
 }
@@ -74,6 +80,7 @@ pub fn buttons(path: &Path, elf: bool) -> Vec<(&'static str, As)> {
     match kind(path) {
         Some(Kind::Image) => vec![("picture", As::Main), ("hexdump", As::Hex)],
         Some(Kind::Pdf) => vec![("pages", As::Main), ("text", As::Text), ("hexdump", As::Hex)],
+        Some(Kind::Stl) => vec![("model", As::Main), ("hexdump", As::Hex)],
         None if elf => vec![("size", As::Size), ("readelf", As::Main), ("hexdump", As::Hex)],
         None => vec![("text", As::Text), ("hexdump", As::Hex)],
     }
@@ -105,6 +112,9 @@ enum Msg {
     Words(String, usize, Result<Vec<Word>, String>),
     AllWords(String, Result<Vec<Vec<Word>>, String>),
     Toc(String, Vec<Symbol>),
+    Mesh(String, Result<crate::stl::Mesh, String>),
+    /// A model's picture, by a digest of what it shows (or why not).
+    Shot(String, u64, Result<RgbaImage, String>),
 }
 
 /// A picture's pixels and its own size; a PDF's pages' sizes (points); a page drawn, by
@@ -186,6 +196,13 @@ struct View {
     tiles_of: u64,
     /// The scale fitting the last frame (zoom steps start from it).
     fit: f32,
+    /// An STL model; how far it is turned (yaw, pitch: degrees from its first angle); its
+    /// last pictures, newest last (by a digest of what they show: the same model in groups
+    /// of different sizes wants one each); where a drag turning it is.
+    mesh: Option<Result<Arc<crate::stl::Mesh>, String>>,
+    turn: (f32, f32),
+    shots: Vec<(u64, Arc<RgbaImage>)>,
+    grab: Option<Position>,
 }
 
 pub struct State {
@@ -210,12 +227,16 @@ pub struct State {
     swaps: HashMap<String, (u32, u64)>,
     /// The jobs running: each reply counts one out (`tick`).
     jobs: usize,
+    /// The tabs whose model is being drawn: one picture at a time each, until its reply
+    /// comes (here, not in the view: a file read again or a tab closed and opened again
+    /// must not start a second while the first still runs).
+    drawing: HashSet<String>,
 }
 
 impl Default for State {
     fn default() -> Self {
         let (tx, rx) = channel();
-        State { views: HashMap::new(), gfx: None, tx, rx, hits: Vec::new(), tools: None, trash: Vec::new(), trash_old: Vec::new(), next_id: 0, kept: HashMap::new(), frames: HashMap::new(), swaps: HashMap::new(), jobs: 0 }
+        State { views: HashMap::new(), gfx: None, tx, rx, hits: Vec::new(), tools: None, trash: Vec::new(), trash_old: Vec::new(), next_id: 0, kept: HashMap::new(), frames: HashMap::new(), swaps: HashMap::new(), jobs: 0, drawing: HashSet::new() }
     }
 }
 
@@ -295,6 +316,24 @@ fn decode(path: &Path) -> Result<(RgbaImage, (u32, u32)), String> {
     let size = (img.width(), img.height());
     let img = if size.0.max(size.1) > MAX_SIDE { img.resize(MAX_SIDE, MAX_SIDE, imageops::FilterType::CatmullRom) } else { img };
     Ok((img.to_rgba8(), size))
+}
+
+/// An STL file's model; a file past MAX_STL_BYTES is refused.
+fn load_stl(path: &Path) -> Result<crate::stl::Mesh, String> {
+    use std::io::Read;
+    let too_big = || format!("too big to show: over {} MB", MAX_STL_BYTES >> 20);
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let len = file.metadata().map_or(0, |m| m.len());
+    if len > MAX_STL_BYTES {
+        return Err(too_big());
+    }
+    let mut b = Vec::with_capacity(len as usize);
+    // Grown since: still read no further.
+    file.take(MAX_STL_BYTES + 1).read_to_end(&mut b).map_err(|e| e.to_string())?;
+    if b.len() as u64 > MAX_STL_BYTES {
+        return Err(too_big());
+    }
+    crate::stl::parse(&b)
 }
 
 /// pdfinfo: each page's size in points.
@@ -567,6 +606,29 @@ pub fn tick(app: &mut App) -> bool {
                     v.toc = toc.into();
                 }
             }
+            Msg::Mesh(key, r) => {
+                if let Some(v) = app.media.views.get_mut(&key) {
+                    v.mesh = Some(r.map(Arc::new));
+                }
+            }
+            Msg::Shot(key, k, r) => {
+                app.media.drawing.remove(&key);
+                // One for a view since read again shows until the next (its digest differs).
+                if let Some(v) = app.media.views.get_mut(&key) {
+                    match r {
+                        Ok(img) => {
+                            v.shots.retain(|s| s.0 != k);
+                            v.shots.push((k, Arc::new(img)));
+                            // ponytail: the last 4; a model shows in a group or two.
+                            if v.shots.len() > 4 {
+                                v.shots.remove(0);
+                            }
+                        }
+                        // Said instead, and not tried again.
+                        Err(e) => v.mesh = Some(Err(e)),
+                    }
+                }
+            }
             Msg::Words(key, page, r) => {
                 if let Some(v) = app.media.views.get_mut(&key) {
                     v.words_asked.remove(&page);
@@ -605,9 +667,9 @@ fn view<'a>(app: &'a mut App, key: &str, path: &Path, kind: Kind) -> &'a mut Vie
     let tx = app.media.tx.clone();
     let (info_tool, toc_tool) = (app.media.tool("pdfinfo"), app.media.tool("pdftohtml"));
     let v = app.media.views.entry(key.to_string()).or_insert_with(|| View { center: (0.5, 0.5), ..Default::default() });
-    if v.mtime != mtime || (v.img.is_none() && v.info.is_none()) {
-        let keep = (v.scale, v.center, v.scroll, v.two);
-        *v = View { mtime, scale: keep.0, center: keep.1, scroll: keep.2, two: keep.3, ..Default::default() };
+    if v.mtime != mtime || (v.img.is_none() && v.info.is_none() && v.mesh.is_none()) {
+        let keep = (v.scale, v.center, v.scroll, v.two, v.turn);
+        *v = View { mtime, scale: keep.0, center: keep.1, scroll: keep.2, two: keep.3, turn: keep.4, ..Default::default() };
         let (k, p) = (key.to_string(), path.to_path_buf());
         match kind {
             Kind::Image => {
@@ -626,6 +688,15 @@ fn view<'a>(app: &'a mut App, key: &str, path: &Path, kind: Kind) -> &'a mut Vie
                 });
                 std::thread::spawn(move || {
                     let _ = tx2.send(Msg::Toc(k2, pdf_toc(&toc_tool, &p2)));
+                });
+            }
+            Kind::Stl => {
+                v.mesh = Some(Err("Loading…".into()));
+                app.media.jobs += 1;
+                std::thread::spawn(move || {
+                    // A panic answers too (else the tab would wait for ever).
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| load_stl(&p))).unwrap_or_else(|_| Err("could not read it (a bug in termcode)".into()));
+                    let _ = tx.send(Msg::Mesh(k, r));
                 });
             }
         }
@@ -791,7 +862,8 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
     };
     v.fit = fit_scale;
     let scale = v.scale.unwrap_or(fit_scale);
-    let (center, mtime) = (v.center, v.mtime);
+    let (center, turn, mtime) = (v.center, v.turn, v.mtime);
+    let model = v.mesh.as_ref().and_then(|m| m.as_ref().ok()).cloned();
     let (pos, (doc_w, total)) = sizes.as_deref().map_or((Vec::new(), (0.0, 0.0)), |s| layout(s, spread));
     // One page or two a row: the view stays at its page (unless moved since).
     if spread != v.spread && !pos.is_empty() && v.geo.is_none_or(|g| g.scroll == v.scroll) {
@@ -820,10 +892,16 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
         (Kind::Image, Some((w, h)), _) => format!("{name} · {w}×{h} · {} · {bytes}", path.extension().map_or(String::new(), |e| e.to_string_lossy().to_uppercase())),
         (Kind::Pdf, _, Some(s)) if spread && page + 1 < n_pages => format!("{name} · pages {}–{} of {n_pages} · {bytes}", page + 1, page + 2),
         (Kind::Pdf, _, Some(s)) => format!("{name} · page {} of {n_pages} · {}×{} pt · {bytes}", page + 1, s[page].0, s[page].1),
+        (Kind::Stl, ..) if model.is_some() => format!("{name} · {} · {bytes}", model.as_ref().map_or(String::new(), |m| m.info())),
         _ => format!("{name} · {bytes}"),
     };
     use crate::ui::kit::{self, Look};
-    let mut buttons: Vec<(String, Option<Hit>)> = vec![("−".into(), Some(Hit::ZoomOut)), (format!(" {pct}% "), None), ("+".into(), Some(Hit::ZoomIn)), ("Fit".into(), Some(Hit::Fit)), ("1:1".into(), Some(Hit::Actual))];
+    // A model has no size of its own: its zoom is to the view, and Reset turns it back too.
+    let stl = kind == Kind::Stl;
+    let mut buttons: Vec<(String, Option<Hit>)> = vec![("−".into(), Some(Hit::ZoomOut)), (format!(" {pct}% "), None), ("+".into(), Some(Hit::ZoomIn)), ((if stl { "Reset" } else { "Fit" }).into(), Some(Hit::Fit))];
+    if !stl {
+        buttons.push(("1:1".into(), Some(Hit::Actual)));
+    }
     if kind == Kind::Pdf {
         buttons.extend([("‹".into(), Some(Hit::Prev)), ("›".into(), Some(Hit::Next)), ("2 pages".into(), Some(Hit::Two))]);
     }
@@ -901,9 +979,38 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
             let track = Rect::new(area.right(), area.y, 1, area.height);
             crate::ui::scrollbar(app, f, track, ScrollTarget::Media(g), total.ceil() as usize, view_h as usize, scroll as usize, max_scroll as usize);
         }
+        (Kind::Stl, ..) if model.is_some() => {
+            let Some(mesh) = model else { return };
+            // Drawn by a job, one at a time, the view as it is when it starts (turned on
+            // while it draws: the last picture stays until the next comes). At most
+            // MAX_SIDE long: the terminal stretches it.
+            let k = (MAX_SIDE as f32 / pw.max(ph).max(1) as f32).min(1.0);
+            let size = ((pw as f32 * k) as u32, (ph as f32 * k) as u32);
+            // The file's mtime too: a model read again may sit where the old one did.
+            let want = digest((key, mtime, Arc::as_ptr(&mesh) as usize, turn.0.to_bits(), turn.1.to_bits(), scale.to_bits(), size, bg.0));
+            let enabled = app.media.gfx.as_ref().is_some_and(|g| g.enabled());
+            let Some(v) = app.media.views.get_mut(key) else { return };
+            if enabled && !app.media.drawing.contains(key) && !v.shots.iter().any(|s| s.0 == want) {
+                app.media.drawing.insert(key.to_string());
+                let (tx, k) = (app.media.tx.clone(), key.to_string());
+                app.media.jobs += 1;
+                std::thread::spawn(move || {
+                    // A panic answers too (else the tab would wait for ever).
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::stl::render(&mesh, size, turn, scale, bg))).map_err(|_| "could not draw it (a bug in termcode)".to_string());
+                    let _ = tx.send(Msg::Shot(k, want, r));
+                });
+            }
+            // This view's picture, else the newest meanwhile; without pictures here: the
+            // line pictures get.
+            let shot = v.shots.iter().find(|s| s.0 == want).or(v.shots.last()).cloned();
+            if shot.is_some() || !enabled {
+                let at = shot.as_ref().map_or(0, |s| s.0);
+                picture(app, f, area, slot, at, |w, h| shot.map_or_else(|| RgbaImage::new(w, h), |s| (*s.1).clone()));
+            }
+        }
         _ => {
             let e = match app.media.views.get(key) {
-                Some(View { img: Some(Err(e)), .. }) | Some(View { info: Some(Err(e)), .. }) => e.clone(),
+                Some(View { img: Some(Err(e)), .. }) | Some(View { info: Some(Err(e)), .. }) | Some(View { mesh: Some(Err(e)), .. }) => e.clone(),
                 _ => "Loading…".into(),
             };
             let w = e.width() as u16;
@@ -1226,7 +1333,7 @@ fn act(app: &mut App, hit: Hit) {
     let Some(v) = app.media.views.get_mut(&key) else { return };
     match hit {
         Hit::ZoomIn | Hit::ZoomOut => {}
-        Hit::Fit => (v.scale, v.center) = (None, (0.5, 0.5)),
+        Hit::Fit => (v.scale, v.center, v.turn) = (None, (0.5, 0.5), (0.0, 0.0)),
         Hit::Actual => v.scale = Some(if kind == Kind::Pdf { 96.0 / 72.0 } else { 1.0 }),
         Hit::Two => v.two = !v.two,
         Hit::Prev | Hit::Next => {
@@ -1403,7 +1510,7 @@ fn copy(app: &mut App, key: &str) {
     app.clip = text;
 }
 
-/// Keys on a picture or a PDF; false: not ours.
+/// Keys on a picture, a PDF or a model; false: not ours.
 pub fn key(app: &mut App, k: KeyEvent) -> bool {
     let Some((key, _, kind)) = active(app) else { return false };
     let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
@@ -1425,12 +1532,22 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
     if k.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
         return false;
     }
-    let pdf = kind == Kind::Pdf;
+    let (pdf, stl) = (kind == Kind::Pdf, kind == Kind::Stl);
     match k.code {
         KeyCode::Char('+' | '=') => act(app, Hit::ZoomIn),
         KeyCode::Char('-') => act(app, Hit::ZoomOut),
         KeyCode::Char('0') => act(app, Hit::Fit),
-        KeyCode::Char('1') => act(app, Hit::Actual),
+        KeyCode::Char('1') if !stl => act(app, Hit::Actual),
+        // A model turns 15° a press.
+        KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down if stl => {
+            let by = match k.code {
+                KeyCode::Left => (-15.0, 0.0),
+                KeyCode::Right => (15.0, 0.0),
+                KeyCode::Up => (0.0, -15.0),
+                _ => (0.0, 15.0),
+            };
+            turn(app, &key, by);
+        }
         KeyCode::Esc if pdf => {
             if let Some(v) = app.media.views.get_mut(&key) {
                 v.sel = None;
@@ -1452,7 +1569,15 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
     true
 }
 
-/// A click: the bar's buttons; on a PDF's pages, the start of a selection.
+/// The model in tab `key` turned by (yaw, pitch) degrees.
+fn turn(app: &mut App, key: &str, (yaw, pitch): (f32, f32)) {
+    if let Some(v) = app.media.views.get_mut(key) {
+        v.turn = ((v.turn.0 + yaw).rem_euclid(360.0), (v.turn.1 + pitch).rem_euclid(360.0));
+    }
+}
+
+/// A click: the bar's buttons; on a PDF's pages, the start of a selection; on a model, the
+/// start of a drag turning it.
 pub fn click(app: &mut App, p: Position) -> bool {
     if let Some(h) = app.media.hits.iter().find(|(r, _)| r.contains(p)).map(|(_, h)| *h) {
         act(app, h);
@@ -1461,6 +1586,11 @@ pub fn click(app: &mut App, p: Position) -> bool {
     let Some(g) = app.ui.groups.iter().position(|gh| gh.text.contains(p)) else { return false };
     let Some(key) = of_group(app, g) else { return false };
     let Some(v) = app.media.views.get_mut(&key) else { return false };
+    if v.mesh.as_ref().is_some_and(Result::is_ok) && v.geo.is_some_and(|geo| geo.area.contains(p)) {
+        v.grab = Some(p);
+        (app.ag, app.focus, app.drag) = (g, Focus::Editor, Drag::Media);
+        return true;
+    }
     if !v.geo.is_some_and(|geo| geo.area.contains(p)) || !v.info.as_ref().is_some_and(Result::is_ok) {
         return false;
     }
@@ -1469,10 +1599,18 @@ pub fn click(app: &mut App, p: Position) -> bool {
     true
 }
 
-/// The selection dragged to `p`.
+/// The selection dragged to `p`; a model turned half a degree a pixel moved.
 pub fn drag_to(app: &mut App, p: Position) {
-    let Some((key, ..)) = active(app) else { return };
+    let Some((key, _, kind)) = active(app) else { return };
     let Some(v) = app.media.views.get_mut(&key) else { return };
+    if kind == Kind::Stl {
+        if let (Some(from), Some(geo)) = (v.grab, v.geo) {
+            let by = |a: u16, b: u16, cell: u16| (f32::from(b) - f32::from(a)) * f32::from(cell) * 0.5;
+            v.grab = Some(p);
+            turn(app, &key, (by(from.x, p.x, geo.cell.0), by(from.y, p.y, geo.cell.1)));
+        }
+        return;
+    }
     // Past the top or the bottom, the pages scroll along.
     if let Some(geo) = v.geo {
         if p.y < geo.area.y {
@@ -1487,14 +1625,12 @@ pub fn drag_to(app: &mut App, p: Position) {
     }
 }
 
-/// The wheel over a picture or a PDF: a PDF scrolls; a zoomed picture pans; with Ctrl,
-/// both zoom.
+/// The wheel over a picture, a PDF or a model: a PDF scrolls; a zoomed picture pans; with
+/// Ctrl, both zoom; a model zooms.
 pub fn wheel(app: &mut App, p: Position, d: isize, ctrl: bool) -> bool {
     let Some(g) = app.ui.groups.iter().position(|gh| gh.text.contains(p)) else { return false };
-    if g != app.ag || active(app).is_none() {
-        return false;
-    }
-    if ctrl {
+    let Some((_, _, kind)) = active(app).filter(|_| g == app.ag) else { return false };
+    if ctrl || kind == Kind::Stl {
         zoom(app, if d < 0 { 1.1 } else { 1.0 / 1.1 }, Some(p));
         return true;
     }
@@ -1530,7 +1666,22 @@ mod tests {
     fn kinds_and_buttons_go_by_the_extension() {
         assert_eq!((kind(Path::new("a/b.PNG")), kind(Path::new("x.jpeg")), kind(Path::new("m.pdf")), kind(Path::new("x.svg"))), (Some(Kind::Image), Some(Kind::Image), Some(Kind::Pdf), None));
         assert_eq!(buttons(Path::new("m.pdf"), false).iter().map(|b| b.0).collect::<Vec<_>>(), ["pages", "text", "hexdump"]);
+        assert_eq!((kind(Path::new("a.stl")), kind(Path::new("d/B.STL")), kind(Path::new("stl"))), (Some(Kind::Stl), Some(Kind::Stl), None));
+        assert_eq!(buttons(Path::new("a.stl"), false).iter().map(|b| b.0).collect::<Vec<_>>(), ["model", "hexdump"]);
         assert_eq!(buttons(Path::new("t.so"), true).iter().map(|b| b.0).collect::<Vec<_>>(), ["size", "readelf", "hexdump"]);
+    }
+
+    #[test]
+    fn an_stl_file_past_the_limit_is_refused_unread() {
+        let dir = std::env::temp_dir().join(format!("termcode-media-stl-big-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Sparse: as long as the limit and a byte, nothing written.
+        let big = dir.join("big.stl");
+        std::fs::File::create(&big).unwrap().set_len(MAX_STL_BYTES + 1).unwrap();
+        assert_eq!(load_stl(&big).map(|m| m.tris.len()), Err("too big to show: over 256 MB".to_string()));
+        assert!(load_stl(&dir.join("gone.stl")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1649,6 +1800,146 @@ mod app_tests {
         click(&mut app, r);
         settle(&mut app, &mut t, "40×20");
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_stl_model_is_drawn_shaded_and_turned_by_keys_drag_and_wheel() {
+        let dir = std::env::temp_dir().join(format!("termcode-media-stl-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        use crate::stl::tests::{binary, boxed};
+        fs::write(dir.join("cube.stl"), binary(b"solid cube", &boxed([2.0, 3.0, 4.0]))).unwrap();
+        fs::write(dir.join("bad.STL"), "solid nothing here\nendsolid\n").unwrap();
+        let mut app = App::new(dir.clone(), None);
+        let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+        app.open_file(0, "cube.stl", false);
+        (app.focus, app.side_visible) = (Focus::Editor, false);
+        let s = settle(&mut app, &mut t, "cube.stl · 12 triangles · 2×3×4 · 684 bytes");
+        let btn = crate::ui::kit::btn_text;
+        assert!(s.contains(&btn("Reset")) && s.contains(&btn("model")) && s.contains(&btn("hexdump")) && !s.contains(&btn("1:1")) && s.contains(" 100% "), "{s}");
+        assert!(s.lines().last().unwrap_or("").contains("STL"), "{s}");
+        // Its picture comes from a job: the model in the middle, the background in a corner.
+        let key = "file:cube.stl";
+        for _ in 0..300 {
+            tick(&mut app);
+            screen(&mut app, &mut t);
+            if !app.media.views[key].shots.is_empty() && !app.media.busy() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        screen(&mut app, &mut t);
+        let geo = app.media.views[key].geo.unwrap();
+        let cell = |t: &Terminal<TestBackend>, x: u16, y: u16| t.backend().buffer()[(x, y)].bg;
+        let bg = crate::settingsgraphics::pixel(P.editor_bg);
+        let corner = cell(&t, geo.area.x, geo.area.bottom() - 1);
+        assert_eq!(corner, ratatui::style::Color::Rgb(bg[0], bg[1], bg[2]), "the background in the corner");
+        assert_ne!(cell(&t, geo.area.x + geo.area.width / 2, geo.area.y + geo.area.height / 2), corner, "the model in the middle");
+        // The arrows turn it 15° a press.
+        app.on_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        app.on_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        assert_eq!(app.media.views[key].turn, (15.0, 15.0));
+        app.on_key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+        app.on_key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+        assert_eq!(app.media.views[key].turn, (345.0, 15.0), "past 0: on round");
+        // A drag: half a degree a pixel.
+        let (x, y) = (geo.area.x + 20, geo.area.y + 10);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), x, y);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), x + 4, y);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), x + 4, y + 1);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), x + 4, y + 1);
+        let (cw, ch) = (f32::from(geo.cell.0), f32::from(geo.cell.1));
+        assert_eq!(app.media.views[key].turn, ((345.0 + 4.0 * cw * 0.5) % 360.0, 15.0 + ch * 0.5));
+        assert!(matches!(app.drag, Drag::None), "let go");
+        // A new angle: a new picture.
+        let before = app.media.views[key].shots.last().map(|s| s.0);
+        settle(&mut app, &mut t, "cube.stl");
+        for _ in 0..300 {
+            tick(&mut app);
+            screen(&mut app, &mut t);
+            if app.media.views[key].shots.last().map(|s| s.0) != before {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_ne!(app.media.views[key].shots.last().map(|s| s.0), before, "drawn again");
+        // The wheel zooms (no Ctrl needed); 0 resets the zoom and the angle.
+        mouse(&mut app, MouseEventKind::ScrollUp, x, y);
+        settle(&mut app, &mut t, " 110% ");
+        press(&mut app, '0');
+        settle(&mut app, &mut t, " 100% ");
+        assert_eq!(app.media.views[key].turn, (0.0, 0.0));
+        let idle = |app: &mut App, t: &mut Terminal<TestBackend>| {
+            for _ in 0..300 {
+                tick(app);
+                screen(app, t);
+                if !app.media.busy() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("still drawing");
+        };
+        idle(&mut app, &mut t);
+        // One picture at a time: turned again before the first came back (its reply waits
+        // for `tick`), still one job.
+        app.on_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        screen(&mut app, &mut t);
+        app.on_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        screen(&mut app, &mut t);
+        assert_eq!((app.media.jobs, app.media.drawing.len()), (1, 1), "one drawing at a time");
+        idle(&mut app, &mut t);
+        // The file changed (a later mtime): read again, as turned as it was, drawn again.
+        let shown = app.media.views[key].shots.last().map(|s| s.0);
+        fs::write(dir.join("cube.stl"), binary(b"", &boxed([5.0; 3])[..1])).unwrap();
+        fs::File::options().write(true).open(dir.join("cube.stl")).unwrap().set_modified(SystemTime::now() + Duration::from_secs(60)).unwrap();
+        settle(&mut app, &mut t, "cube.stl · 1 triangle · 5×5×0 · 134 bytes");
+        idle(&mut app, &mut t);
+        assert_eq!(app.media.views[key].turn, (30.0, 0.0));
+        assert!(app.media.views[key].shots.last().is_some_and(|s| Some(s.0) != shown), "drawn again");
+        // A file without triangles says so.
+        app.open_file(0, "bad.STL", false);
+        settle(&mut app, &mut t, "no triangles");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn one_model_in_two_groups_of_different_sizes_settles() {
+        let dir = std::env::temp_dir().join(format!("termcode-media-stl-split-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("cube.stl"), crate::stl::tests::binary(b"", &crate::stl::tests::boxed([1.0; 3]))).unwrap();
+        let mut app = App::new(dir.clone(), None);
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        app.open_file(0, "cube.stl", false);
+        (app.focus, app.side_visible) = (Focus::Editor, false);
+        settle(&mut app, &mut t, "cube.stl · 12 triangles");
+        // The same model above and below, the halves of different heights: each its picture.
+        app.split(0, true);
+        assert_eq!(app.groups.len(), 2);
+        (app.groups[0].frac.y1, app.groups[1].frac.y0) = (0.3, 0.3);
+        let settled = (0..300).any(|_| {
+            tick(&mut app);
+            screen(&mut app, &mut t);
+            std::thread::sleep(Duration::from_millis(10));
+            !app.media.busy()
+        });
+        assert!(settled, "still drawing: {} jobs", app.media.jobs);
+        // Then frames draw nothing new.
+        for _ in 0..5 {
+            std::thread::sleep(Duration::from_millis(20));
+            tick(&mut app);
+            screen(&mut app, &mut t);
+            assert_eq!((app.media.jobs, app.media.drawing.len()), (0, 0), "drawn again and again");
+        }
+        assert_eq!(app.media.views["file:cube.stl"].shots.len(), 3, "the one before the split, then one a group");
+        // A picture that failed (its job panicked) says so, and frees the tab.
+        app.media.drawing.insert("file:cube.stl".into());
+        app.media.jobs += 1;
+        app.media.tx.send(Msg::Shot("file:cube.stl".into(), 0, Err("could not draw it (a bug in termcode)".into()))).unwrap();
+        settle(&mut app, &mut t, "could not draw it");
+        assert_eq!((app.media.jobs, app.media.drawing.len()), (0, 0));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn script(path: &Path, body: &str) {

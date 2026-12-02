@@ -10,6 +10,11 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
 
 ### Added
 
+- An `.stl` file (binary or ASCII) opens as its 3D model, shaded, seen from the front
+  right and above, with its triangle count, its size (in the file's own units) and its
+  bytes on the bar. A drag or the arrow keys turn it, the wheel and + and - zoom, 0 or
+  Reset puts it back. A broken file says why (cut short, no triangles); files over
+  256 MB are not shown.
 - In termcode's terminal, git's editor is the Commit popup: `git commit` (and a merge's,
   a revert's, a rebase's reword and squash message) writes its message there, beside git's
   notes and its `--verbose` diff; Commit hands it to git, Cancel aborts the commit, Sign Off

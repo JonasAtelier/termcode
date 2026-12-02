@@ -42,6 +42,7 @@ mod symbols;
 mod term;
 mod md5;
 mod media;
+mod stl;
 mod logview;
 mod pager;
 mod gitedit;

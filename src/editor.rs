@@ -306,7 +306,7 @@ pub struct Buffer {
     pub size_view: bool,
     /// Text termcode made (a report, a PDF's text): no white space marks in it.
     pub report: bool,
-    /// A picture or a PDF shown as one (media.rs draws it; no lines read).
+    /// A picture, a PDF or a 3D model shown as one (media.rs draws it; no lines read).
     pub media: Option<crate::media::Kind>,
     /// A PDF shown as its text (pdftotext).
     pub pdf_text: bool,
@@ -732,12 +732,14 @@ impl Buffer {
                 return b;
             }
         }
-        // A picture or a PDF: shown as one (its bytes on asking: View: Toggle Hexdump).
+        // A picture, a PDF or a 3D model: shown as one (its bytes on asking: View: Toggle
+        // Hexdump).
         if let Some(kind) = crate::media::kind(path).filter(|_| hex != Some(true)) {
             b.media = Some(kind);
             b.readonly = Some(match kind {
                 crate::media::Kind::Image => "a picture, shown as one".into(),
                 crate::media::Kind::Pdf => "a PDF, its pages shown".into(),
+                crate::media::Kind::Stl => "a 3D model, shown as one".into(),
             });
             return b;
         }

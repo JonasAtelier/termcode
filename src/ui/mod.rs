@@ -504,9 +504,14 @@ fn status_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
         };
         let eol = if b.crlf { "CRLF" } else { "LF" };
         items = vec![s, indent, enc, eol.to_string(), b.syntax_name().to_string()];
-        // A picture or a PDF's pages: no lines, columns or indent to tell.
+        // A picture, a PDF's pages or a model: no lines, columns or indent to tell.
         if let Some(kind) = b.media {
-            items = vec![format!("{}{}Read-only", icons().lock, sp(lay.s.icon_gap)), if kind == crate::media::Kind::Pdf { "PDF".into() } else { "Image".into() }];
+            let what = match kind {
+                crate::media::Kind::Image => "Image",
+                crate::media::Kind::Pdf => "PDF",
+                crate::media::Kind::Stl => "STL",
+            };
+            items = vec![format!("{}{}Read-only", icons().lock, sp(lay.s.icon_gap)), what.into()];
         }
     }
     // Only the branch, the blame, the message and these: problems and errors are shown
@@ -1622,7 +1627,7 @@ fn group(app: &mut App, f: &mut Frame, g: usize, area: Rect, lay: Lay, border_y:
     let hcolor = slider_color(app, Rect::new(body.x, hrow, body.width, 1), ScrollTarget::EditorHorizontal(g));
     // The minimap as pixels where the terminal has Kitty graphics.
     let mini_px = if app.minimap_on { crate::media::pixel_cell(app) } else { None };
-    // A picture or a PDF's pages: media.rs draws the tab (its bar, its buttons).
+    // A picture, a PDF's pages or a model: media.rs draws the tab (its bar, its buttons).
     if let Some(Doc::Text(b)) = app.docs.get(&key) {
         if let (Some(kind), Some(path)) = (b.media, b.path.clone()) {
             gh.text = body;

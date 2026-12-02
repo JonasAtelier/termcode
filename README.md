@@ -105,6 +105,7 @@ If a repository's Git settings can run external programs, Source Control asks yo
 
 - **Log viewer.** Open a `.log` file and choose **log** on its toolbar. Press **/** and type `sensor` to isolate the connection and timeout messages. **F8** jumps to the next problem.
 - **ELF inspector.** Open a compiled Linux binary to see its architecture and shared libraries. With `readelf` from GNU binutils installed, you can switch between the report, section sizes and a hexdump.
+- **3D models.** Open an `.stl` file (binary or ASCII) to see it shaded, with its triangle count and size. Drag it or press the arrow keys to turn it; the wheel or **+** and **-** zoom; **0** resets the view.
 - **Editor API.** From termcode’s terminal, read the branch and changed paths that Source Control sees. The API returns JSON for a script or agent to consume.
 
 ```sh
