@@ -2587,6 +2587,26 @@ mod tests {
         (0..n).filter(|i| s.contains(&format!("Font {i:02}"))).collect()
     }
 
+    /// `s` without its blanks.
+    fn squeeze(s: &str) -> String {
+        s.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    /// Whether the Fonts page on screen `s` shows `want` whole, in what Use did's popup
+    /// (`popup`: inside its frame) or on the page (from its left edge to the window's border):
+    /// its rows run together without blanks, so a line wrapped over them is still whole.
+    fn fonts_says(app: &App, s: &str, popup: bool, want: &str) -> bool {
+        let rects = app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().rects();
+        let at = |what: &str| rects.iter().find(|r| r.0 == what).map(|r| r.1);
+        let (x0, rows) = match (popup, at("done"), at("dropdown")) {
+            (true, Some(r), _) => (r.x + 1, r.y..r.bottom()),
+            (false, _, Some(r)) => (r.x, 0..u16::MAX),
+            _ => return false,
+        };
+        let text: String = s.lines().enumerate().filter(|(y, _)| rows.contains(&(*y as u16))).map(|(_, l)| l.chars().skip(usize::from(x0)).take_while(|c| *c != '│').collect::<String>()).collect();
+        squeeze(&text).contains(&squeeze(want))
+    }
+
     #[test]
     fn the_fonts_page_shows_the_terminals_font_chosen_and_termcodes_marked() {
         assert_eq!(CATEGORIES[FONTS], "Fonts");
@@ -2690,7 +2710,10 @@ mod tests {
         press(&mut app, KeyCode::Right);
         press(&mut app, KeyCode::Enter);
         assert_eq!(fs::read_to_string(&cfg).unwrap(), "font-family = Mine\n");
-        assert!(screen(&mut app, &mut t).contains("changed since"));
+        let s = screen(&mut app, &mut t);
+        assert!(fonts_says(&app, &s, true, "Use again shows the change now."), "said in its popup\n{s}");
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().modal(), "OK closes it");
         fs::write(&cfg, was).unwrap();
         // Write: the config changed, the old one kept, how to reload it said.
         press(&mut app, KeyCode::Enter);
@@ -2700,7 +2723,8 @@ mod tests {
         assert_eq!(fs::read_to_string(home.join(".config/ghostty/config.bak")).unwrap(), was);
         let s = screen(&mut app, &mut t);
         // (Its key on Linux; elsewhere, the action named.)
-        assert!(s.contains(crate::font::reload(crate::font::Term::Ghostty)), "{s}");
+        assert!(fonts_says(&app, &s, true, crate::font::reload(crate::font::Term::Ghostty)), "{s}");
+        press(&mut app, KeyCode::Esc);
         // Now the terminal's font: marked so in the list, and Use says so.
         press(&mut app, KeyCode::Up);
         press(&mut app, KeyCode::Enter);
@@ -2714,9 +2738,11 @@ mod tests {
 
     #[test]
     fn the_font_size_steps_within_its_bounds_and_use_writes_it_with_the_font_in_one_question() {
-        use crate::font::{reload, reload_size, Term};
+        use crate::font::{reload_for, reload_size_for, Term};
         let was = "font-size = 11\nfont-family = Font 02\n";
         let (mut app, mut t, home) = fonts("fonts-size", 6, true, Some(was));
+        // In macOS's words (the actions named, longer than Linux's keys) wherever it runs.
+        app.settings_dlg.as_mut().unwrap().fonts.as_mut().unwrap().set_linux_for_tests(false);
         let cfg = home.join(".config/ghostty/config");
         let shows = |app: &mut App, t: &mut Terminal<TestBackend>, pt: &str| screen(app, t).contains(&format!(" {pt} pt + "));
         assert!(shows(&mut app, &mut t, "11"), "the config's\n{}", screen(&mut app, &mut t));
@@ -2755,7 +2781,12 @@ mod tests {
         assert_eq!(fs::read_to_string(&cfg).unwrap(), "font-size = 14\nfont-family = Font 03\n");
         assert_eq!(fs::read_to_string(home.join(".config/ghostty/config.bak")).unwrap(), was);
         let s = screen(&mut app, &mut t);
-        assert!(s.contains(reload(Term::Ghostty)) && s.contains(reload_size(Term::Ghostty)), "{s}");
+        assert!(fonts_says(&app, &s, true, reload_for(Term::Ghostty, false)) && fonts_says(&app, &s, true, reload_size_for(Term::Ghostty, false)), "{s}");
+        // Its OK, clicked.
+        let ok = app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().rects().into_iter().find(|r| r.0 == "button").expect("OK").1;
+        tap(&mut app, ok);
+        assert!(!app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().modal(), "closed");
+        screen(&mut app, &mut t);
         // The size alone, by a click on its +.
         let size = app.settings_dlg.as_ref().unwrap().fonts.as_ref().unwrap().rects().into_iter().find(|r| r.0 == "size").expect("the size on screen").1;
         at(&mut app, MouseEventKind::Down(MouseButton::Left), size.right() - 2, size.y);
@@ -2803,6 +2834,35 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert_eq!(fs::read_to_string(&cfg).unwrap(), format!("font-size = {}\n", points(d + 10)));
         let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn what_use_wrote_shows_whole_at_any_size_in_either_platform_s_words() {
+        use crate::font::{reload_for, reload_size_for, Term};
+        for (w, h) in [(110, 36), (80, 24), (64, 20)] {
+            // Linux's keys, and the actions named elsewhere (longer): macOS's words on any.
+            for linux in [true, false] {
+                let (mut app, _, home) = fonts(&format!("fonts-notes-{w}-{linux}"), 3, true, Some("font-size = 11\nfont-family = Font 00\n"));
+                let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+                app.settings_dlg.as_mut().unwrap().fonts.as_mut().unwrap().set_linux_for_tests(linux);
+                // Another font and size, written.
+                for k in [KeyCode::Enter, KeyCode::Right, KeyCode::Tab, KeyCode::Right, KeyCode::Down, KeyCode::Enter, KeyCode::Right, KeyCode::Enter] {
+                    press(&mut app, k);
+                }
+                assert_eq!(fs::read_to_string(home.join(".config/ghostty/config")).unwrap(), "font-size = 12\nfont-family = Font 01\n");
+                // Its popup, over the window: every line whole, the path cut from the left.
+                let s = screen(&mut app, &mut t);
+                for want in ["ghostty/config (the old one kept as config.bak).", reload_for(Term::Ghostty, linux), reload_size_for(Term::Ghostty, linux)] {
+                    assert!(fonts_says(&app, &s, true, want), "[{w}x{h}, linux {linux}] {want}\n{s}");
+                }
+                assert!(s.contains("Written: …"), "the path cut from the left\n[{w}x{h}] {s}");
+                // OK: the page keeps a line of it.
+                press(&mut app, KeyCode::Enter);
+                let s = screen(&mut app, &mut t);
+                assert!(fonts_says(&app, &s, false, "ghostty/config (the old one kept as config.bak).") && !fonts_says(&app, &s, false, reload_for(Term::Ghostty, linux)), "[{w}x{h}, linux {linux}]\n{s}");
+                let _ = fs::remove_dir_all(home);
+            }
+        }
     }
 
     #[test]

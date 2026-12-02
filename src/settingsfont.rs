@@ -70,9 +70,14 @@ struct Ask {
     button: usize,
 }
 
-/// What Use wrote: each config with what its old copy is kept as, the terminal, whether a
-/// size was among it.
-type Written = (Vec<(PathBuf, String)>, Term, bool);
+/// What Use did, over the window until OK: its title (Written, Partly written, Not
+/// written), each config written with what its old copy is kept as, then its lines (how to
+/// reload, or why not), each wrapped whole.
+struct Done {
+    title: &'static str,
+    written: Vec<(PathBuf, String)>,
+    lines: Vec<String>,
+}
 
 #[derive(Default)]
 struct Hits {
@@ -80,6 +85,7 @@ struct Hits {
     size: Rect,
     use_btn: Rect,
     list: Rect,
+    done: Rect,
     rows: Vec<(Rect, usize)>,
     buttons: Vec<(Rect, usize)>,
 }
@@ -98,12 +104,15 @@ pub struct FontPage {
     size: u16,
     list: Option<List>,
     ask: Option<Ask>,
+    done: Option<Done>,
     /// What Use said last: why it did not write, or that there was nothing to.
     note: String,
-    /// What Use wrote last (shown while `note` is empty): each config with what its old copy
-    /// is kept as, the terminal (how to reload it), whether a size (how a window takes it).
-    /// The paths are cut to the page when drawn.
-    written: Option<Written>,
+    /// What Use wrote last (shown while `note` is empty, a line each): each config with what
+    /// its old copy is kept as. The paths are cut to the page when drawn.
+    written: Option<Vec<(PathBuf, String)>>,
+    /// Whether how to reload names Linux's keys (else the actions): the platform's, a test's
+    /// either.
+    linux: bool,
     /// The chosen font's file read, by its file and face: for the preview.
     // ponytail: read on the UI thread when chosen; a large CJK font may stall a moment, a
     // worker thread if that shows.
@@ -131,7 +140,7 @@ impl FontPage {
 
     pub(crate) fn new(fonts: Vec<Mono>, env: Env) -> Self {
         let term = font::detect(&*env);
-        let mut p = Self { fonts, env, term, current: None, sel: None, size_now: None, size: 0, list: None, ask: None, note: String::new(), written: None, face: None, hits: Hits::default() };
+        let mut p = Self { fonts, env, term, current: None, sel: None, size_now: None, size: 0, list: None, ask: None, done: None, note: String::new(), written: None, linux: cfg!(target_os = "linux"), face: None, hits: Hits::default() };
         p.reread();
         p
     }
@@ -152,9 +161,9 @@ impl FontPage {
         self.size_now.unwrap_or_else(|| self.term.as_ref().map_or(Term::Ghostty, |t| *t).default_size())
     }
 
-    /// Its list or its question is open: they take every key and click.
+    /// Its list, its question or what Use did is open: they take every key and click.
     pub fn modal(&self) -> bool {
-        self.list.is_some() || self.ask.is_some()
+        self.list.is_some() || self.ask.is_some() || self.done.is_some()
     }
 
     /// Its controls Tab goes through: the dropdown, and the size and Use where the terminal
@@ -241,7 +250,7 @@ impl FontPage {
             return;
         }
         match font::configs(term, &*self.env) {
-            Err(e) => self.note = format!("Cannot read the config: {e}"),
+            Err(e) => self.not_written(format!("Cannot read the config: {e}"), Vec::new()),
             Ok(cfgs) => {
                 let (files, lines) = font::changes(&cfgs, term, family.as_deref(), Some(self.size));
                 if lines.is_empty() {
@@ -266,8 +275,20 @@ impl FontPage {
         }
     }
 
+    /// Use did not write, or not all of it (Ghostty's two files): why, and what it wrote
+    /// before, over the window until OK, then on the page.
+    fn not_written(&mut self, why: String, written: Vec<(PathBuf, String)>) {
+        self.note = why.clone();
+        for (path, kept) in &written {
+            self.note.push_str(&format!("\nWritten: {}{kept}.", path.display()));
+        }
+        let title = if written.is_empty() { "Not written" } else { "Partly written" };
+        self.done = Some(Done { title, written, lines: vec![why] });
+    }
+
     /// The change written (each old file kept as .bak), unless a file changed since it was
-    /// shown; then how to reload the terminal's config (the user's to do: no signal).
+    /// shown; then, over the window, what was written and how to reload the terminal's
+    /// config (the user's to do: no signal).
     fn write(&mut self) {
         let Some(a) = self.ask.take() else { return };
         // Every file as it was shown, or none written.
@@ -275,15 +296,11 @@ impl FontPage {
             let now = match std::fs::read_to_string(&c.path) {
                 Ok(t) => t,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-                Err(e) => {
-                    self.note = format!("Not written: {}: {e}", c.path.display());
-                    return;
-                }
+                Err(e) => return self.not_written(format!("Not written: {}: {e}", c.path.display()), Vec::new()),
             };
             if now != c.was {
                 let name = c.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                self.note = format!("Not written: {name} changed since it was shown. Use again shows the change now.");
-                return;
+                return self.not_written(format!("Not written: {name} changed since it was shown. Use again shows the change now."), Vec::new());
             }
         }
         let mut written = Vec::new();
@@ -293,18 +310,19 @@ impl FontPage {
                     let kept = bak.and_then(|b| b.file_name().map(|n| format!(" (the old one kept as {})", n.to_string_lossy()))).unwrap_or_default();
                     written.push((c.path, kept));
                 }
-                // One written before it is said too (Ghostty's two files).
                 Err(e) => {
-                    self.note = format!("Not written: {e}");
-                    for (path, kept) in &written {
-                        self.note.push_str(&format!("\nWritten: {}{kept}.", path.display()));
-                    }
+                    self.not_written(format!("Not written: {e}"), written);
                     return self.reread();
                 }
             }
         }
+        let mut lines = vec![font::reload_for(a.term, self.linux).to_string()];
+        if a.size {
+            lines.push(font::reload_size_for(a.term, self.linux).to_string());
+        }
         self.note.clear();
-        self.written = Some((written, a.term, a.size));
+        self.done = Some(Done { title: "Written", written: written.clone(), lines });
+        self.written = Some(written);
         self.reread();
     }
 
@@ -312,6 +330,12 @@ impl FontPage {
     /// controls' (`selected`: 0 the dropdown, 1 the size, 2 Use). False for one it leaves
     /// to the window.
     pub fn key(&mut self, k: KeyEvent, selected: &mut usize) -> bool {
+        if self.done.is_some() {
+            if matches!(k.code, KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ')) {
+                self.done = None;
+            }
+            return true;
+        }
         if let Some(a) = self.ask.as_mut() {
             match k.code {
                 KeyCode::Esc => self.ask = None,
@@ -367,9 +391,15 @@ impl FontPage {
         [self.hits.dropdown, self.hits.size, self.hits.use_btn].iter().position(|r| r.contains(p))
     }
 
-    /// A click while the list or the question is open: a font chosen, a button pressed;
-    /// outside the list, the list closed.
+    /// A click while the list, the question or what Use did is open: a font chosen, a button
+    /// pressed; outside the list, the list closed.
     pub fn click(&mut self, p: Position) {
+        if self.done.is_some() {
+            if self.hits.buttons.iter().any(|b| b.0.contains(p)) {
+                self.done = None;
+            }
+            return;
+        }
         if self.ask.is_some() {
             match self.hits.buttons.iter().find(|b| b.0.contains(p)).map(|b| b.1) {
                 Some(1) => self.write(),
@@ -404,10 +434,11 @@ impl FontPage {
         true
     }
 
-    /// Its list and question closed (another category shown).
+    /// Its list, question and what Use did closed (another category shown).
     pub fn close_popups(&mut self) {
         self.list = None;
         self.ask = None;
+        self.done = None;
     }
 
     /// The chosen font's file read and parsed, once per file.
@@ -496,26 +527,13 @@ impl FontPage {
         let mut y = block.bottom();
         let said: Vec<String> = match (&self.term, self.sel.and_then(|i| self.fonts.get(i)), &self.written) {
             (Err(_), Some(m), _) => font::hint(Some(&m.family), Some(&m.family), None, &*self.env).into_iter().map(|l| l.split(" (or: ").next().unwrap_or_default().to_string()).collect(),
-            // Each config's path cut from the left to fit (its name in view, as Use's
-            // question shows it); how to reload on a line of its own, and a size's.
-            (.., Some((files, term, size))) if self.note.is_empty() => {
-                let mut v: Vec<String> = files
-                    .iter()
-                    .map(|(path, kept)| {
-                        let room = usize::from(area.width).saturating_sub("Written: .".len() + kept.width());
-                        format!("Written: {}{kept}.", crate::ui::fit_left(&path.display().to_string(), room))
-                    })
-                    .collect();
-                v.push(font::reload(*term).to_string());
-                if *size {
-                    v.push(font::reload_size(*term).to_string());
-                }
-                v
-            }
+            // What was written, a line each (how to reload was its popup's).
+            (.., Some(files)) if self.note.is_empty() => files.iter().map(|(path, kept)| written_line(path, kept, usize::from(area.width))).collect(),
             _ => self.note.lines().map(str::to_string).collect(),
         };
-        for l in &said {
-            line(f, y, l, st.fg(P.focus_border));
+        // Each wrapped to the page, none of it cut (what follows moves down).
+        for l in said.iter().flat_map(|l| wrapped(l, usize::from(area.width))) {
+            line(f, y, &l, st.fg(P.focus_border));
             y += 1;
         }
         y += 1;
@@ -668,11 +686,41 @@ impl FontPage {
                 self.hits.buttons.push((b, i));
             }
         }
+        if let Some(d) = &self.done {
+            // As the question: its title, then what was written and its lines, each wrapped
+            // to it whole; a blank line, OK; its frame, over the window.
+            let w = dlg.width.saturating_sub(4).min(76);
+            let room = usize::from(w.saturating_sub(4));
+            let rows: Vec<String> = d.written.iter().map(|(path, kept)| written_line(path, kept, room)).chain(d.lines.iter().cloned()).flat_map(|l| wrapped(&l, room)).collect();
+            let h = (rows.len() as u16 + 5).min(dlg.height.saturating_sub(2));
+            let pop = Rect::new(dlg.x + (dlg.width - w) / 2, dlg.y + (dlg.height - h) / 2, w, h);
+            f.render_widget(Clear, pop);
+            let block = popup_block(P.widget_bg, P.widget_fg, (1, 0));
+            let inner = block.inner(pop);
+            f.render_widget(block, pop);
+            self.hits.done = pop;
+            if inner.height < 2 || inner.width < 12 {
+                return;
+            }
+            let by = inner.bottom() - 1;
+            text(f, Rect::new(inner.x, inner.y, inner.width, 1), d.title, st.add_modifier(Modifier::BOLD));
+            for (i, s) in rows.iter().enumerate() {
+                let y = inner.y + 1 + i as u16;
+                if y < by {
+                    text(f, Rect::new(inner.x, y, inner.width, 1), s, st);
+                }
+            }
+            let b = Rect::new(inner.right() - 10, by, 10, 1);
+            kit::button(f, b, "OK", Look::Primary, P.widget_bg, false);
+            self.hits.buttons.push((b, 0));
+        }
     }
 
     /// The footer's keys for the page.
     pub fn keys_hint(&self) -> &'static str {
-        if self.ask.is_some() {
+        if self.done.is_some() {
+            "Enter or Esc closes"
+        } else if self.ask.is_some() {
             "←→ choose · Enter · Esc cancels"
         } else if self.list.is_some() {
             "Type to find · ↑↓ choose · Enter takes it · Esc back"
@@ -685,12 +733,40 @@ impl FontPage {
     #[cfg(test)]
     pub(crate) fn rects(&self) -> Vec<(&'static str, Rect)> {
         let h = &self.hits;
-        let mut v = vec![("dropdown", h.dropdown), ("size", h.size), ("use", h.use_btn), ("list", h.list)];
+        let mut v = vec![("dropdown", h.dropdown), ("size", h.size), ("use", h.use_btn), ("list", h.list), ("done", h.done)];
         v.extend(h.rows.iter().map(|r| ("font", r.0)));
         v.extend(h.buttons.iter().map(|b| ("button", b.0)));
         v.retain(|r| !r.1.is_empty());
         v
     }
+
+    /// How to reload in Linux's words (`linux`) or another platform's, wherever it runs.
+    #[cfg(test)]
+    pub(crate) fn set_linux_for_tests(&mut self, linux: bool) {
+        self.linux = linux;
+    }
+}
+
+/// "Written: <path><kept>." for rows `w` cells wide: the path cut from the left (its name in
+/// view), on one row with what is kept while the path keeps 20 cells there (a config's
+/// folder and name), else on a row to itself (what is kept wrapped after it).
+fn written_line(path: &std::path::Path, kept: &str, w: usize) -> String {
+    let w = w.saturating_sub("Written: .".len());
+    let room = Some(w.saturating_sub(kept.width())).filter(|r| *r >= 20).unwrap_or(w);
+    format!("Written: {}{kept}.", crate::ui::fit_left(&path.display().to_string(), room))
+}
+
+/// `s` in rows of at most `w` cells, broken where the editor wraps a line (after a blank,
+/// else mid-word): none of it cut.
+fn wrapped(s: &str, w: usize) -> Vec<String> {
+    let starts = crate::editor::wrap_starts(s, w);
+    let mut rows = vec![String::new(); starts.len()];
+    let mut x = 0;
+    for c in s.chars() {
+        rows[crate::editor::wrap_row(&starts, x)].push(c);
+        x = crate::editor::advance(x, c);
+    }
+    rows
 }
 
 fn text(f: &mut Frame, r: Rect, s: &str, style: Style) {
@@ -834,8 +910,22 @@ mod tests {
         assert!(!home.exists());
     }
 
+    /// What `draw_popups` draws over a window `w`×`h`, by rows.
+    fn popups(p: &mut FontPage, w: u16, h: u16) -> String {
+        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+        t.draw(|f| p.draw_popups(f, Rect::new(0, 0, w, h))).unwrap();
+        let b = t.backend().buffer().clone();
+        (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>()).collect::<Vec<_>>().join("\n")
+    }
+
+    /// `s` without its blanks and frames' sides: a line wrapped over a popup's rows is still
+    /// whole in it.
+    fn squeeze(s: &str) -> String {
+        s.chars().filter(|c| !c.is_whitespace() && *c != '│').collect()
+    }
+
     #[test]
-    fn what_use_wrote_keeps_the_config_s_name_and_how_to_reload_in_view() {
+    fn what_use_wrote_shows_in_a_popup_then_stays_a_line_on_the_page() {
         let root = std::env::temp_dir().join(format!("termcode-fonts-written-{}", std::process::id()));
         let home = root.join("a-folder-name-long-enough-to-push-the-path-past-the-page-s-width");
         let h = home.to_string_lossy().into_owned();
@@ -852,12 +942,59 @@ mod tests {
             p.key(KeyEvent::new(k, KeyModifiers::NONE), &mut sel);
         }
         assert_eq!(std::fs::read_to_string(home.join(".config/ghostty/config")).unwrap(), "font-family = Alpha Mono\n");
+        // Over the window: the config cut from the left, its name kept; how to reload,
+        // whole; nothing on a size (none written).
+        assert!(p.modal());
+        let s = popups(&mut p, 60, 16);
+        assert!(s.contains("Written") && s.lines().any(|l| l.contains("Written: …") && l.contains("/.config/ghostty/config")), "cut from the left, its name kept\n{s}");
+        assert!(squeeze(&s).contains(&squeeze(font::reload(Term::Ghostty))), "how to reload, whole\n{s}");
+        assert!(!squeeze(&s).contains(&squeeze(font::reload_size(Term::Ghostty))), "no size written, nothing on it\n{s}");
+        // OK (Enter) closes it; the page keeps what was written, a line, not how to reload.
+        p.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &mut sel);
+        assert!(!p.modal());
         let b = drawn(&mut p, &mut Graphics::new(), 80, 16);
         let s = (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>()).collect::<Vec<_>>().join("\n");
-        assert!(s.lines().any(|l| l.contains("Written: …") && l.contains("/.config/ghostty/config")), "cut from the left, its name kept\n{s}");
-        assert!(s.contains(font::reload(Term::Ghostty)), "how to reload, whole\n{s}");
-        assert!(!s.contains(font::reload_size(Term::Ghostty)), "no size written, nothing on it\n{s}");
+        assert!(s.lines().any(|l| l.contains("Written: …") && l.contains("/.config/ghostty/config")), "{s}");
+        assert!(!squeeze(&s).contains(&squeeze(font::reload(Term::Ghostty))), "{s}");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_write_that_fails_part_way_says_what_it_wrote_in_its_popup() {
+        // Ghostty's font in config, its size in config.ghostty, whose backup cannot be made
+        // (a folder where its .bak goes).
+        let home = std::env::temp_dir().join(format!("termcode-fonts-partway-{}", std::process::id()));
+        let dir = home.join(".config/ghostty");
+        std::fs::create_dir_all(dir.join("config.ghostty.bak")).unwrap();
+        std::fs::write(dir.join("config"), "font-family = Alpha Mono\n").unwrap();
+        std::fs::write(dir.join("config.ghostty"), "font-size = 11\n").unwrap();
+        let fonts = ["Alpha Mono", "Beta Mono"].map(|f| Mono { family: f.into(), file: home.join("a.ttf"), index: 0, ours: false }).to_vec();
+        let h = home.to_string_lossy().into_owned();
+        let mut p = FontPage::new(fonts, Box::new(move |k: &str| match k {
+            "HOME" => Some(h.clone()),
+            "TERM_PROGRAM" => Some("ghostty".into()),
+            _ => None,
+        }));
+        // Beta Mono at 12 pt: Use, Write.
+        for (mut sel, k) in [(0, KeyCode::Right), (1, KeyCode::Right)] {
+            p.key(KeyEvent::new(k, KeyModifiers::NONE), &mut sel);
+        }
+        p.activate(2);
+        let mut sel = 2;
+        for k in [KeyCode::Right, KeyCode::Enter] {
+            p.key(KeyEvent::new(k, KeyModifiers::NONE), &mut sel);
+        }
+        assert_eq!(std::fs::read_to_string(dir.join("config")).unwrap(), "font-family = Beta Mono\n");
+        assert_eq!(std::fs::read_to_string(dir.join("config.ghostty")).unwrap(), "font-size = 11\n");
+        // Its popup: what was written, and why the rest was not, whole.
+        let s = popups(&mut p, 76, 20);
+        assert!(s.contains("Partly written"), "{s}");
+        assert!(squeeze(&s).contains(&squeeze("ghostty/config (the old one kept as config.bak).")), "{s}");
+        assert!(squeeze(&s).contains(&squeeze(&format!("Not written: {}: ", dir.join("config.ghostty").display()))), "{s}");
+        // Closed, the page says so too.
+        p.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &mut sel);
+        assert!(!p.modal() && p.note.starts_with("Not written: "), "{}", p.note);
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
