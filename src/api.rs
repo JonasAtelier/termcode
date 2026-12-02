@@ -1123,25 +1123,43 @@ this folder (or above it), else the only one running.
   termcode api command.run '{\"id\": \"view.toggleMinimap\"}'
   termcode api state.get '{\"path\": \"/ui/screen\"}'";
 
-/// `termcode api …`.
-pub fn cli(args: &[String]) -> Result<(), String> {
+/// What `termcode api ARGS` asks for, read without I/O (no termcode asked yet).
+#[derive(Debug, PartialEq)]
+enum CliArgs {
+    Help,
+    Skill,
+    Call { to: Option<String>, rest: Vec<String> },
+}
+
+fn cli_args(args: &[String]) -> Result<CliArgs, String> {
     let mut to = None;
     let mut rest = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match crate::parse::long_opt(a, &["--help", "--skill", "--to"])?.unwrap_or(a) {
-            "-h" | "--help" => {
-                println!("{CLI_HELP}");
-                return Ok(());
-            }
-            "--skill" => {
-                print!("{}", include_str!("../skills/termcode/SKILL.md"));
-                return Ok(());
-            }
+            "-h" | "--help" => return Ok(CliArgs::Help),
+            "--skill" => return Ok(CliArgs::Skill),
             "--to" => to = Some(it.next().ok_or("--to: a pid or a folder")?.clone()),
+            s if s.starts_with('-') => return Err(format!("unknown option {s:?}\n{CLI_HELP}")),
             _ => rest.push(a.clone()),
         }
     }
+    Ok(CliArgs::Call { to, rest })
+}
+
+/// `termcode api …`.
+pub fn cli(args: &[String]) -> Result<(), String> {
+    let (to, rest) = match cli_args(args)? {
+        CliArgs::Help => {
+            println!("{CLI_HELP}");
+            return Ok(());
+        }
+        CliArgs::Skill => {
+            print!("{}", include_str!("../skills/termcode/SKILL.md"));
+            return Ok(());
+        }
+        CliArgs::Call { to, rest } => (to, rest),
+    };
     let running = running();
     let [method, more @ ..] = rest.as_slice() else { return Err(CLI_HELP.into()) };
     if method == "ls" {
@@ -1296,6 +1314,17 @@ mod tests {
         assert!(parse_procargs(&buf[..2]).is_empty());
         #[cfg(target_os = "macos")]
         assert_eq!(cmdline(std::process::id() as i32).first(), std::env::args().next().as_ref());
+    }
+
+    #[test]
+    fn api_refuses_an_unknown_option_before_asking_any_termcode() {
+        let a = |v: &[&str]| cli_args(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        for bad in ["--help=x", "--bogus", "-x"] {
+            assert_eq!(a(&[bad]), Err(format!("unknown option {bad:?}\n{CLI_HELP}")));
+        }
+        assert_eq!(a(&["hello", "--bogus"]), Err(format!("unknown option \"--bogus\"\n{CLI_HELP}")), "after the method too");
+        assert_eq!((a(&["--he"]), a(&["--sk"]), a(&["-h"])), (Ok(CliArgs::Help), Ok(CliArgs::Skill), Ok(CliArgs::Help)), "abbreviated");
+        assert_eq!(a(&["--t", "-7", "hello", "{}"]), Ok(CliArgs::Call { to: Some("-7".into()), rest: vec!["hello".into(), "{}".into()] }), "a value is never an option");
     }
 
     #[test]

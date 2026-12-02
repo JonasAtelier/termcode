@@ -53,6 +53,8 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   more to answer, git paged with its own pager, and the window came up later anyway.
 - A headless termcode answers `ui.prompt`, `ui.input` and `ui.pick` at once with an
   error, as no one can answer them: they waited for their timeout (120 s).
+- `termcode api` refuses an option it does not know (`--help=x`, `--bogus`) with its usage:
+  it sent it to a running termcode as a method.
 
 ## [1.3.2] - 2026-11-27
 
