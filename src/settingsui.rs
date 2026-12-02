@@ -2666,7 +2666,8 @@ mod tests {
         assert_eq!(fs::read_to_string(&cfg).unwrap(), "font-size = 11\nfont-family = Font 04\n");
         assert_eq!(fs::read_to_string(home.join(".config/ghostty/config.bak")).unwrap(), was);
         let s = screen(&mut app, &mut t);
-        assert!(s.contains("reload Ghostty's config"), "{s}");
+        // (Its key on Linux; elsewhere, the action named.)
+        assert!(s.contains(crate::font::reload(crate::font::Term::Ghostty)), "{s}");
         // Now the terminal's font: marked so in the list, and Use says so.
         press(&mut app, KeyCode::Up);
         press(&mut app, KeyCode::Enter);

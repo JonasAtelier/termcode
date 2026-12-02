@@ -912,6 +912,16 @@ mod tests {
     }
 
     #[test]
+    fn how_to_reload_is_the_platform_s() {
+        let (g, k) = (reload(Term::Ghostty), reload(Term::Kitty));
+        if cfg!(target_os = "linux") {
+            assert!(g.contains("ctrl+shift+,") && k.contains("ctrl+shift+F5"), "{g} {k}");
+        } else {
+            assert!(g.contains("Ghostty's reload_config action") && k.contains("kitty's reload_config_file action"), "{g} {k}");
+        }
+    }
+
+    #[test]
     fn a_family_that_could_add_a_config_line_is_refused() {
         assert_eq!(safe("JetBrainsMono Nerd Font Mono"), Ok("JetBrainsMono Nerd Font Mono"));
         let long = "x".repeat(65);
