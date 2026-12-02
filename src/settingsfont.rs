@@ -9,7 +9,7 @@ use crate::theme::{icons, P};
 use crate::ui::kit::{self, Look};
 use crate::ui::{fill, fit, popup_block};
 use image::RgbaImage;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::prelude::*;
 use ratatui::widgets::{Clear, Paragraph};
 use std::path::PathBuf;
@@ -40,6 +40,8 @@ pub type Env = Box<dyn Fn(&str) -> Option<String>>;
 /// those found), the first one in view.
 struct List {
     query: String,
+    /// Its caret, as chars from the end (`kit::line_caret`).
+    back: usize,
     at: usize,
     off: usize,
 }
@@ -177,7 +179,7 @@ impl FontPage {
             return;
         }
         let at = self.sel.unwrap_or(0);
-        self.list = Some(List { query: String::new(), at, off: at.saturating_sub(ROWS - 1) });
+        self.list = Some(List { query: String::new(), back: 0, at, off: at.saturating_sub(ROWS - 1) });
     }
 
     /// Use: the change to the terminal's config worked out from it as it is now, to show
@@ -258,16 +260,12 @@ impl FontPage {
                         self.choose(i);
                     }
                 }
-                // Typing finds: the fonts holding the text, the first of them chosen.
-                KeyCode::Backspace => {
-                    l.query.pop();
-                    (l.at, l.off) = (0, 0);
+                // Typing finds (at the box's caret): the fonts holding the text, the first of them chosen.
+                _ => {
+                    if kit::line_key(&mut l.query, &mut l.back, k) == Some(true) {
+                        (l.at, l.off) = (0, 0);
+                    }
                 }
-                KeyCode::Char(c) if !k.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => {
-                    l.query.push(c);
-                    (l.at, l.off) = (0, 0);
-                }
-                _ => {}
             }
             return true;
         }
@@ -320,7 +318,7 @@ impl FontPage {
     /// Text pasted into the open list's box. False when it is closed.
     pub fn paste(&mut self, text: &str) -> bool {
         let Some(l) = self.list.as_mut() else { return false };
-        l.query.push_str(&text.replace(['\r', '\n'], " "));
+        l.query.insert_str(kit::line_caret(&l.query, l.back), &text.replace(['\r', '\n'], " "));
         (l.at, l.off) = (0, 0);
         true
     }
@@ -469,7 +467,7 @@ impl FontPage {
             }
             let Some(l) = self.list.as_mut() else { return };
             let count = format!("{} of {} ", found.len(), self.fonts.len());
-            let caret = kit::search_input(f, Rect::new(inner.x, inner.y, inner.width, 1), &l.query, "Type to find a font", true, &count, P.dim);
+            let caret = kit::search_input(f, Rect::new(inner.x, inner.y, inner.width, 1), &l.query, "Type to find a font", true, &count, P.dim, kit::line_caret(&l.query, l.back));
             crate::ui::caret((caret, inner.y));
             let view = usize::from(inner.height - 1).min(ROWS);
             l.at = l.at.min(found.len().saturating_sub(1));
@@ -720,5 +718,22 @@ mod tests {
         let a = p.ask.as_ref().expect("Use asks");
         assert!(a.path.starts_with(std::env::temp_dir().join(format!("termcode-fonts-home-{}", std::process::id()))), "{}", a.path.display());
         assert!(p.fonts.iter().all(|m| m.file.starts_with(std::env::temp_dir())));
+    }
+
+    #[test]
+    fn the_font_lists_box_moves_its_caret() {
+        let fonts = (0..3).map(|i| Mono { family: format!("Font {i}"), file: format!("/nonexistent/{i}.ttf").into(), index: 0, ours: false }).collect();
+        let mut p = FontPage::new(fonts, Box::new(|_: &str| None));
+        let mut sel = 0;
+        let mut key = |p: &mut FontPage, code, m| {
+            p.key(KeyEvent::new(code, m), &mut sel);
+        };
+        key(&mut p, KeyCode::Enter, KeyModifiers::NONE);
+        for (code, m) in [(KeyCode::Char('a'), KeyModifiers::NONE), (KeyCode::Char('b'), KeyModifiers::NONE), (KeyCode::Left, KeyModifiers::NONE), (KeyCode::Char('x'), KeyModifiers::NONE), (KeyCode::Home, KeyModifiers::NONE), (KeyCode::Char('y'), KeyModifiers::NONE), (KeyCode::End, KeyModifiers::NONE), (KeyCode::Left, KeyModifiers::CONTROL), (KeyCode::Char('z'), KeyModifiers::NONE)] {
+            key(&mut p, code, m);
+        }
+        assert_eq!(p.list.as_ref().map(|l| l.query.as_str()), Some("zyaxb"));
+        p.paste("Q");
+        assert_eq!(p.list.as_ref().map(|l| l.query.as_str()), Some("zQyaxb"), "a paste at the caret");
     }
 }

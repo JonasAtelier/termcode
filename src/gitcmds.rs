@@ -13,8 +13,8 @@ use crate::gitops::{self, BlameLine, ConflictRegion, Head, RefKind, StashOpts, S
 use crate::panel::{base, App, DiffDoc, Doc, Focus, PAct, Prompt, Side};
 use crate::scm::{ago, now, GitAct, Msg as ScmMsg};
 use crate::theme::{icons, Rgba, P};
-use crate::ui::{centered, fit, input, popup_block, right, row, sp, width};
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crate::ui::{centered, fit, input_marked, popup_block, right, row, sp, width};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::prelude::*;
 use ratatui::widgets::Clear;
 use std::collections::HashMap;
@@ -235,6 +235,8 @@ pub struct Item {
 pub struct Picker {
     pub title: String,
     pub query: String,
+    /// Its caret, as chars from the end (`kit::line_caret`).
+    pub back: usize,
     pub items: Vec<Item>,
     pub sel: usize,
     pub off: usize,
@@ -529,7 +531,7 @@ pub fn run_cmd(app: &mut App, c: GitCmd) {
 
 pub(crate) fn open_picker(app: &mut App, title: &str, items: Vec<Item>, input: Option<Input>) {
     app.gitui.card = None;
-    app.gitui.cmds.picker = Some(Picker { title: title.into(), query: String::new(), items, sel: 0, off: 0, input });
+    app.gitui.cmds.picker = Some(Picker { title: title.into(), query: String::new(), back: 0, items, sel: 0, off: 0, input });
 }
 
 fn ask(app: &mut App, title: &str, what: Input) {
@@ -717,7 +719,6 @@ pub(crate) fn pick(app: &mut App, i: usize) {
 }
 
 pub fn picker_key(app: &mut App, k: KeyEvent) {
-    let modded = k.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
     let Some(p) = app.gitui.cmds.picker.as_mut() else { return };
     let n = p.shown().len();
     match k.code {
@@ -728,21 +729,18 @@ pub fn picker_key(app: &mut App, k: KeyEvent) {
         }
         KeyCode::Up => p.sel = p.sel.saturating_sub(1),
         KeyCode::Down => p.sel = (p.sel + 1).min(n.saturating_sub(1)),
-        KeyCode::Backspace => {
-            p.query.pop();
-            p.sel = 0;
+        // The box's own keys, at its caret: an edit goes back to the first row.
+        _ => {
+            if crate::ui::kit::line_key(&mut p.query, &mut p.back, k) == Some(true) {
+                p.sel = 0;
+            }
         }
-        KeyCode::Char(c) if !modded => {
-            p.query.push(c);
-            p.sel = 0;
-        }
-        _ => {}
     }
 }
 
 pub fn picker_paste(app: &mut App, text: &str) {
     if let Some(p) = app.gitui.cmds.picker.as_mut() {
-        p.query.push_str(text.lines().next().unwrap_or(""));
+        p.query.insert_str(crate::ui::kit::line_caret(&p.query, p.back), text.lines().next().unwrap_or(""));
         p.sel = 0;
     }
 }
@@ -1150,8 +1148,8 @@ fn draw_picker(app: &mut App, f: &mut Frame, area: Rect) {
         f.buffer_mut().set_style(pop, Style::new().bg(P.quick_bg).fg(P.quick_fg));
         (Rect::new(pop.x + 1, pop.y, pop.width.saturating_sub(2), 1).intersection(pop), Rect::new(pop.x, pop.y + 1, pop.width, pop.height.saturating_sub(1)).intersection(pop))
     };
-    input(f, inp, &p.query, &p.title, true);
-    crate::ui::caret((inp.x + 1 + (p.query.width() as u16).min(inp.width.saturating_sub(2)), inp.y));
+    let cx = input_marked(f, inp, &p.query, &p.title, Some(P.focus_border), crate::ui::kit::line_caret(&p.query, p.back));
+    crate::ui::caret((cx, inp.y));
     let shown = p.shown();
     let lh = list.height.max(1) as usize;
     p.sel = p.sel.min(shown.len().saturating_sub(1));

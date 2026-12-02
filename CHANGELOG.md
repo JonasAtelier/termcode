@@ -62,6 +62,12 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
 - A GitHub repository page switched to another branch and back keeps only what the last
   fetch brought, its spinner turning until all of it came: a reply from before could land
   after a newer one and replace it, or stop the spinner early.
+- Every other one-line box moves its caret as Find's does (←/→, Ctrl+←/→, Home, End,
+  Delete, typing and a paste at the caret): the Search view's query, Quick Open and the
+  command palette, the git input and pick boxes (a branch's name, a stash's message, an
+  API client's `ui.input` and `ui.pick`), Settings' search, a quick key's command list, the
+  Fonts list, the terminal's Find, a log's filter, the + view's box and the STM32
+  Programmer's fields. Their caret only stayed at the end.
 - A GitHub repository page shows its folders, files, About, insights, branches and README
   pictures as soon as they come: with no key pressed and the mouse still, each waited up
   to 2 s (5 s headless) for the next look.

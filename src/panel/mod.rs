@@ -814,6 +814,8 @@ pub struct Prompt {
 
 pub struct Quick {
     pub query: String,
+    /// Its caret, as chars from the end (`kit::line_caret`).
+    pub back: usize,
     /// File paths, or command labels in the command palette.
     pub items: Vec<String>,
     pub sel: usize,
@@ -1397,6 +1399,8 @@ pub struct App {
     /// The whole Search query is selected (Ctrl+A, a double-click): copied by Ctrl+C,
     /// cut by Ctrl+X, replaced by typing or a paste.
     pub query_all: bool,
+    /// The Search query's caret, as chars from its end (`kit::line_caret`).
+    pub query_back: usize,
     /// Search toggles (Match Case, Whole Word, Regex); all off like VS Code.
     pub s_opts: (bool, bool, bool),
     pub hits: Vec<Hit>,
@@ -2248,6 +2252,7 @@ impl App {
             tree: Vec::new(),
             query: String::new(),
             query_all: false,
+            query_back: 0,
             s_opts: (false, false, false),
             hits: Vec::new(),
             search_closed: HashSet::new(),

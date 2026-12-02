@@ -52,7 +52,7 @@ pub(crate) mod pixels;
 pub(crate) mod panels;
 mod text;
 
-pub(crate) use kit::{section_head, popup_block, sash, scrollbar, slider_color, paint_slider, pill, round_ends, badge, input, select_all, input_marked};
+pub(crate) use kit::{section_head, popup_block, sash, scrollbar, slider_color, paint_slider, pill, round_ends, badge, select_all, input_marked};
 pub(crate) use diffs::*;
 use panels::*;
 use text::*;
@@ -738,7 +738,7 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
             fill(f, inp, P.input_bg);
             // A pill: its caps take the padding cells either end, so the text and the
             // toggles keep their columns; the card border and the caret show focus.
-            input(f, text, &app.query, "Search", focused && crate::theme::ascii());
+            let cx = input_marked(f, text, &app.query, "Search", (focused && crate::theme::ascii()).then_some(P.focus_border), kit::line_caret(&app.query, app.query_back));
             if focused && app.query_all {
                 select_all(f, text, &app.query);
             }
@@ -755,7 +755,6 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
                 tx += 2;
             }
             if focused && text.width > 1 {
-                let cx = text.x + 1 + (app.query.width() as u16).min(text.width.saturating_sub(2));
                 crate::ui::caret((cx, y));
             }
             // One sectionGap between the field and the results, which the summary heads.
@@ -2105,8 +2104,8 @@ fn quick(app: &mut App, f: &mut Frame, area: Rect, lay: Lay) {
     };
     let ph = if q.commands { "Type the name of a command to run" } else { "Search files by name (append : to go to a line or @ to go to a symbol)" };
     let goto = !q.commands && matches!(q.query.chars().next(), Some(':' | '@'));
-    input(f, inp, &q.query, ph, true);
-    crate::ui::caret((inp.x + 1 + (q.query.width() as u16).min(inp.width.saturating_sub(2)), inp.y));
+    let cx = input_marked(f, inp, &q.query, ph, Some(P.focus_border), kit::line_caret(&q.query, q.back));
+    crate::ui::caret((cx, inp.y));
     let lh = list.height.max(1) as usize;
     if q.sel < q.off {
         q.off = q.sel;

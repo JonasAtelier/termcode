@@ -302,8 +302,9 @@ pub(crate) fn radio_px(f: &mut Frame, r: Rect, on: bool) {
 
 /// A search field: the search icon, the query (its end in view) or the placeholder, `tail`
 /// at the right in `tail_fg` (a count), the focus mark at its left edge while `focused`.
-/// The caret's column.
-pub(crate) fn search_input(f: &mut Frame, r: Rect, text: &str, placeholder: &str, focused: bool, tail: &str, tail_fg: Color) -> u16 {
+/// The column of the caret at byte `caret` of `text`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn search_input(f: &mut Frame, r: Rect, text: &str, placeholder: &str, focused: bool, tail: &str, tail_fg: Color, caret: usize) -> u16 {
     let r = r.intersection(f.area());
     if r.is_empty() {
         return r.x;
@@ -314,13 +315,22 @@ pub(crate) fn search_input(f: &mut Frame, r: Rect, text: &str, placeholder: &str
     f.render_widget(Span::styled(icon, Style::new().fg(P.icon_fg)), Rect::new(r.x, r.y, iw.min(r.width), 1));
     let tr = Rect::new(r.x + iw.min(r.width), r.y, r.width.saturating_sub(iw + tw), 1);
     let room = tr.width as usize;
-    let (shown, fg) = if text.is_empty() { (fit(placeholder, room), P.placeholder) } else { (fit_left(text, room), P.input_fg) };
+    // The caret in view: the text from its start while the caret fits, else ending at it.
+    let before = &text[..caret];
+    let (shown, fg) = if text.is_empty() {
+        (fit(placeholder, room), P.placeholder)
+    } else if before.width() >= room {
+        (fit_left(before, room), P.input_fg)
+    } else {
+        (fit(text, room), P.input_fg)
+    };
+    let x = if before.width() >= room { shown.width() } else { before.width() };
     f.render_widget(Span::styled(shown, Style::new().fg(fg)), tr);
     f.render_widget(Span::styled(fit(tail, tw as usize), Style::new().fg(tail_fg)), Rect::new(r.right() - tw, r.y, tw, 1));
     if focused {
         f.buffer_mut()[(r.x, r.y)].set_symbol(if crate::theme::ascii() { "|" } else { "▎" }).set_fg(P.focus_border);
     }
-    tr.x + (text.width() as u16).min(tr.width)
+    tr.x + (x as u16).min(tr.width)
 }
 
 /// An icon button that cannot be used now: dim, no click.

@@ -15,7 +15,7 @@ use crate::panel::{App, Focus, PAct, Prompt};
 use crate::theme::{icons, P};
 use crate::ui::kit::{self, Look};
 use crate::ui::{fill, fit, row};
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -284,6 +284,8 @@ pub struct Programmer {
     job: Option<Job>,
     /// A field edited on the page: which, and what is typed so far (it starts empty).
     pub editing: Option<(Field, String)>,
+    /// Its caret, as chars from the end (`kit::line_caret`).
+    pub editing_back: usize,
     /// Why the last value typed in a field was refused (red, under it).
     pub field_err: Option<(Field, String)>,
     /// The last job: whether it worked, and how it ended.
@@ -347,6 +349,7 @@ impl Default for Programmer {
             sectors: String::new(),
             job: None,
             editing: None,
+            editing_back: 0,
             field_err: None,
             last: None,
             last_op: None,
@@ -1529,7 +1532,7 @@ pub fn paste(app: &mut App, text: &str) -> bool {
         return false;
     }
     let Some((_, t)) = app.prog.editing.as_mut() else { return false };
-    t.push_str(text.lines().next().unwrap_or("").trim());
+    t.insert_str(crate::ui::kit::line_caret(t, app.prog.editing_back), text.lines().next().unwrap_or("").trim());
     true
 }
 
@@ -1540,17 +1543,15 @@ pub fn page_key(app: &mut App, k: KeyEvent) -> bool {
         return false;
     }
     if let Some((_, t)) = app.prog.editing.as_mut() {
-        let ctrl = k.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
         match k.code {
-            KeyCode::Char(c) if !ctrl => t.push(c),
-            KeyCode::Backspace => {
-                t.pop();
-            }
             KeyCode::Enter => {
                 commit(app, true);
             }
             KeyCode::Esc => (app.prog.editing, app.prog.field_err) = (None, None),
-            _ => {}
+            // The field's own keys, at its caret.
+            _ => {
+                crate::ui::kit::line_key(t, &mut app.prog.editing_back, k);
+            }
         }
         return true;
     }
@@ -2130,6 +2131,23 @@ mod tests {
         assert!(!app.groups.iter().any(|g| g.tabs.iter().any(|t| t.key == KEY)), "no page");
         command(&mut app, Op::Connect);
         assert!(app.prog.job.is_none() && app.side == Side::PROGRAMMER);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_field_typed_in_moves_its_caret() {
+        let (mut app, mut t, dir) = setup("caret");
+        app.show_side(Side::PROGRAMMER, false);
+        settle(&mut app);
+        press(&mut app, &mut t, "Memory");
+        press(&mut app, &mut t, "0x00000400");
+        let keys = [(KeyCode::Char('4'), KeyModifiers::NONE), (KeyCode::Char('0'), KeyModifiers::NONE), (KeyCode::Home, KeyModifiers::NONE), (KeyCode::Char('x'), KeyModifiers::NONE), (KeyCode::Left, KeyModifiers::NONE), (KeyCode::Char('0'), KeyModifiers::NONE), (KeyCode::End, KeyModifiers::NONE), (KeyCode::Left, KeyModifiers::NONE), (KeyCode::Delete, KeyModifiers::NONE)];
+        for (code, m) in keys {
+            app.on_key(KeyEvent::new(code, m));
+        }
+        assert_eq!(app.prog.editing.as_ref().map(|e| e.1.as_str()), Some("0x4"));
+        app.paste_text("2");
+        assert_eq!(app.prog.editing.as_ref().map(|e| e.1.as_str()), Some("0x42"), "a paste at the caret");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

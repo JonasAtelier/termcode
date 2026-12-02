@@ -197,7 +197,7 @@ pub(super) fn terminal_panel(app: &mut App, f: &mut Frame, r: Rect) {
         let fr = Rect::new(inner.right() - w, inner.y, w, 1);
         let tail = format!("  {count}  ↑↓ Esc ");
         let tail_fg = if fd.count.1 == 0 && !fd.query.is_empty() { P.error_fg } else { P.dim };
-        let caret = crate::ui::kit::search_input(f, fr, &fd.query, "Find", focused, &tail, tail_fg);
+        let caret = crate::ui::kit::search_input(f, fr, &fd.query, "Find", focused, &tail, tail_fg, crate::ui::kit::line_caret(&fd.query, fd.back));
         if focused {
             crate::ui::caret((caret, fr.y));
         }

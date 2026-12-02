@@ -84,10 +84,10 @@ pub(super) fn field(app: &mut App, f: &mut Frame, b: Rect, (x, y): (u16, u16), w
             _ => None,
         };
         if let Some(t) = &typing {
-            // Typing shows: the field's mark in the focus colour, the caret after the text.
-            kit::input(f, r, t, placeholder, true);
+            // Typing shows: the field's mark in the focus colour, the caret where it is.
+            let cx = kit::input_marked(f, r, t, placeholder, Some(P.focus_border), kit::line_caret(t, app.prog.editing_back));
             if app.focus == Focus::Editor {
-                crate::ui::caret((r.x + 1 + (t.width() as u16).min(r.width.saturating_sub(2)), r.y));
+                crate::ui::caret((cx, r.y));
             }
         } else {
             kit::input(f, r, text, placeholder, false);

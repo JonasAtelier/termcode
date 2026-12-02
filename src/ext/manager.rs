@@ -8,9 +8,8 @@ use super::process::{draw_rows, root, Cell, Ext, Manifest, Row, Shared, Slot, MA
 use super::{Ops, DRIVERS, EXTENSIONS};
 use crate::panel::{App, Focus, PAct, Prompt, Side};
 use crate::theme::P;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
-use ratatui::text::Span;
 use ratatui::Frame;
 use std::sync::mpsc::TryRecvError;
 
@@ -124,10 +123,11 @@ fn draw(app: &mut App, f: &mut Frame, r: Rect) {
     let inp = Rect::new(r.x, r.y, r.width, 1.min(r.height));
     crate::ui::fill(f, inp, P.input_bg);
     let typing = app.exts.typing && focused;
-    crate::ui::input(f, inp, &app.exts.input, "Search, or a git URL / folder", typing && crate::theme::ascii());
+    let at = crate::ui::kit::line_caret(&app.exts.input, app.exts.input_back);
+    let cx = crate::ui::input_marked(f, inp, &app.exts.input, "Search, or a git URL / folder", (typing && crate::theme::ascii()).then_some(P.focus_border), at);
     crate::ui::round_ends(f, inp, P.input_bg, P.sidebar_bg);
     if typing && inp.width > 2 {
-        crate::ui::caret((inp.x + 1 + (Span::raw(app.exts.input.as_str()).width() as u16).min(inp.width - 2), inp.y));
+        crate::ui::caret((cx, inp.y));
     }
     app.exts.hits.push(super::process::Hit { r: inp, ext: MANAGER, slot: Slot::Left, sec: 0, action: "type".into() });
     let gap = 1 + app.settings.spacing.section_gap;
@@ -303,7 +303,7 @@ pub(super) fn action(app: &mut App, action: &str) {
         "type" => app.focus = Focus::Side,
         "install" => install(app),
         "get" if id == "xcomm" => {
-            app.exts.input = crate::rpc::XCOMM.to_string();
+            (app.exts.input, app.exts.input_back) = (crate::rpc::XCOMM.to_string(), 0);
             install(app);
         }
         "fold" => {
@@ -360,14 +360,11 @@ fn takes(app: &mut App, k: KeyEvent) -> bool {
         return false;
     }
     match k.code {
-        KeyCode::Char(c) if !k.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => app.exts.input.push(c),
-        KeyCode::Backspace => {
-            app.exts.input.pop();
-        }
         KeyCode::Enter if is_source(app.exts.input.trim()) => install(app),
         KeyCode::Enter => app.exts.typing = false,
         KeyCode::Esc => app.exts.typing = false,
-        _ => return false,
+        // The box's own keys, at its caret.
+        _ => return crate::ui::kit::line_key(&mut app.exts.input, &mut app.exts.input_back, k).is_some(),
     }
     true
 }
@@ -376,7 +373,8 @@ fn paste(app: &mut App, t: &str) -> bool {
     if !app.exts.typing || app.focus != Focus::Side || app.side != Side::View(EXTENSIONS) {
         return false;
     }
-    app.exts.input.push_str(t.lines().next().unwrap_or("").trim());
+    let at = crate::ui::kit::line_caret(&app.exts.input, app.exts.input_back);
+    app.exts.input.insert_str(at, t.lines().next().unwrap_or("").trim());
     true
 }
 
@@ -562,6 +560,7 @@ fn progress_line(app: &App) -> Option<String> {
 mod tests {
     use super::*;
     use ratatui::backend::TestBackend;
+    use ratatui::crossterm::event::KeyModifiers;
 
     fn frame(app: &mut App) {
         let mut t = ratatui::Terminal::new(TestBackend::new(140, 50)).unwrap();
@@ -669,6 +668,23 @@ mod tests {
         }
         assert!(app.exts.list.is_empty() && !d.join("root/mgr-demo").exists());
         assert!(app.msg.starts_with("Uninstalled Demo · ██████████ 100%"), "{}", app.msg);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_plus_views_box_moves_its_caret() {
+        let d = std::env::temp_dir().join(format!("termcode-ext-caret-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let mut app = App::new(d.clone(), None);
+        app.show_side(Side::View(EXTENSIONS), false);
+        action(&mut app, "type");
+        let keys = [(KeyCode::Char('a'), KeyModifiers::NONE), (KeyCode::Char('b'), KeyModifiers::NONE), (KeyCode::Left, KeyModifiers::NONE), (KeyCode::Char('x'), KeyModifiers::NONE), (KeyCode::Home, KeyModifiers::NONE), (KeyCode::Char('y'), KeyModifiers::NONE), (KeyCode::End, KeyModifiers::NONE), (KeyCode::Left, KeyModifiers::CONTROL), (KeyCode::Char('z'), KeyModifiers::NONE)];
+        for (code, m) in keys {
+            assert!(takes(&mut app, KeyEvent::new(code, m)), "{code:?} is the box's");
+        }
+        assert_eq!(app.exts.input, "zyaxb");
+        assert!(paste(&mut app, "Q"));
+        assert_eq!(app.exts.input, "zQyaxb", "a paste at the caret");
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

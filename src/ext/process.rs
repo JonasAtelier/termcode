@@ -440,6 +440,8 @@ pub struct Exts {
     /// The Extensions view: what is typed to install, typing, a fetch running, one fetched
     /// waiting for the user's yes.
     pub(super) input: String,
+    /// Its caret, as chars from the end (`kit::line_caret`).
+    pub(super) input_back: usize,
     pub(super) typing: bool,
     pub(super) job: Option<std::sync::mpsc::Receiver<Result<super::install::Fetched, String>>>,
     pub(super) pending: Option<super::install::Fetched>,

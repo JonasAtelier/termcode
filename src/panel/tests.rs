@@ -8419,3 +8419,66 @@ fn a_click_on_or_beside_a_change_mark_on_the_diffs_scrollbar_goes_to_that_change
     mouse(&mut app, MouseEventKind::Up(MouseButton::Left), sb.track.x, sb.track.y + sb.slider.0);
     let _ = fs::remove_dir_all(&d);
 }
+
+/// "ab", ←, "x", Home, "y", End, Ctrl+←, "z": "zyaxb" in a box that moves its caret.
+fn caret_edit(app: &mut App) {
+    typ(app, "ab");
+    key(app, KeyCode::Left, KeyModifiers::NONE);
+    typ(app, "x");
+    key(app, KeyCode::Home, KeyModifiers::NONE);
+    typ(app, "y");
+    key(app, KeyCode::End, KeyModifiers::NONE);
+    key(app, KeyCode::Left, KeyModifiers::CONTROL);
+    typ(app, "z");
+}
+
+#[test]
+fn search_quick_open_a_git_input_and_the_terminals_find_move_their_caret() {
+    let root = repo("inputs-caret");
+    let mut app = App::new(root.clone(), None);
+    let mut t = Terminal::new(TestBackend::new(110, 20)).unwrap();
+    app.show_side(Side::SEARCH, true);
+    caret_edit(&mut app);
+    assert_eq!(app.query, "zyaxb", "Search");
+    screen(&mut app, &mut t);
+    let r = app.ui.side_input;
+    assert_eq!(t.get_cursor_position().unwrap(), Position::new(r.x + 2, r.y), "the terminal cursor after the z");
+    key(&mut app, KeyCode::Char('p'), KeyModifiers::CONTROL);
+    caret_edit(&mut app);
+    assert_eq!(app.quick.as_ref().unwrap().query, "zyaxb", "Quick Open");
+    key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    crate::gitcmds::run_cmd(&mut app, crate::gitcmds::GitCmd::CreateBranch);
+    caret_edit(&mut app);
+    assert_eq!(app.gitui.cmds.picker.as_ref().unwrap().query, "zyaxb", "a git input box (ui.input's, ui.pick's)");
+    key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    (app.term_find, app.focus) = (Some(crate::term::TermFind::default()), Focus::Term);
+    caret_edit(&mut app);
+    assert_eq!(app.term_find.as_ref().unwrap().query, "zyaxb", "the terminal's find");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_logs_filter_box_moves_its_caret() {
+    let root = repo("log-caret");
+    fs::write(root.join("app.log"), "INFO one\nINFO two\n").unwrap();
+    let mut app = App::new(root.clone(), None);
+    let mut t = Terminal::new(TestBackend::new(120, 24)).unwrap();
+    app.open_file(0, "app.log", false);
+    (app.focus, app.side_visible) = (Focus::Editor, false);
+    screen(&mut app, &mut t);
+    let r = app.ui.md_btns.iter().find(|b| b.2).unwrap().0;
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), r.x + 1, r.y);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), r.x + 1, r.y);
+    for _ in 0..200 {
+        crate::logview::tick(&mut app);
+        if screen(&mut app, &mut t).contains("Filter (/)") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    key(&mut app, KeyCode::Char('/'), KeyModifiers::NONE);
+    caret_edit(&mut app);
+    let s = screen(&mut app, &mut t);
+    assert!(s.contains(" zyaxb "), "{s}");
+    let _ = fs::remove_dir_all(&root);
+}

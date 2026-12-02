@@ -21,12 +21,12 @@ impl App {
             self.files.dedup();
         }
         let items = filter(&self.files, "");
-        self.quick = Some(Quick { query: String::new(), items, sel: 0, off: 0, commands: false, goto: Vec::new() });
+        self.quick = Some(Quick { query: String::new(), back: 0, items, sel: 0, off: 0, commands: false, goto: Vec::new() });
     }
 
     pub(crate) fn open_palette(&mut self) {
         let items = filter_commands_recent("", &self.recent_cmds, &crate::ext::command_titles(self));
-        self.quick = Some(Quick { query: String::new(), items, sel: 0, off: 0, commands: true, goto: Vec::new() });
+        self.quick = Some(Quick { query: String::new(), back: 0, items, sel: 0, off: 0, commands: true, goto: Vec::new() });
     }
 
     /// Quick Open already typed `prefix`: `:` Go to Line, `@` Go to Symbol.
@@ -125,7 +125,7 @@ impl App {
         }
     }
 
-    pub(super) fn quick_key(&mut self, k: KeyEvent, modded: bool) {
+    pub(super) fn quick_key(&mut self, k: KeyEvent) {
         let Some(q) = self.quick.as_mut() else { return };
         match k.code {
             KeyCode::Esc => self.quick = None,
@@ -135,21 +135,22 @@ impl App {
             }
             KeyCode::Up => q.sel = q.sel.saturating_sub(1),
             KeyCode::Down => q.sel = (q.sel + 1).min(q.items.len().saturating_sub(1)),
-            KeyCode::Backspace | KeyCode::Char(_) => {
-                match k.code {
-                    KeyCode::Char(c) if !modded => q.query.push(c),
-                    KeyCode::Backspace => {
-                        q.query.pop();
-                    }
-                    _ => return,
-                }
-                let (query, commands) = (q.query.clone(), q.commands);
-                let (items, goto) = if commands { (filter_commands_recent(&query, &self.recent_cmds, &crate::ext::command_titles(self)), Vec::new()) } else { self.quick_rows(&query) };
-                if let Some(q) = self.quick.as_mut() {
-                    (q.items, q.goto, q.sel) = (items, goto, 0);
+            // The query's own keys, at its caret: an edit finds again.
+            _ => {
+                if crate::ui::kit::line_key(&mut q.query, &mut q.back, k) == Some(true) {
+                    self.quick_refilter();
                 }
             }
-            _ => {}
+        }
+    }
+
+    /// The rows for the query as it is now, the first chosen.
+    pub(super) fn quick_refilter(&mut self) {
+        let Some(q) = self.quick.as_ref() else { return };
+        let (query, commands) = (q.query.clone(), q.commands);
+        let (items, goto) = if commands { (filter_commands_recent(&query, &self.recent_cmds, &crate::ext::command_titles(self)), Vec::new()) } else { self.quick_rows(&query) };
+        if let Some(q) = self.quick.as_mut() {
+            (q.items, q.goto, q.sel) = (items, goto, 0);
         }
     }
 }

@@ -32,7 +32,7 @@ impl App {
             return self.rename_key(k);
         }
         if self.quick.is_some() {
-            return self.quick_key(k, ctrl || alt);
+            return self.quick_key(k);
         }
         if self.gitui.dlg.is_some() {
             return crate::commitdlg::key(self, k);
@@ -158,7 +158,7 @@ impl App {
                 let seed = self.active_selection().filter(|s| !s.is_empty() && !s.contains('\n'));
                 self.show_side(Side::SEARCH, true);
                 if let Some(s) = seed {
-                    self.query = s;
+                    (self.query, self.query_back) = (s, 0);
                 }
                 return;
             }
@@ -383,7 +383,7 @@ impl App {
             all
         };
         match k.code {
-            KeyCode::Char('a') if ctrl => self.query_all = true,
+            KeyCode::Char('a') if ctrl => (self.query_all, self.query_back) = (true, 0),
             // Nothing selected: Ctrl+C still takes the whole query (as a rename's name).
             KeyCode::Char('c') if ctrl && !self.query.is_empty() => {
                 self.query_all = all;
@@ -413,17 +413,15 @@ impl App {
                 self.msg = "search cancelled".into();
             }
             KeyCode::Esc | KeyCode::Down => self.focus = Focus::Side,
-            KeyCode::Backspace => {
-                if self.query.pop().is_some() {
+            // The query's own keys, at its caret.
+            _ => {
+                if matches!(k.code, KeyCode::Char(_)) && !ctrl && !alt {
+                    take(self);
+                }
+                if crate::ui::kit::line_key(&mut self.query, &mut self.query_back, k) == Some(true) {
                     self.search_on_type();
                 }
             }
-            KeyCode::Char(c) if !ctrl && !alt => {
-                take(self);
-                self.query.push(c);
-                self.search_on_type();
-            }
-            _ => {}
         }
     }
 
@@ -824,9 +822,9 @@ impl App {
         match self.focus {
             Focus::SearchInput => {
                 if std::mem::take(&mut self.query_all) {
-                    self.query.clear();
+                    (self.query, self.query_back) = (String::new(), 0);
                 }
-                self.query.push_str(&text.replace(['\r', '\n'], " "));
+                self.query.insert_str(crate::ui::kit::line_caret(&self.query, self.query_back), &text.replace(['\r', '\n'], " "));
                 self.search_on_type();
             }
             Focus::Find => {

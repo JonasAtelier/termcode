@@ -596,6 +596,8 @@ pub fn toggle_key(k: &KeyEvent) -> bool {
 #[derive(Default)]
 pub struct TermFind {
     pub query: String,
+    /// Its caret, as chars from the end (`kit::line_caret`).
+    pub back: usize,
     pub at: Option<(usize, usize, usize)>,
     /// The match shown's place among them all, and how many there are.
     pub count: (usize, usize),
@@ -806,28 +808,24 @@ impl App {
             KeyCode::Enter => self.term_find_step(!k.modifiers.contains(KeyModifiers::SHIFT)),
             KeyCode::Up => self.term_find_step(true),
             KeyCode::Down => self.term_find_step(false),
-            KeyCode::Backspace => {
-                f.query.pop();
-                f.at = None;
-                self.term_find_step(true);
-            }
             KeyCode::Char('v' | 'V') if ctrl => {
                 let t = crate::panel::clipboard_get().unwrap_or_else(|| self.clip.clone());
                 self.term_find_paste(&t);
             }
-            KeyCode::Char(c) if !ctrl => {
-                f.query.push(c);
-                f.at = None;
-                self.term_find_step(true);
+            // The box's own keys, at its caret: an edit finds again.
+            _ => {
+                if crate::ui::kit::line_key(&mut f.query, &mut f.back, k) == Some(true) {
+                    f.at = None;
+                    self.term_find_step(true);
+                }
             }
-            _ => {}
         }
     }
 
     /// A paste into the find box (its first line).
     pub fn term_find_paste(&mut self, s: &str) {
         let Some(f) = self.term_find.as_mut() else { return };
-        f.query.push_str(s.lines().next().unwrap_or(""));
+        f.query.insert_str(crate::ui::kit::line_caret(&f.query, f.back), s.lines().next().unwrap_or(""));
         f.at = None;
         self.term_find_step(true);
     }

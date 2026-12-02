@@ -331,6 +331,8 @@ struct Board {
 /// The commands a key can run: the text typed to find one, the one chosen.
 struct Pick {
     query: String,
+    /// Its caret, as chars from the end (`kit::line_caret`).
+    back: usize,
     at: usize,
 }
 
@@ -417,6 +419,8 @@ pub struct Dialog {
     palette: Option<(Map<String, Value>, Result<crate::theme::Pal, String>)>,
     /// The search box's text: the list shows the settings it finds in every category.
     query: String,
+    /// Its caret, as chars from the end (`kit::line_caret`).
+    query_back: usize,
     /// The quick keys' keyboard while it has the keys (the arrows choose a key).
     board: Option<Board>,
     /// The Fonts page, made when it first shows.
@@ -470,6 +474,7 @@ pub fn open(app: &mut App) {
                 graphics: crate::settingsgraphics::Graphics::new(),
                 palette: None,
                 query: String::new(),
+                query_back: 0,
                 board: None,
                 fonts: None,
             });
@@ -765,13 +770,14 @@ impl Dialog {
     /// empties it (then closes, as Esc does).
     fn search_key(&mut self, k: KeyEvent) -> bool {
         match k.code {
-            KeyCode::Char(c) if !k.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => self.query.push(c),
-            KeyCode::Backspace => {
-                self.query.pop();
-            }
             KeyCode::Down | KeyCode::Enter if !self.rows().is_empty() => self.focus = Focus::Fields,
             KeyCode::Esc if !self.query.is_empty() => self.query.clear(),
-            _ => return false,
+            // The box's own keys, at its caret: only an edit starts the list again.
+            _ => match crate::ui::kit::line_key(&mut self.query, &mut self.query_back, k) {
+                None => return false,
+                Some(false) => return true,
+                Some(true) => {}
+            },
         }
         (self.selected, self.scroll) = (0, 0);
         true
@@ -960,7 +966,7 @@ impl Dialog {
         let cur = self.quick().into_iter().find(|(c, _)| *c == sel).map(|(_, n)| n).unwrap_or_default();
         let at = pick_items("").iter().position(|i| *i == cur).unwrap_or(0);
         if let Some(b) = self.board.as_mut() {
-            b.pick = Some(Pick { query: String::new(), at });
+            b.pick = Some(Pick { query: String::new(), back: 0, at });
         }
     }
 
@@ -1000,18 +1006,12 @@ impl Dialog {
                     b.pick = None;
                     self.bind(sel, &cmd);
                 }
-                KeyCode::Backspace | KeyCode::Char(_) => {
-                    match k.code {
-                        KeyCode::Char(c) if plain => p.query.push(c),
-                        KeyCode::Backspace => {
-                            p.query.pop();
-                        }
-                        _ => return,
+                // The box's own keys, at its caret: an edit goes to the best match, past "none".
+                _ => {
+                    if crate::ui::kit::line_key(&mut p.query, &mut p.back, k) == Some(true) {
+                        p.at = usize::from(!p.query.is_empty() && pick_items(&p.query).len() > 1);
                     }
-                    // Typing goes to the best match, past "none".
-                    p.at = usize::from(!p.query.is_empty() && pick_items(&p.query).len() > 1);
                 }
-                _ => {}
             }
             return;
         }
@@ -1389,7 +1389,7 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     let searching = d.focus == Focus::Search;
     f.render_widget(Clear, sr);
     let count = if d.query.is_empty() { String::new() } else { format!("{} found ", rows.len()) };
-    let caret = crate::ui::kit::search_input(f, sr, &d.query, "Search settings  (Ctrl+F)", searching, &count, P.dim);
+    let caret = crate::ui::kit::search_input(f, sr, &d.query, "Search settings  (Ctrl+F)", searching, &count, P.dim, crate::ui::kit::line_caret(&d.query, d.query_back));
     crate::ui::pixels::round_box(f, sr, P.widget_bg);
     if searching {
         crate::ui::caret((caret, sr.y));
@@ -1815,7 +1815,7 @@ fn draw_keyboard(d: &mut Dialog, f: &mut Frame, at: Rect, hover: Option<Position
 /// The chosen key's command list, under the keyboard `frame`: a box to find a command,
 /// "none", then the commands; the key's own marked.
 fn draw_pick(d: &mut Dialog, f: &mut Frame, frame: Rect, dlg: Rect) {
-    let Some((sel, query, at)) = d.board.as_ref().and_then(|b| b.pick.as_ref().map(|p| (b.sel, p.query.clone(), p.at))) else { return };
+    let Some((sel, query, at, back)) = d.board.as_ref().and_then(|b| b.pick.as_ref().map(|p| (b.sel, p.query.clone(), p.at, p.back))) else { return };
     let Some(kr) = d.hits.keys.iter().find(|k| k.1 == sel).map(|k| k.0) else { return };
     let st = Style::new().fg(P.widget_fg).bg(P.widget_bg);
     let items = pick_items(&query);
@@ -1843,7 +1843,7 @@ fn draw_pick(d: &mut Dialog, f: &mut Frame, frame: Rect, dlg: Rect) {
         return;
     }
     let input = Rect::new(inner.x, inner.y, inner.width, 1);
-    let caret = crate::ui::kit::search_input(f, input, &query, "Type to find a command", true, "", P.dim);
+    let caret = crate::ui::kit::search_input(f, input, &query, "Type to find a command", true, "", P.dim, crate::ui::kit::line_caret(&query, back));
     crate::ui::caret((caret, input.y));
     let list = Rect::new(inner.x, inner.y + 2, inner.width, inner.height - 2);
     let cur = d.quick().into_iter().find(|(c, _)| *c == sel).map(|(_, n)| n).unwrap_or_default();
@@ -2981,6 +2981,34 @@ mod tests {
         assert!(app.settings.prefix_keys.contains(&(c, "View: Toggle Word Wrap".into())));
         let saved = settings::parse_jsonc(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved.get(QUICK), Some(&serde_json::json!({"q": "View: Toggle Word Wrap"})));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_search_box_and_a_quick_keys_list_move_their_caret() {
+        let (mut app, _t, path) = setup("caret");
+        // "ab", ←, "x", Home, "y", End, Ctrl+←, "z": "zyaxb".
+        let edit = |app: &mut App| {
+            "ab".chars().for_each(|c| press(app, KeyCode::Char(c)));
+            press(app, KeyCode::Left);
+            press(app, KeyCode::Char('x'));
+            press(app, KeyCode::Home);
+            press(app, KeyCode::Char('y'));
+            press(app, KeyCode::End);
+            app.on_key(KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
+            press(app, KeyCode::Char('z'));
+        };
+        search(&mut app, "");
+        edit(&mut app);
+        assert_eq!(app.settings_dlg.as_ref().unwrap().query, "zyaxb", "Settings' search");
+        press(&mut app, KeyCode::Esc);
+        search(&mut app, "Quick keys");
+        for _ in 0..3 {
+            press(&mut app, KeyCode::Enter); // the row, its keyboard, the key's list
+        }
+        edit(&mut app);
+        let d = app.settings_dlg.as_ref().unwrap();
+        assert_eq!(d.board.as_ref().and_then(|b| b.pick.as_ref()).map(|p| p.query.as_str()), Some("zyaxb"), "a quick key's list");
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }
