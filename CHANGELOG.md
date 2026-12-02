@@ -82,6 +82,8 @@ version (0.2.0) adds features or changes settings or keys, and a new PATCH versi
   it sent it to a running termcode as a method.
 - In Settings, when the search finds nothing, ↑ and ↓ on the categories go to the one before
   and the next again (the search let go, as when it finds some): they did nothing.
+- A paste goes into Settings' search box and a quick key's command list: its first line, at
+  the caret, and the list finds again. It was dropped.
 - A picture or a PDF, a PDF's pages and Find's words no longer wait for the loop's next look
   once ready: with no key pressed and the mouse still, it came up to 2 s (5 s headless) later.
 - A paste goes into Quick Open (Ctrl+P) and the command palette (F1): its first line, at the

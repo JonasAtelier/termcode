@@ -1086,7 +1086,20 @@ impl Dialog {
         if self.fonts_page() && self.fonts.as_mut().is_some_and(|p| p.paste(text)) {
             return;
         }
+        // A quick key's list, else (no field edited) the search box: the first line, at the caret.
+        let line = text.lines().next().unwrap_or("");
+        if let Some(b) = self.board.as_mut() {
+            if let Some(p) = b.pick.as_mut() {
+                p.query.insert_str(crate::ui::kit::line_caret(&p.query, p.back), line);
+                p.at = usize::from(!p.query.is_empty() && pick_items(&p.query).len() > 1);
+            }
+            return;
+        }
         let Some(e) = self.edit.as_mut() else {
+            if self.focus == Focus::Search {
+                self.query.insert_str(crate::ui::kit::line_caret(&self.query, self.query_back), line);
+                (self.selected, self.scroll) = (0, 0);
+            }
             return;
         };
         if e.text.len().saturating_add(text.len()) > crate::editor::MAX_BYTES as usize {
@@ -2142,6 +2155,26 @@ mod tests {
         let cr = dlg(&app).hits.categories.iter().find(|c| c.1 == 2).unwrap().0;
         tap(&mut app, cr);
         assert_eq!((dlg(&app).category, dlg(&app).query.as_str()), (2, ""));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_paste_goes_into_the_search_box_and_a_quick_keys_list_at_the_caret() {
+        let (mut app, _t, path) = setup("paste");
+        search(&mut app, "ab");
+        press(&mut app, KeyCode::Left);
+        app.paste_text("X\nnot this line");
+        assert_eq!(app.settings_dlg.as_ref().unwrap().query, "aXb", "Settings' search: its first line, at the caret");
+        press(&mut app, KeyCode::Esc);
+        search(&mut app, "Quick keys");
+        for _ in 0..3 {
+            press(&mut app, KeyCode::Enter); // the row, its keyboard, the key's list
+        }
+        app.paste_text("word wrap");
+        let d = app.settings_dlg.as_ref().unwrap();
+        let p = d.board.as_ref().and_then(|b| b.pick.as_ref()).expect("the key's list");
+        assert_eq!(p.query, "word wrap", "a quick key's list");
+        assert_eq!(pick_items(&p.query).get(p.at).map(String::as_str), Some("View: Toggle Word Wrap"), "and it finds, as typing does");
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
