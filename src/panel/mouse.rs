@@ -68,12 +68,7 @@ impl App {
                 let released = matches!(self.drag, Drag::Close);
                 if released { self.drag = Drag::None; }
                 let old = self.hover.replace(p);
-                let redraw = if hover_keyed() {
-                    old.map(|q| self.hover_key(q)) != Some(self.hover_key(p))
-                } else {
-                    let watched = |q: Position| self.hover_key(q) != HoverKey::default();
-                    old != Some(p) && (watched(p) || old.is_some_and(watched))
-                };
+                let redraw = old.map(|q| self.hover_key(q)) != Some(self.hover_key(p));
                 let tip = self.track_tip(p);
                 return crate::scm::moved(self, p) || redraw || released || tip;
             }

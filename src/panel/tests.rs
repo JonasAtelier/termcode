@@ -4158,7 +4158,7 @@ fn frame_time_with_big_lists() {
     frame(&mut app, "Search, 500 files x 10 hits, off 5400");
 }
 
-// ---- perf batch 2: coalescing, hover keys, the frame cap, async status --------
+// ---- event batching: coalescing, hover keys, the frame cap, async status --------
 
 fn mev(kind: MouseEventKind, x: u16, y: u16) -> Event {
     Event::Mouse(MouseEvent { kind, column: x, row: y, modifiers: KeyModifiers::NONE })
@@ -4268,10 +4268,6 @@ fn motion_redraws_only_when_the_hover_target_changes() {
     assert!(!mv(&mut app, tab.x + 2, tab.y), "within it");
     let moves: usize = (0..200).map(|k| usize::from(mv(&mut app, l.x + (k % 20) as u16, l.y + (k / 50) as u16))).sum();
     assert_eq!(moves, 4, "200 moves over 4 rows (from the tab): one frame per row entered");
-    BATCH2.with(|b| b.set(false));
-    let before: usize = (0..200).map(|k| usize::from(mv(&mut app, l.x + (k % 20) as u16, l.y + (k / 50) as u16))).sum();
-    BATCH2.with(|b| b.set(true));
-    assert!(before > 150, "before: almost every move redrew ({before})");
     wait_idle(&mut app);
     fs::remove_dir_all(&root).unwrap();
 }
@@ -4361,109 +4357,6 @@ fn status_refreshes_in_the_background_and_the_loop_goes_idle() {
         assert!(start.elapsed() < Duration::from_secs(5), "never went idle");
     }
     wait_idle(&mut app);
-    fs::remove_dir_all(&root).unwrap();
-}
-
-/// Before / after numbers for perf batch 2 (run with `-- --ignored --nocapture`):
-/// frames, bytes and writes through a real crossterm backend, and the UI-thread time
-/// of a focus switch.
-#[test]
-#[ignore = "measurement, prints numbers"]
-fn perf_batch2_measure() {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-    #[derive(Clone, Default)]
-    struct Count(Rc<RefCell<(usize, usize, usize)>>);
-    impl io::Write for Count {
-        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
-            let mut c = self.0.borrow_mut();
-            c.0 += b.len();
-            c.1 += 1;
-            Ok(b.len())
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            self.0.borrow_mut().2 += 1;
-            Ok(())
-        }
-    }
-    let n = std::env::var("HC_PERF_FILES").ok().and_then(|v| v.parse().ok()).unwrap_or(3000);
-    let root = many_files("perf2", n);
-    let _ = Command::new("git").arg("-C").arg(&root).args(["add", "-A"]).status();
-    let _ = Command::new("git").arg("-C").arg(&root).args(["commit", "-qm", "files"]).status();
-    for on in [false, true] {
-        BATCH2.with(|b| b.set(on));
-        let mut app = App::new(root.clone(), None);
-        let c = Count::default();
-        let opts = ratatui::TerminalOptions { viewport: ratatui::Viewport::Fixed(Rect::new(0, 0, 120, 40)) };
-        let mut t = Terminal::with_options(CrosstermBackend::new(c.clone()), opts).unwrap();
-        let mut dirty = true;
-        app.step(&mut t, &mut dirty, |_| Ok(None)).unwrap();
-        let l = app.ui.side_list;
-        let reset = |c: &Count| *c.0.borrow_mut() = (0, 0, 0);
-        let (frames, seen) = (std::cell::Cell::new(0), std::cell::Cell::new(app.last_draw));
-        let count = |app: &App| {
-            if app.last_draw != seen.get() {
-                seen.set(app.last_draw);
-                frames.set(frames.get() + 1);
-            }
-        };
-        // 1000 wheel ticks, 10 at a time (a gap between bursts), down then up.
-        reset(&c);
-        for burst in 0..100 {
-            let kind = if burst < 50 { MouseEventKind::ScrollDown } else { MouseEventKind::ScrollUp };
-            let mut q: std::collections::VecDeque<Event> = (0..10).map(|_| mev(kind, l.x + 2, l.y + 3)).collect();
-            while !q.is_empty() {
-                app.step(&mut t, &mut dirty, |_| Ok(q.pop_front())).unwrap();
-                count(&app);
-            }
-            app.step(&mut t, &mut dirty, |_| Ok(None)).unwrap();
-            count(&app);
-        }
-        let (wheel, wheel_frames) = (*c.0.borrow(), frames.replace(0));
-        // 200 plain moves over 4 list rows.
-        reset(&c);
-        for k in 0..200u16 {
-            let mut one = Some(mev(MouseEventKind::Moved, l.x + k % 20, l.y + k / 50));
-            app.step(&mut t, &mut dirty, |_| Ok(one.take())).unwrap();
-            count(&app);
-            app.step(&mut t, &mut dirty, |_| Ok(None)).unwrap();
-            count(&app);
-        }
-        let motion_frames = frames.get();
-        // A focus switch: UI-thread time (outside waits) until the new status is in.
-        let (mut ui, mut worst) = (Duration::ZERO, Duration::ZERO);
-        let mut ev = Some(Event::FocusGained);
-        let begin = Instant::now();
-        loop {
-            let mut waited = Duration::ZERO;
-            let s0 = Instant::now();
-            app.step(&mut t, &mut dirty, |w| {
-                let w0 = Instant::now();
-                if ev.is_none() {
-                    std::thread::sleep(w.min(Duration::from_millis(5)));
-                }
-                waited += w0.elapsed();
-                Ok(ev.take())
-            })
-            .unwrap();
-            let spent = s0.elapsed() - waited;
-            ui += spent;
-            worst = worst.max(spent);
-            if ev.is_none() && app.refresh_due.is_none() && app.loading.is_empty() && begin.elapsed() > Duration::from_millis(10) {
-                break;
-            }
-        }
-        println!(
-            "batch2 {} ({n} files): wheel 1000 -> {wheel_frames} frames {} B {} writes | motion 200 -> {motion_frames} frames | focus: longest UI step {:.1} ms (all {:.1} ms), fresh after {:.1} ms",
-            if on { "on " } else { "off" },
-            wheel.0,
-            wheel.1,
-            worst.as_secs_f64() * 1000.0,
-            ui.as_secs_f64() * 1000.0,
-            begin.elapsed().as_secs_f64() * 1000.0
-        );
-    }
-    BATCH2.with(|b| b.set(true));
     fs::remove_dir_all(&root).unwrap();
 }
 

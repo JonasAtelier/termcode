@@ -776,29 +776,6 @@ fn read_status(g: &Path) -> Status {
     (branch, raw, crate::git::ops::sync_status(g).ok())
 }
 
-// The perf batch-2 behaviours, switchable only in tests (to measure before and after).
-#[cfg(test)]
-thread_local! {
-    pub(crate) static BATCH2: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-}
-#[cfg(test)]
-fn on() -> bool {
-    BATCH2.with(|b| b.get())
-}
-#[cfg(not(test))]
-fn on() -> bool {
-    true
-}
-fn coalesce() -> bool {
-    on()
-}
-fn hover_keyed() -> bool {
-    on()
-}
-fn async_status() -> bool {
-    on()
-}
-
 /// Set by SIGHUP/SIGTERM (herdr closing the pane sends HUP, then TERM, then KILL).
 static SIGNALED: AtomicBool = AtomicBool::new(false);
 

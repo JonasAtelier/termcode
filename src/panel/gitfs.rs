@@ -31,9 +31,6 @@ impl App {
     /// `git status` as a job. One at a time: a refresh meanwhile reruns it after.
     pub(super) fn refresh_status(&mut self) {
         let Some(g) = self.git_root.clone() else { return };
-        if !async_status() {
-            return self.apply_status(self.gitui.logged(|| read_status(&g)));
-        }
         if self.loading.contains_key(STATUS_KEY) {
             self.status_again = true;
             return;

@@ -492,7 +492,7 @@ impl App {
         let Some(ev) = ev else { return Ok(wait) };
         let batch = coalescable(&ev);
         *dirty |= self.handle_event(ev);
-        if batch && coalesce() {
+        if batch {
             // Wheel and plain motion come in bursts: take every one queued, and those that
             // arrive until a frame is due (FRAME after the last), then draw once. A key or
             // click ends the batch and waits for that frame: clicks hit-test the drawn
@@ -560,10 +560,6 @@ impl App {
             }
             // Debounced: focus flickers between windows run one refresh.
             Event::FocusGained => {
-                if !async_status() {
-                    self.refresh();
-                    return true;
-                }
                 self.refresh_due.get_or_insert(Instant::now() + FOCUS_DEBOUNCE);
                 false
             }
