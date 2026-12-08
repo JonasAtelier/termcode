@@ -10,9 +10,9 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
 
-/// Typing pauses longer than this start a new undo step (VS Code-like).
 /// How far a bracket search goes from the cursor, each way.
 const BRACKET_LINES: usize = 5000;
+/// Typing pauses longer than this start a new undo step (VS Code-like).
 const UNDO_PAUSE: Duration = Duration::from_secs(1);
 const UNDO_LIMIT: usize = 1000;
 use fancy_regex::Regex;
@@ -20,6 +20,15 @@ use similar::{capture_diff_slices_deadline, Algorithm, DiffTag};
 use syntect::highlighting::{Color as SColor, HighlightState, Highlighter, RangedHighlightIterator, Style as SStyle};
 use syntect::parsing::{ParseState, ScopeStack, SyntaxReference, SyntaxSet};
 use unicode_width::UnicodeWidthChar;
+
+mod backup;
+mod find;
+mod highlight;
+mod text;
+pub use backup::*;
+pub(crate) use find::*;
+pub use highlight::*;
+pub use text::*;
 
 /// The most of a file opened: past either, the rest is cut and the buffer is read-only.
 /// Measured at 300,000 lines (12 MB): a key and its frame 7 ms, opening 90 ms, the
@@ -39,45 +48,6 @@ pub fn tab() -> usize {
 
 pub fn set_tab(n: usize) {
     TAB.store(n.clamp(1, 16), Ordering::Relaxed);
-}
-/// Lines longer than this are not highlighted (minified code); state carries over unchanged.
-const HL_MAX_LINE: usize = 4000;
-
-/// A parser state is kept every this many lines: a state is 1.3-1.5 KB, one per line made
-/// a 20k-line file cost ~28 MB. An edit re-parses from the checkpoint at or above it.
-const HL_CHECKPOINT: usize = 32;
-/// Lines above a far view that its speculative pass starts at, for some context.
-const HL_SPEC_CONTEXT: usize = 20;
-
-/// Highlighting time per frame, shared by everything one frame draws (text, minimap, peek).
-pub const FRAME_BUDGET: Duration = Duration::from_millis(6);
-
-thread_local! {
-    /// Highlighting time per frame; None: unlimited (a test's reference frames).
-    static BUDGET: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(Some(FRAME_BUDGET)) };
-    /// When the current frame's highlighting stops; None outside a frame.
-    static DEADLINE: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
-}
-
-fn out_of_time() -> bool {
-    DEADLINE.with(|d| d.get().is_some_and(|t| Instant::now() >= t))
-}
-
-/// Starts a frame's highlighting budget (`ui::draw`); dropping it ends the frame. Outside
-/// a frame highlighting has no budget, so every other caller gets complete results.
-pub struct FrameBudget(());
-
-impl FrameBudget {
-    pub fn start() -> FrameBudget {
-        DEADLINE.with(|d| d.set(BUDGET.with(|b| b.get()).map(|b| Instant::now() + b)));
-        FrameBudget(())
-    }
-}
-
-impl Drop for FrameBudget {
-    fn drop(&mut self) {
-        DEADLINE.with(|d| d.set(None));
-    }
 }
 
 /// `hexdump -C`'s lines for `bytes`: the offset, 16 bytes in two groups of 8, and those
@@ -106,17 +76,6 @@ pub fn hexdump(bytes: &[u8]) -> Vec<String> {
             s
         })
         .collect()
-}
-
-#[cfg(test)]
-thread_local! {
-    /// Speculative passes built (a test counts rebuilds).
-    pub static SPEC_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-#[cfg(test)]
-pub fn set_frame_budget(b: Option<Duration>) {
-    BUDGET.with(|c| c.set(b));
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -243,49 +202,6 @@ struct Group {
     ver_after: u64,
 }
 
-struct Hl {
-    syntax: &'static SyntaxReference,
-    /// `states[c]` is the parser state at the start of line `c * HL_CHECKPOINT` (valid prefix).
-    states: Vec<(ParseState, HighlightState, semantic::Ctx)>,
-    /// The state at the start of line `segs.len()` when that is not a checkpoint.
-    front: Option<(ParseState, HighlightState, semantic::Ctx)>,
-    /// Highlighted segments `(end byte, style)` per line (valid prefix).
-    segs: Vec<Vec<(usize, SStyle)>>,
-    /// `theme::Syntax::gen` the cache was built with.
-    gen: u64,
-    /// The furthest line a view asked for: the sequential pass works toward it.
-    want: usize,
-    /// Segments of far views (each from its first line, `.0`), tokenised from a fresh state
-    /// because the sequential pass is not there yet; shown until it is, then dropped. One
-    /// region per view (editor groups, the peek), so views do not rebuild each other's.
-    spec: Vec<(usize, Vec<Segs>)>,
-    /// The last view was drawn before its lines were all exact (a later call this
-    /// frame, the minimap's, may have finished them): draw it once more.
-    /// ponytail: one flag per buffer, so an exact second view of it drawn later in the
-    /// frame masks a stale first one (cosmetic, next event fixes it); per-frame id if seen.
-    stale_view: bool,
-}
-
-/// One line's highlighted segments: `(end byte, style)`.
-type Segs = Vec<(usize, SStyle)>;
-
-/// One line's segments, advancing `st` (parse, highlight and semantic state) past it.
-fn tokenise(line: &str, st: &mut (ParseState, HighlightState, semantic::Ctx), hl: &Highlighter, look: &theme::Syntax, lang: semantic::Lang) -> Segs {
-    let plain = vec![(line.len(), PLAIN)];
-    if line.len() > HL_MAX_LINE {
-        return plain;
-    }
-    match st.0.parse_line(line, syntaxes()) {
-        Ok(mut ops) => {
-            semantic::alias_ops(&mut ops);
-            let start = st.1.path.clone();
-            let pieces = RangedHighlightIterator::new(&mut st.1, &ops, line, hl).map(|(s, _, r)| (r.end, s)).collect();
-            semantic::refine(lang, line, &ops, start, pieces, &mut st.2, &look.sem)
-        }
-        Err(_) => plain,
-    }
-}
-
 pub struct Buffer {
     pub path: Option<PathBuf>,
     pub lines: Vec<String>,
@@ -342,63 +258,6 @@ struct Derived {
     symbols: Option<(u64, std::rc::Rc<[crate::symbols::Symbol]>)>,
 }
 
-pub fn syntaxes() -> &'static SyntaxSet {
-    static S: OnceLock<SyntaxSet> = OnceLock::new();
-    S.get_or_init(SyntaxSet::load_defaults_nonewlines)
-}
-
-/// Text the grammar does not colour: the editor foreground.
-const PLAIN: SStyle = SStyle {
-    foreground: SColor { r: 0, g: 0, b: 0, a: 0 },
-    background: SColor { r: 0, g: 0, b: 0, a: 0 },
-    font_style: syntect::highlighting::FontStyle::empty(),
-};
-
-/// Text as buffer lines, exactly as a file is loaded: (lines, crlf, final newline).
-/// The EOL style is the first line's; in CRLF mode only the '\r' of a line break
-/// is dropped, so a lone '\r' (mixed endings, an unterminated last line) is kept.
-pub fn split_lines(text: &str) -> (Vec<String>, bool, bool) {
-    let crlf = text.find('\n').is_some_and(|i| text[..i].ends_with('\r'));
-    let final_newline = text.ends_with('\n');
-    let body = text.strip_suffix('\n').unwrap_or(text);
-    let pieces: Vec<&str> = body.split('\n').collect();
-    let n = pieces.len();
-    let lines = pieces
-        .iter()
-        .enumerate()
-        .map(|(k, l)| {
-            let ended = k + 1 < n || final_newline;
-            if crlf && ended { l.strip_suffix('\r').unwrap_or(l) } else { l }.to_string()
-        })
-        .collect();
-    (lines, crlf, final_newline)
-}
-
-/// Advance a display column over `c` (tabs to the next stop, wide chars = 2).
-/// Display columns where each row of `line` wrapped at `w` cells starts (`[0]` for one
-/// row): after the last blank that fits, else mid-word; a wide character never splits.
-pub fn wrap_starts(line: &str, w: usize) -> Vec<usize> {
-    let w = w.max(1);
-    let (mut starts, mut x, mut blank) = (vec![0], 0, None);
-    for c in line.chars() {
-        let nx = advance(x, c);
-        while let Some(&row) = starts.last().filter(|&&row| nx - row > w && x > row) {
-            starts.push(blank.filter(|&b| b > row).unwrap_or(x));
-            blank = None;
-        }
-        if c == ' ' || c == '\t' {
-            blank = Some(nx);
-        }
-        x = nx;
-    }
-    starts
-}
-
-/// The wrapped row display column `x` is on.
-pub fn wrap_row(starts: &[usize], x: usize) -> usize {
-    starts.partition_point(|&s| s <= x).saturating_sub(1)
-}
-
 /// The line comment of a language (`(open, "")`), or its block pair where it has none,
 /// by syntax name, then by file name for plain text (Kconfig, *.conf, device trees).
 pub fn comment_marks(syntax: &str, path: &str) -> Option<(&'static str, &'static str)> {
@@ -430,93 +289,6 @@ pub fn comment_marks(syntax: &str, path: &str) -> Option<(&'static str, &'static
     }
 }
 
-pub fn advance(x: usize, c: char) -> usize {
-    match c {
-        '\t' => (x / tab() + 1) * tab(),
-        c if c.is_control() => x + 1,
-        c => x + c.width().unwrap_or(0),
-    }
-}
-
-/// Display column of byte offset `byte` in `line`.
-pub fn display_col(line: &str, byte: usize) -> usize {
-    line.char_indices().take_while(|(i, _)| *i < byte).fold(0, |x, (_, c)| advance(x, c))
-}
-
-/// Byte offset of the char boundary nearest to display column `target`.
-pub fn byte_at_display(line: &str, target: usize) -> usize {
-    let mut x = 0;
-    for (i, c) in line.char_indices() {
-        let nx = advance(x, c);
-        if target < nx {
-            return if (target - x) * 2 < nx - x { i } else { i + c.len_utf8() };
-        }
-        x = nx;
-    }
-    line.len()
-}
-
-fn prev_boundary(s: &str, i: usize) -> usize {
-    s[..i].char_indices().next_back().map_or(0, |(j, _)| j)
-}
-
-fn next_boundary(s: &str, i: usize) -> usize {
-    s[i..].chars().next().map_or(i, |c| i + c.len_utf8())
-}
-
-/// The byte range of the word (or run of spaces, or of punctuation) at byte `col` of
-/// `l`, as a double-click selects it; None past the line's end.
-pub fn word_at(l: &str, col: usize) -> Option<(usize, usize)> {
-    let ch = l.get(col..)?.chars().next()?;
-    let k = class(ch);
-    let start = l[..col].char_indices().rev().take_while(|(_, c)| class(*c) == k).last().map_or(col, |(i, _)| i);
-    let end = l[col..].char_indices().find(|(_, c)| class(*c) != k).map_or(l.len(), |(i, _)| col + i);
-    Some((start, end))
-}
-
-/// `editor.renderWhitespace`.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Whitespace {
-    None,
-    Boundary,
-    Selection,
-    Trailing,
-    All,
-}
-
-/// The whitespace to draw on `line`: byte offset, and whether it is a tab.
-pub fn whitespace_marks(line: &str, mode: Whitespace, selected: Option<(usize, usize)>) -> Vec<(usize, bool)> {
-    let bytes = line.as_bytes();
-    let content_end = line.trim_end_matches([' ', '\t']).len();
-    let blank = |b: Option<&u8>| b.is_none_or(|c| *c == b' ' || *c == b'\t');
-    let shown = |i: usize, tab: bool| match mode {
-        Whitespace::None => false,
-        Whitespace::All => true,
-        Whitespace::Trailing => i >= content_end,
-        Whitespace::Selection => selected.is_some_and(|(start, end)| (start..end).contains(&i)),
-        Whitespace::Boundary => tab || blank(i.checked_sub(1).and_then(|p| bytes.get(p))) || blank(bytes.get(i + 1)),
-    };
-    bytes.iter().enumerate().filter(|&(i, &b)| (b == b' ' || b == b'\t') && shown(i, b == b'\t')).map(|(i, &b)| (i, b == b'\t')).collect()
-}
-
-/// The word the cursor is in, at the start of, or just after.
-pub fn cursor_word(line: &str, col: usize) -> Option<&str> {
-    let is_word = |&(start, _): &(usize, usize)| line[start..].chars().next().is_some_and(|c| class(c) == 1);
-    let here = word_at(line, col).filter(is_word);
-    let before = || line.get(..col)?.char_indices().next_back().and_then(|(at, _)| word_at(line, at)).filter(is_word);
-    here.or_else(before).map(|(start, end)| &line[start..end])
-}
-
-fn class(c: char) -> u8 {
-    if c.is_whitespace() {
-        0
-    } else if c.is_alphanumeric() || c == '_' {
-        1
-    } else {
-        2
-    }
-}
-
 /// Where a position ends up after an edit elsewhere in the text.
 fn through(p: Pos, op: &Op) -> Pos {
     match op {
@@ -544,75 +316,6 @@ fn end_pos(at: Pos, s: &str) -> Pos {
         None => Pos::new(at.line, at.col + s.len()),
         Some(i) => Pos::new(at.line + s.matches('\n').count(), s.len() - i - 1),
     }
-}
-
-/// Literal find over numbered lines, also used by either side of a diff.
-/// Find's query as a regular expression, honouring its case and whole-word toggles.
-pub(crate) fn find_regex(q: &str, case: bool, word: bool) -> Result<Regex, String> {
-    let body = if word { format!(r"\b(?:{q})\b") } else { q.to_string() };
-    Regex::new(&format!("{}{body}", if case { "" } else { "(?i)" })).map_err(|e| e.to_string())
-}
-
-/// Every non-empty match of `re`, line by line: a match never spans lines.
-pub(crate) fn find_re<'a>(lines: impl IntoIterator<Item = (usize, &'a str)>, re: &Regex) -> Vec<(Pos, Pos)> {
-    let mut out = Vec::new();
-    for (li, l) in lines {
-        let mut at = 0;
-        while let Ok(Some(m)) = re.find_from_pos(l, at) {
-            if m.end() > m.start() {
-                out.push((Pos::new(li, m.start()), Pos::new(li, m.end())));
-                if out.len() >= 10_000 {
-                    return out;
-                }
-                at = m.end();
-            } else {
-                let Some(c) = l[m.end()..].chars().next() else { break };
-                at = m.end() + c.len_utf8();
-            }
-        }
-    }
-    out
-}
-
-/// The replacement for the match of `re` at byte `at` of `line`: `$1`, `${name}`, `$$`.
-pub(crate) fn expand(re: &Regex, line: &str, at: usize, with: &str) -> String {
-    let mut out = String::new();
-    match re.captures_from_pos(line, at) {
-        Ok(Some(c)) => fancy_regex::Expander::default().append_expansion(&mut out, with, &c),
-        _ => out.push_str(with),
-    }
-    out
-}
-
-pub(crate) fn find_in<'a>(lines: impl IntoIterator<Item = (usize, &'a str)>, q: &str, case: bool, word: bool) -> Vec<(Pos, Pos)> {
-    let mut out = Vec::new();
-    if q.is_empty() || q.contains('\n') {
-        return out;
-    }
-    let qb = q.as_bytes();
-    let is_word = |s: &str, i: usize| s[i..].chars().next().is_some_and(|c| class(c) == 1);
-    let before_word = |s: &str, i: usize| s[..i].chars().next_back().is_some_and(|c| class(c) == 1);
-    for (li, l) in lines {
-        let lb = l.as_bytes();
-        let mut i = 0;
-        while i + qb.len() <= lb.len() {
-            let e = i + qb.len();
-            let hit = l.is_char_boundary(i)
-                && l.is_char_boundary(e)
-                && if case { &lb[i..e] == qb } else { lb[i..e].eq_ignore_ascii_case(qb) }
-                && (!word || (!before_word(l, i) && !is_word(l, e)));
-            if hit {
-                out.push((Pos::new(li, i), Pos::new(li, i + qb.len())));
-                if out.len() >= 10_000 {
-                    return out;
-                }
-                i += qb.len();
-            } else {
-                i += 1;
-            }
-        }
-    }
-    out
 }
 
 fn fresh_line_ids(n: usize) -> std::ops::Range<u64> {
@@ -810,18 +513,6 @@ impl Buffer {
         b
     }
 
-    fn set_syntax(&mut self, syn: Option<&'static SyntaxReference>) {
-        let syn = syn.unwrap_or_else(|| syntaxes().find_syntax_plain_text());
-        self.lang = syn.name.clone();
-        let look = theme::syntax();
-        let start = (
-            ParseState::new(syn),
-            HighlightState::new(&Highlighter::new(&look.theme), ScopeStack::new()),
-            semantic::Ctx::default(),
-        );
-        self.hl = Some(Box::new(Hl { syntax: syn, states: vec![start], front: None, segs: Vec::new(), gen: look.gen, want: 0, spec: Vec::new(), stale_view: false }));
-    }
-
     fn set_text(&mut self, text: &str) {
         (self.lines, self.crlf, self.final_newline) = split_lines(text);
         self.line_ids = fresh_line_ids(self.lines.len()).collect();
@@ -933,107 +624,6 @@ impl Buffer {
     pub fn selected_text(&self, v: &View) -> Option<String> {
         let (a, b) = v.selection()?;
         Some(self.text_range(self.clamp(a), self.clamp(b)))
-    }
-
-    // ---- highlighting ------------------------------------------------------
-
-    fn invalidate(&mut self, line: usize) {
-        if let Some(h) = &mut self.hl {
-            // Back to the checkpoint at or above the edit; the pass resumes from its state.
-            // An edit the pass has not reached yet changes nothing it has: its front state
-            // stays (a resume from the checkpoint below would start on the wrong line).
-            if line < h.segs.len() {
-                let c = line / HL_CHECKPOINT;
-                h.segs.truncate(c * HL_CHECKPOINT);
-                h.states.truncate(c + 1);
-                h.front = None;
-            }
-            h.spec.clear();
-        }
-    }
-
-    /// Highlight lines up to `upto` (exclusive), resuming from the cached state:
-    /// grammar scopes renamed to VS Code's (`semantic::alias`), themed, then the
-    /// semantic pass for C/C++/Rust identifiers.
-    /// Tokenise lines `..upto` (no view to colour ahead of the pass).
-    pub fn highlight_upto(&mut self, upto: usize) {
-        self.highlight_view(upto, upto);
-    }
-
-    /// Tokenise for a view of lines `start..end`. The sequential pass (exact: syntect's
-    /// state runs from the top) works toward the furthest line any view asked for, but
-    /// inside a draw only until the frame's budget is spent, one line at the least (a page
-    /// down fits the budget). View lines it has not reached yet (a jump to the end) are
-    /// tokenised from a fresh state just above the view instead, close for most code, until
-    /// the pass gets there. `hl_pending` tells when to draw again.
-    pub fn highlight_view(&mut self, start: usize, end: usize) {
-        let Some(h) = &mut self.hl else { return };
-        let look = theme::syntax();
-        let hl = Highlighter::new(&look.theme);
-        if h.gen != look.gen {
-            // A settings reload swapped the theme: recolour from the top.
-            h.gen = look.gen;
-            h.segs.clear();
-            h.states.truncate(1);
-            h.states[0] = (ParseState::new(h.syntax), HighlightState::new(&hl, ScopeStack::new()), Default::default());
-            h.front = None;
-            h.spec.clear();
-        }
-        let lang = semantic::lang(&h.syntax.name);
-        let n = self.lines.len();
-        let end = end.min(n);
-        h.want = h.want.max(end).min(n);
-        let mut done = 0;
-        while h.segs.len() < h.want {
-            let i = h.segs.len();
-            if done > 0 && out_of_time() {
-                break;
-            }
-            // Without a front state the prefix ends on a checkpoint (`invalidate`, a reset).
-            let mut st = h.front.take().unwrap_or_else(|| h.states[i / HL_CHECKPOINT].clone());
-            let segs = tokenise(&self.lines[i], &mut st, &hl, &look, lang);
-            h.segs.push(segs);
-            if (i + 1) % HL_CHECKPOINT == 0 {
-                h.states.push(st.clone());
-            }
-            h.front = Some(st);
-            done += 1;
-        }
-        let have = h.segs.len();
-        if start < end {
-            h.stale_view = have < end;
-        }
-        h.spec.retain(|(f, v)| have < f + v.len()); // the exact pass has caught up with these
-        // Only a view (start < end) gets speculative lines: the minimap asks with none.
-        let from = start.saturating_sub(HL_SPEC_CONTEXT).max(have);
-        let covered = h.spec.iter().any(|(f, v)| *f <= from && f + v.len() >= end);
-        if start < end && have < end && !covered {
-            let mut st = (ParseState::new(h.syntax), HighlightState::new(&hl, ScopeStack::new()), Default::default());
-            if h.spec.len() >= 4 {
-                h.spec.remove(0);
-            }
-            h.spec.push((from, self.lines[from..end].iter().map(|l| tokenise(l, &mut st, &hl, &look, lang)).collect()));
-            #[cfg(test)]
-            SPEC_BUILDS.with(|c| c.set(c.get() + 1));
-        }
-    }
-
-    /// The exact pass still has lines a view asked for: draw again soon. It never stays
-    /// true while the buffer is drawn: every frame does at least one line, toward a target
-    /// no larger than the buffer.
-    pub fn hl_pending(&self) -> bool {
-        self.hl.as_ref().is_some_and(|h| h.segs.len() < h.want.min(self.lines.len()) || h.stale_view)
-    }
-
-    /// A line's segments: exact, else the speculative ones of a far view, else None
-    /// (drawn in the editor's foreground).
-    pub fn segs(&self, line: usize) -> Option<&[(usize, SStyle)]> {
-        let h = self.hl.as_ref()?;
-        h.segs.get(line).or_else(|| h.spec.iter().rev().find_map(|(f, v)| v.get(line.checked_sub(*f)?))).map(Vec::as_slice)
-    }
-
-    pub fn syntax_name(&self) -> &str {
-        self.hl.as_ref().map_or("Plain Text", |h| &h.syntax.name)
     }
 
     // ---- raw edits ---------------------------------------------------------
@@ -2004,59 +1594,6 @@ impl Buffer {
         Ok(())
     }
 
-    // ---- hot-exit backups ---------------------------------------------------------
-
-    /// Unsaved content as a backup record: the file path, the mtime of the disk
-    /// version the edits were made on (not the disk now: an agent may have
-    /// written the file since), and the text with its EOL style.
-    pub fn backup_record(&self) -> Option<serde_json::Value> {
-        let path = self.path.as_ref()?;
-        let base = self.mtime.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
-        Some(serde_json::json!({
-            "path": path.to_string_lossy(),
-            "base_mtime": base.map(|d| d.as_nanos().to_string()),
-            "taken": SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
-            "crlf": self.crlf,
-            "final_newline": self.final_newline,
-            "text": self.lines.join("\n"),
-        }))
-    }
-
-    /// Replace the content with a backup as one undoable edit (so it is dirty).
-    pub fn restore_backup(&mut self, v: &mut View, rec: &serde_json::Value) -> bool {
-        let Some(text) = rec["text"].as_str() else { return false };
-        if self.readonly.is_some() {
-            return false;
-        }
-        self.select_all(v);
-        self.insert_kind(v, text, Kind::Other);
-        self.crlf = rec["crlf"].as_bool().unwrap_or(self.crlf);
-        self.final_newline = rec["final_newline"].as_bool().unwrap_or(self.final_newline);
-        // The edits are based on the old disk version: if the file changed since,
-        // the normal external-change refusal must fire on the next save. A record
-        // without base_mtime cannot prove anything, so it counts as stale: the
-        // epoch never matches the disk, and the first save refuses.
-        let base = rec["base_mtime"].as_str().and_then(|s| s.parse::<u128>().ok());
-        self.mtime = Some(base.map_or(SystemTime::UNIX_EPOCH, |n| {
-            SystemTime::UNIX_EPOCH + Duration::new((n / 1_000_000_000) as u64, (n % 1_000_000_000) as u32)
-        }));
-        true
-    }
-
-    /// Did the file on disk change after the version the backup's edits were
-    /// made on? A record without `base_mtime` is always stale.
-    pub fn backup_is_stale(rec: &serde_json::Value, path: &Path) -> bool {
-        let now = fs::metadata(path)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-            .map(|d| d.as_nanos().to_string());
-        match rec["base_mtime"].as_str() {
-            Some(base) => Some(base) != now.as_deref(),
-            None => true,
-        }
-    }
-
     /// Compare with the disk: reload a clean buffer, flag a dirty one.
     /// Returns Some(true) when reloaded, Some(false) when a dirty buffer went stale.
     pub fn check_disk(&mut self) -> Option<bool> {
@@ -2073,65 +1610,6 @@ impl Buffer {
         *self = fresh;
         Some(true)
     }
-}
-
-/// Hot-exit backup file for `file` inside `dir`, keyed by a hash of the herdr
-/// session (`scope`, its socket path), the panel `instance` (pane id or `local`,
-/// plus pid) and the file path: two panels editing one file keep two backups.
-pub fn backup_file(dir: &Path, scope: &str, instance: &str, file: &Path) -> PathBuf {
-    dir.join(format!("{}.json", crate::parse::lock_key(&format!("{scope}\0{instance}"), &file.to_string_lossy())))
-}
-
-/// Write `b`'s unsaved content atomically, owner-only (it may hold secrets).
-/// The record names its writer (`instance`, `pid`) so a running panel's is left alone.
-pub fn write_backup(dir: &Path, scope: &str, instance: &str, b: &Buffer) -> std::io::Result<()> {
-    let (Some(mut rec), Some(path)) = (b.backup_record(), b.path.as_ref()) else { return Ok(()) };
-    rec["scope"] = scope.into();
-    rec["instance"] = instance.into();
-    rec["pid"] = std::process::id().into();
-    write_record(dir, &backup_file(dir, scope, instance, path), &rec)
-}
-
-/// Write a backup record to `dst` in `dir`: temp file, fsync, rename; 0600 in a 0700 dir.
-pub fn write_record(dir: &Path, dst: &Path, rec: &serde_json::Value) -> std::io::Result<()> {
-    std::os::unix::fs::DirBuilderExt::mode(fs::DirBuilder::new().recursive(true), 0o700).create(dir)?;
-    let tmp = dst.with_extension("tmp");
-    let mut f = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
-    f.write_all(rec.to_string().as_bytes())?;
-    f.sync_all()?;
-    fs::rename(&tmp, dst)
-}
-
-/// The record in backup file `bak`, if it is one for `file`.
-pub fn read_backup(bak: &Path, file: &Path) -> Option<serde_json::Value> {
-    let v: serde_json::Value = serde_json::from_slice(&fs::read(bak).ok()?).ok()?;
-    (v["path"].as_str() == Some(file.to_string_lossy().as_ref())).then_some(v)
-}
-
-/// Backups in `dir` no running panel owns, newest first: any session, any panel,
-/// and the older key formats too (found by content, so never renamed). A record
-/// is a running panel's while its `pid` lives under the command name `live`.
-// ponytail: pid + comm liveness; a dead panel's pid reused by another termcode
-// hides that backup until the other one exits. A per-panel flock if that bites.
-pub fn orphan_backups(dir: &Path, live: &[&str]) -> Vec<(PathBuf, serde_json::Value)> {
-    let running = |v: &serde_json::Value| {
-        v["pid"].as_u64().is_some_and(|p| i32::try_from(p).ok().and_then(crate::api::proc_stat).is_some_and(|(c, _, _)| live.contains(&c.as_str())))
-    };
-    let mut v: Vec<(PathBuf, serde_json::Value)> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .filter_map(|p| Some((p.clone(), serde_json::from_slice::<serde_json::Value>(&fs::read(&p).ok()?).ok()?)))
-        .filter(|(_, r)| r["path"].is_string() && !running(r))
-        .collect();
-    v.sort_by_key(|(p, r)| (std::cmp::Reverse(r["taken"].as_u64().unwrap_or(0)), p.clone()));
-    v
-}
-
-pub fn remove_backup(dir: &Path, scope: &str, instance: &str, file: &Path) {
-    let _ = fs::remove_file(backup_file(dir, scope, instance, file));
 }
 
 #[cfg(test)]
