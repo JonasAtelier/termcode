@@ -5,7 +5,7 @@
 `termcode` is a Linux terminal editor and Git panel, built with Rust 2021 and Ratatui. It runs standalone or as a herdr workspace tab.
 
 - `src/main.rs`: CLI parsing, workspace resolution, and herdr launching.
-- `src/panel/`: application state (`mod.rs`: the `App`, commands, startup) and its behaviour by topic: `keys.rs`, `mouse.rs`, `tabs.rs`, `qdiff.rs`, `find.rs`, `search.rs`, `quick.rs`, `rename.rs`, `sidebar.rs`, `gitfs.rs`; its tests in `tests/` (`mod.rs` shared helpers, a file per topic).
+- `src/panel/`: application state (`mod.rs`: the `App`, commands) and its behaviour by topic: `event_loop.rs` (startup, the terminal set up and restored, input, `step`), `layout.rs` (where editor groups sit), `keys.rs`, `mouse.rs`, `tabs.rs`, `qdiff.rs`, `find.rs`, `search.rs`, `quick.rs`, `rename.rs`, `sidebar.rs`, `gitfs.rs`; its tests in `tests/` (`mod.rs` shared helpers, a file per topic).
 - `src/ui/` (`mod.rs`; `text.rs` the editor body, `diffs.rs`, `panels.rs` the terminal, Outline and previews, `graphics.rs` pictures: Kitty or half-blocks), `src/editor/`: rendering and editing.
 - `src/nav/`: Go to Definition, Peek and Find All References without an index (`mod.rs` the lookup: the buffer, then one `rg`; `goto.rs` the commands, keys and what they draw: the peek, the jump flash, the Ctrl+hover link; `hover.rs` the hover card: a function's docs or a problem's messages).
 - `src/media/`: pictures, PDFs and 3D models in an editor tab (`mod.rs`), `stl.rs` STL parsing and the software rasterizer, `thumb.rs` the picture card shown while the pointer rests on an image.

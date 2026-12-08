@@ -1,4 +1,8 @@
 use super::*;
+use crate::panel::event_loop::{
+    finish, log_panic, on_term, panic_restores, restore_seq, setup_on, take_crash, wait_input,
+    Gate, Input, FRAME, SIGNALED,
+};
 
 #[test]
 fn a_wheel_that_cannot_scroll_asks_for_no_redraw() {

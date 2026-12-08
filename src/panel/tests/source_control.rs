@@ -1,4 +1,5 @@
 use super::*;
+use crate::panel::event_loop::leave;
 
 #[test]
 fn a_repository_whose_settings_run_programs_gets_no_git_until_trusted() {
