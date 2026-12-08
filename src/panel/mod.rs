@@ -659,6 +659,8 @@ impl Find {
         } else {
             editor::find_in(lines, &self.query, self.case, self.word)
         };
+        // The drawing finds a line's matches by binary search (ui/text.rs, ui/diffs.rs).
+        debug_assert!(self.matches.is_sorted_by_key(|m| m.0.line));
     }
 
     /// The regular expression in use, when the toggle is on and the query compiles.

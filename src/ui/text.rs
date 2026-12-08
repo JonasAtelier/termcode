@@ -139,8 +139,13 @@ pub(super) fn text_editor(
             overlays.push((p.col, p.col + 1, P.bracket));
         }
         if let Some(fd) = d.find {
-            for (n, (a, e)) in fd.matches.iter().enumerate().filter(|(_, (a, _))| a.line == i) {
-                overlays.push((a.col, e.col, if fd.cur == Some(n) { P.find_match } else { P.find_other }));
+            // Matches are in line order (`Find::search`): this line's are one run.
+            let lo = fd.matches.partition_point(|(a, _)| a.line < i);
+            let row = fd.matches[lo..].iter().take_while(|(a, _)| a.line == i);
+            let (cur, other) = (P.find_match, P.find_other);
+            for (n, (a, e)) in (lo..).zip(row) {
+                let c = if fd.cur == Some(n) { cur } else { other };
+                overlays.push((a.col, e.col, c));
             }
         }
         let mut eol = None;

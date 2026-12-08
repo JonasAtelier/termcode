@@ -3901,6 +3901,97 @@ fn diff_find_follows_the_pointer_and_keeps_the_widget_in_place() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+/// Every cell of the first 20 columns of `area` (rows from the view's scroll; `line` gives
+/// each row's text, None for none): inside a match, find's other-match colour; outside
+/// every match, no find colour. The selection (the current match) and the find widget
+/// are drawn over find, so their cells are left out. Returns the rows that showed a match.
+fn find_cells(
+    app: &App,
+    t: &Terminal<TestBackend>,
+    area: Rect,
+    line: impl Fn(usize) -> Option<String>,
+) -> Vec<usize> {
+    let (g, b, p) = (&app.groups[0], t.backend().buffer(), &crate::theme::P);
+    let v = &g.tabs[g.active].view;
+    let (f, sel) = (app.find.as_ref().unwrap(), v.selection());
+    let mut lit = Vec::new();
+    for y in area.y..area.bottom() {
+        let l = v.scroll + (y - area.y) as usize;
+        let Some(text) = line(l) else { continue };
+        for col in 0..text.len().min(20).min(area.width as usize) {
+            let (at, x) = (Pos::new(l, col), area.x + col as u16);
+            let under = app.ui.find_area.contains(Position::new(x, y));
+            if under || sel.is_some_and(|(a, e)| a <= at && at < e) {
+                continue;
+            }
+            let bg = b[(x, y)].bg;
+            if f.matches.iter().any(|(a, e)| *a <= at && at < *e) {
+                assert_eq!(bg, p.find_other, "{at:?}");
+                if lit.last() != Some(&l) {
+                    lit.push(l);
+                }
+            } else {
+                assert!(![p.find_match, p.find_other].contains(&bg), "{at:?}");
+            }
+        }
+    }
+    lit
+}
+
+#[test]
+fn find_highlights_every_visible_match_row_by_row() {
+    let root = repo("find-rows");
+    let text: Vec<String> = (0..80)
+        .map(|i| match i {
+            1 | 4 => "cd".to_string(),
+            i if i % 2 == 0 => "ab ab ab".to_string(),
+            i => format!("x{i} ab"),
+        })
+        .collect();
+    fs::write(root.join("f.txt"), text.join("\n") + "\n").unwrap();
+    let mut app = App::new(root.clone(), None);
+    app.open_file(0, "f.txt", false);
+    wait(&mut app);
+    app.focus = Focus::Editor;
+    app.open_find(false);
+    typ(&mut app, "ab");
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    let mut t = Terminal::new(TestBackend::new(200, 40)).unwrap();
+    screen(&mut app, &mut t);
+    let area = app.ui.groups[0].text;
+    // The widget leaves the text's first 20 columns to check.
+    assert!(app.ui.find_area.x >= area.x + 20);
+    let lit = find_cells(&app, &t, area, |l| text.get(l).cloned());
+    // Every row but the two cd rows, the first and the last included; more past the screen.
+    let last = area.height as usize - 1;
+    assert_eq!((lit.first(), lit.last()), (Some(&0), Some(&last)));
+    assert_eq!(lit.len(), last - 1);
+    let f = app.find.as_ref().unwrap();
+    assert!(f.cur.is_some() && f.matches.iter().any(|(a, _)| a.line > last));
+    wait_idle(&mut app);
+
+    // A diff's chosen side, its rows its lines.
+    let mut app = App::new(root.clone(), None);
+    let rows = open_big_diff(&mut app);
+    let mut t = Terminal::new(TestBackend::new(200, 40)).unwrap();
+    screen(&mut app, &mut t);
+    let [_, right] = app.ui.groups[0].diff_text.unwrap();
+    mouse(&mut app, MouseEventKind::Moved, right.x + 2, right.y + 6);
+    key(&mut app, KeyCode::Char('f'), KeyModifiers::CONTROL);
+    typ(&mut app, "0");
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    screen(&mut app, &mut t);
+    let side = |l: usize| rows.get(l).and_then(|r| r.right.clone()).map(|(_, s)| s);
+    let lit = find_cells(&app, &t, right, side);
+    let scroll = app.groups[0].tabs[0].view.scroll;
+    let end = scroll + right.height as usize - 1;
+    assert_eq!((lit.first(), lit.last()), (Some(&scroll), Some(&end)));
+    let f = app.find.as_ref().unwrap();
+    assert!(f.cur.is_some() && f.matches.iter().any(|(a, _)| a.line > end));
+    wait_idle(&mut app);
+    fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn diff_find_reveals_matches_beyond_the_visible_rows_and_columns() {
     let root = repo("diff-find-scroll");

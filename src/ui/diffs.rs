@@ -160,14 +160,18 @@ pub(crate) fn diff_view(
                     let word_bg = if s == 0 { P.diff_del_text } else { P.diff_ins_text };
                     let ranges = if s == 0 { &words.0 } else { &words.1 };
                     let mut overlays: Vec<_> = ranges.iter().map(|w| (w.start, w.end, word_bg.over(bg))).collect();
+                    let i = v.scroll + k;
                     if let Some(fd) = find.filter(|fd| fd.diff_side == Some(s as u8)) {
-                        for (n, (a, e)) in fd.matches.iter().enumerate().filter(|(_, (a, _))| a.line == v.scroll + k) {
-                            overlays.push((a.col, e.col, if fd.cur == Some(n) { P.find_match } else { P.find_other }));
+                        let lo = fd.matches.partition_point(|(a, _)| a.line < i);
+                        let row = fd.matches[lo..].iter().take_while(|(a, _)| a.line == i);
+                        let (cur, other) = (P.find_match, P.find_other);
+                        for (n, (a, e)) in (lo..).zip(row) {
+                            let c = if fd.cur == Some(n) { cur } else { other };
+                            overlays.push((a.col, e.col, c));
                         }
                     }
                     // Last, so selection wins over diff and find backgrounds.
                     let mut eol = None;
-                    let i = v.scroll + k;
                     if let Some((a, b)) = sel.filter(|(a, b)| s as u8 == v.side && (a.line..=b.line).contains(&i)) {
                         let start = if i == a.line { a.col.min(text.len()) } else { 0 };
                         let end = if i == b.line { b.col.min(text.len()) } else { text.len() };
