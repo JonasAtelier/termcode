@@ -177,8 +177,8 @@ impl App {
         };
         // All of it on the index writer: the sides, the matching git hunk, the apply.
         self.gitui.write("stage the change", move || {
-            let staged = crate::gitops::stage_sides(&g, &rel).and_then(|(index, work)| {
-                let h = crate::gitops::hunks(&index, &work)
+            let staged = crate::git::ops::stage_sides(&g, &rel).and_then(|(index, work)| {
+                let h = crate::git::ops::hunks(&index, &work)
                     .into_iter()
                     .find(|h| {
                         let n = h.new_start..h.new_start + h.new_len;
@@ -188,9 +188,9 @@ impl App {
                         at && same
                     })
                     .ok_or("Changes moved, try again")?;
-                crate::gitops::stage_hunk(&g, &rel, &h)
+                crate::git::ops::stage_hunk(&g, &rel, &h)
             });
-            crate::gitops::refresh_index(&g);
+            crate::git::ops::refresh_index(&g);
             crate::scm::Msg::Wrote(staged.map(|_| "staged the change".into()), false)
         });
         self.peek = None;

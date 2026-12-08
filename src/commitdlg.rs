@@ -14,7 +14,7 @@ use crate::diff;
 use crate::editor::{self, Buffer, Pos, View};
 use crate::git::{self, ScmFile, Section};
 use crate::gitedit::Kind;
-use crate::gitops::{self, CommitOpts};
+use crate::git::ops::CommitOpts;
 use crate::panel::{App, DiffDoc, PAct, Prompt};
 use crate::scm::{GitAct, Msg as ScmMsg};
 use crate::theme::{git_color, P};
@@ -466,7 +466,7 @@ fn set_amend(app: &mut App, on: bool) {
         return;
     }
     if on {
-        return job(app, |g| Msg::Amend(gitops::last_commit_message(g)));
+        return job(app, |g| Msg::Amend(git::ops::last_commit_message(g)));
     }
     let back = d.stash.take().unwrap_or_default();
     set_text(d, &back);
@@ -485,7 +485,7 @@ fn sign_off(app: &mut App) {
         }
         return;
     }
-    job(app, |g| Msg::SignOff(gitops::signoff_trailer(g)));
+    job(app, |g| Msg::SignOff(git::ops::signoff_trailer(g)));
 }
 
 /// Add the `Signed-off-by:` line to the message, once.
@@ -513,7 +513,7 @@ fn stage_selected(app: &mut App, k: usize) {
     let Some(f) = app.gitui.dlg.as_ref().and_then(|d| d.lists[k].get(d.sel[k]).cloned()) else { return };
     write_job(app, if k == 0 { "stage" } else { "unstage" }, move |g| {
         let r = if k == 0 { git::stage(g, &[f]) } else { git::unstage(g, &[f]) };
-        gitops::refresh_index(g);
+        git::ops::refresh_index(g);
         Msg::Staged(r)
     });
 }
@@ -528,7 +528,7 @@ fn button(app: &mut App, b: Btn) {
             if !files.is_empty() {
                 write_job(app, "stage", move |g| {
                     let r = git::stage(g, &files);
-                    gitops::refresh_index(g);
+                    git::ops::refresh_index(g);
                     Msg::Staged(r)
                 });
             }
@@ -593,12 +593,12 @@ pub fn run_commit(app: &mut App, push: bool, stage_all: bool) {
             if !files.is_empty() {
                 git::stage(&root, &files)?;
             }
-            gitops::commit(&root, &text, CommitOpts { amend, ..Default::default() })?;
-            gitops::refresh_index(&root);
-            let short = gitops::log_page(&root, 0, 1).ok().and_then(|p| p.items.first().map(|c| c.short.clone())).unwrap_or_default();
+            git::ops::commit(&root, &text, CommitOpts { amend, ..Default::default() })?;
+            git::ops::refresh_index(&root);
+            let short = git::ops::log_page(&root, 0, 1).ok().and_then(|p| p.items.first().map(|c| c.short.clone())).unwrap_or_default();
             let done = format!("Committed {short}: {}", text.lines().next().unwrap_or(""));
             if push {
-                return Ok(match gitops::push(&root) {
+                return Ok(match git::ops::push(&root) {
                     Ok(()) => format!("{done} (pushed)"),
                     Err(e) => format!("{done}; push failed: {}", e.lines().next().unwrap_or("")),
                 });

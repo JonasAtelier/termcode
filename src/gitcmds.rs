@@ -9,7 +9,8 @@
 use crate::ui::kit::Look;
 use crate::diff;
 use crate::editor::{self, Buffer, Pos};
-use crate::gitops::{self, BlameLine, ConflictRegion, Head, RefKind, StashOpts, SyncStatus};
+use crate::git;
+use crate::git::ops::{BlameLine, ConflictRegion, Head, RefKind, StashOpts, SyncStatus};
 use crate::panel::{base, App, DiffDoc, Doc, Focus, PAct, Prompt, Side};
 use crate::scm::{ago, now, GitAct, Msg as ScmMsg};
 use crate::theme::{icons, Rgba, P};
@@ -144,35 +145,35 @@ impl Op {
     pub fn run(&self, root: &Path) -> Result<String, String> {
         let ok = |s: String| move |()| s;
         match self {
-            Op::Fetch(prune) => gitops::fetch(root, *prune).map(ok("Fetched".into())),
-            Op::Pull => gitops::pull(root).map(ok("Pulled".into())),
-            Op::Push => gitops::push(root).map(ok("Pushed".into())),
+            Op::Fetch(prune) => git::ops::fetch(root, *prune).map(ok("Fetched".into())),
+            Op::Pull => git::ops::pull(root).map(ok("Pulled".into())),
+            Op::Push => git::ops::push(root).map(ok("Pushed".into())),
             Op::Publish => {
-                let remote = gitops::default_remote(root).ok_or("No remote to publish to: add one first")?;
-                gitops::publish(root, &remote).map(ok(format!("Published the branch to {remote}")))
+                let remote = git::ops::default_remote(root).ok_or("No remote to publish to: add one first")?;
+                git::ops::publish(root, &remote).map(ok(format!("Published the branch to {remote}")))
             }
-            Op::Sync => gitops::sync(root).map(ok("Synced".into())),
-            Op::Checkout(r) => gitops::checkout(root, r).map(ok(format!("Checked out {r}"))),
-            Op::CheckoutRemote(r) => gitops::checkout_remote(root, r).map(ok(format!("Checked out {r}"))),
-            Op::CreateBranch(n, from) => gitops::create_branch(root, n, from.as_deref()).map(ok(format!("Created {n}"))),
-            Op::DeleteBranch(n, force) => gitops::delete_branch(root, n, *force).map(ok(format!("Deleted {n}"))),
-            Op::Merge(r) => gitops::merge(root, r).map(ok(format!("Merged {r}"))),
-            Op::Rebase(r) => gitops::rebase(root, r).map(ok(format!("Rebased onto {r}"))),
-            Op::StashPush(m, o) => gitops::stash_push(root, m, *o).map(ok("Stashed".into())),
-            Op::StashApply(i, h) => same_stash(root, *i, h).and_then(|_| gitops::stash_apply(root, *i)).map(ok(format!("Applied stash@{{{i}}}"))),
-            Op::StashPop(i, h) => same_stash(root, *i, h).and_then(|_| gitops::stash_pop(root, *i)).map(ok(format!("Popped stash@{{{i}}}"))),
-            Op::StashDrop(i, h) => same_stash(root, *i, h).and_then(|_| gitops::stash_drop(root, *i)).map(ok(format!("Dropped stash@{{{i}}}"))),
-            Op::Undo(allow) => gitops::undo_last_commit(root, *allow).map(ok("Undid the last commit".into())),
-            Op::MergeAbort => gitops::merge_abort(root).map(ok("Merge aborted".into())),
-            Op::RebaseAbort => gitops::rebase_abort(root).map(ok("Rebase aborted".into())),
-            Op::RebaseContinue => gitops::rebase_continue(root).map(ok("Rebase continued".into())),
+            Op::Sync => git::ops::sync(root).map(ok("Synced".into())),
+            Op::Checkout(r) => git::ops::checkout(root, r).map(ok(format!("Checked out {r}"))),
+            Op::CheckoutRemote(r) => git::ops::checkout_remote(root, r).map(ok(format!("Checked out {r}"))),
+            Op::CreateBranch(n, from) => git::ops::create_branch(root, n, from.as_deref()).map(ok(format!("Created {n}"))),
+            Op::DeleteBranch(n, force) => git::ops::delete_branch(root, n, *force).map(ok(format!("Deleted {n}"))),
+            Op::Merge(r) => git::ops::merge(root, r).map(ok(format!("Merged {r}"))),
+            Op::Rebase(r) => git::ops::rebase(root, r).map(ok(format!("Rebased onto {r}"))),
+            Op::StashPush(m, o) => git::ops::stash_push(root, m, *o).map(ok("Stashed".into())),
+            Op::StashApply(i, h) => same_stash(root, *i, h).and_then(|_| git::ops::stash_apply(root, *i)).map(ok(format!("Applied stash@{{{i}}}"))),
+            Op::StashPop(i, h) => same_stash(root, *i, h).and_then(|_| git::ops::stash_pop(root, *i)).map(ok(format!("Popped stash@{{{i}}}"))),
+            Op::StashDrop(i, h) => same_stash(root, *i, h).and_then(|_| git::ops::stash_drop(root, *i)).map(ok(format!("Dropped stash@{{{i}}}"))),
+            Op::Undo(allow) => git::ops::undo_last_commit(root, *allow).map(ok("Undid the last commit".into())),
+            Op::MergeAbort => git::ops::merge_abort(root).map(ok("Merge aborted".into())),
+            Op::RebaseAbort => git::ops::rebase_abort(root).map(ok("Rebase aborted".into())),
+            Op::RebaseContinue => git::ops::rebase_continue(root).map(ok("Rebase continued".into())),
         }
     }
 }
 
 /// stash@{i} still is the stash the user picked: indexes shift when stashes come and go.
 fn same_stash(root: &Path, i: usize, hash: &str) -> Result<(), String> {
-    match gitops::stash_list(root)?.get(i) {
+    match git::ops::stash_list(root)?.get(i) {
         Some(s) if s.hash == hash => Ok(()),
         _ => Err("The stash list changed; pick the stash again".into()),
     }
@@ -334,9 +335,9 @@ pub fn run_op(app: &mut App, op: Op) {
     // Every op on the index writer (fetch too: it writes refs), in order with stages.
     let label = op.label();
     app.gitui.write(&label, move || {
-        let r = gitops::with_cancel(flag, || op.run(&root));
+        let r = git::ops::with_cancel(flag, || op.run(&root));
         if !op.closable() {
-            gitops::refresh_index(&root);
+            git::ops::refresh_index(&root);
         }
         ScmMsg::Cmd(Msg::Done(id, op, r))
     });
@@ -464,7 +465,7 @@ fn spawn_blame(app: &mut App, at: (String, u64, usize)) {
     let text = b.text().into_bytes();
     app.gitui.cmds.blame.inflight = true;
     app.gitui.spawn(move || {
-        let r = gitops::blame_line(&root, &rel, at.2, &text);
+        let r = git::ops::blame_line(&root, &rel, at.2, &text);
         ScmMsg::Cmd(Msg::Blame(at, r))
     });
 }
@@ -509,7 +510,7 @@ pub fn run_cmd(app: &mut App, c: GitCmd) {
         GitCmd::Stash => ask(app, "Stash message (optional)", Input::Stash(StashOpts::default())),
         GitCmd::StashUntracked => ask(app, "Stash message (optional)", Input::Stash(StashOpts { include_untracked: true, ..Default::default() })),
         GitCmd::StashStaged => ask(app, "Stash message (optional)", Input::Stash(StashOpts { staged_only: true, ..Default::default() })),
-        GitCmd::ApplyLatestStash | GitCmd::PopLatestStash => match repo(app).map_or(Err(String::new()), |g| app.gitui.logged(|| gitops::stash_list(&g))) {
+        GitCmd::ApplyLatestStash | GitCmd::PopLatestStash => match repo(app).map_or(Err(String::new()), |g| app.gitui.logged(|| git::ops::stash_list(&g))) {
             Err(e) if e.is_empty() => {}
             Ok(l) if l.is_empty() => app.msg = "There are no stashes in the repository.".into(),
             Ok(l) => {
@@ -539,7 +540,7 @@ fn ask(app: &mut App, title: &str, what: Input) {
 }
 
 /// VS Code's row detail: "short-hash · current branch / branch / remote branch / tag".
-fn ref_detail(r: &gitops::RefInfo) -> String {
+fn ref_detail(r: &git::ops::RefInfo) -> String {
     let short = &r.hash[..r.hash.len().min(8)];
     let what = match r.kind {
         RefKind::Branch if r.current => "current branch",
@@ -551,7 +552,7 @@ fn ref_detail(r: &gitops::RefInfo) -> String {
 }
 
 /// VS Code's order: the current branch, then local branches, remote branches, tags.
-fn ordered(mut refs: Vec<gitops::RefInfo>) -> Vec<gitops::RefInfo> {
+fn ordered(mut refs: Vec<git::ops::RefInfo>) -> Vec<git::ops::RefInfo> {
     refs.sort_by_key(|r| match r.kind {
         _ if r.current => 0,
         RefKind::Branch => 1,
@@ -569,7 +570,7 @@ pub fn branch_picker(app: &mut App) {
         Item { label: format!("{plus} Create new branch..."), detail: String::new(), pick: Pick::NewBranch(None) },
         Item { label: format!("{plus} Create new branch from..."), detail: String::new(), pick: Pick::BranchFrom },
     ];
-    match app.gitui.logged(|| gitops::refs(&g)).map(ordered) {
+    match app.gitui.logged(|| git::ops::refs(&g)).map(ordered) {
         Ok(refs) => items.extend(refs.iter().map(|r| Item {
             label: r.name.clone(),
             detail: ref_detail(r),
@@ -582,7 +583,7 @@ pub fn branch_picker(app: &mut App) {
 
 fn refs_picker(app: &mut App, title: &str, pick: impl Fn(&str) -> Pick, with_current: bool) {
     let Some(g) = repo(app) else { return };
-    let refs = ordered(app.gitui.logged(|| gitops::refs(&g)).unwrap_or_default());
+    let refs = ordered(app.gitui.logged(|| git::ops::refs(&g)).unwrap_or_default());
     let items = refs
         .iter()
         .filter(|r| with_current || !r.current)
@@ -593,7 +594,7 @@ fn refs_picker(app: &mut App, title: &str, pick: impl Fn(&str) -> Pick, with_cur
 
 fn delete_picker(app: &mut App) {
     let Some(g) = repo(app) else { return };
-    let refs = app.gitui.logged(|| gitops::refs(&g)).unwrap_or_default();
+    let refs = app.gitui.logged(|| git::ops::refs(&g)).unwrap_or_default();
     let items = refs
         .iter()
         .filter(|r| r.kind == RefKind::Branch && !r.current)
@@ -604,7 +605,7 @@ fn delete_picker(app: &mut App) {
 
 fn stash_picker(app: &mut App, c: GitCmd) {
     let Some(g) = repo(app) else { return };
-    let list = match app.gitui.logged(|| gitops::stash_list(&g)) {
+    let list = match app.gitui.logged(|| git::ops::stash_list(&g)) {
         Ok(l) if l.is_empty() => {
             app.msg = "There are no stashes in the repository.".into();
             return;
@@ -687,7 +688,7 @@ pub(crate) fn pick(app: &mut App, i: usize) {
             }
             Input::Branch(from) => {
                 let name = text.replace(' ', "-");
-                let ok = app.git_root.as_ref().map_or(Err(String::new()), |g| app.gitui.logged(|| gitops::valid_branch_name(g, &name)));
+                let ok = app.git_root.as_ref().map_or(Err(String::new()), |g| app.gitui.logged(|| git::ops::valid_branch_name(g, &name)));
                 match ok {
                     Ok(()) => run_op(app, Op::CreateBranch(name, from)),
                     Err(e) => {
@@ -795,7 +796,7 @@ fn stamp((s, ms): (i64, u32)) -> String {
 }
 
 /// The Git Output text: every git call of this panel, exit code, duration and stderr.
-pub fn output_text(log: &gitops::OutputLog) -> String {
+pub fn output_text(log: &git::ops::OutputLog) -> String {
     let log = log.entries();
     let mut s = String::new();
     let ascii = crate::theme::ascii();
@@ -816,7 +817,7 @@ pub fn output_text(log: &gitops::OutputLog) -> String {
     s
 }
 
-fn output_doc(log: &gitops::OutputLog) -> Doc {
+fn output_doc(log: &git::ops::OutputLog) -> Doc {
     Doc::Text(Buffer::from_text(&output_text(log), "Plain Text", "Git Output: read-only"))
 }
 
@@ -864,7 +865,7 @@ fn conflict_regions(app: &mut App, key: &str) -> Vec<ConflictRegion> {
             return r.clone();
         }
     }
-    let regions = if b.lines.iter().any(|l| l.starts_with("<<<<<<<")) { gitops::parse_conflict_markers(&b.text()) } else { Vec::new() };
+    let regions = if b.lines.iter().any(|l| l.starts_with("<<<<<<<")) { git::ops::parse_conflict_markers(&b.text()) } else { Vec::new() };
     app.gitui.cmds.conflicts.insert(key.to_string(), (ver, regions.clone()));
     regions
 }
@@ -1274,7 +1275,7 @@ mod tests {
         click(&mut app, at(&tm, "Publish Branch"));
         settle(&mut app);
         settle(&mut app);
-        assert_eq!(gitops::sync_status(&r).unwrap().upstream.as_deref(), Some("origin/feature-x"));
+        assert_eq!(git::ops::sync_status(&r).unwrap().upstream.as_deref(), Some("origin/feature-x"));
     }
 
     #[test]
@@ -1295,7 +1296,7 @@ mod tests {
         key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
         assert!(cancel_is_default(&app) && app.prompt.as_ref().unwrap().text[0].contains("drop the stash"));
         key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
-        assert_eq!(gitops::stash_list(&r).unwrap().len(), 1, "Cancel kept the stash");
+        assert_eq!(git::ops::stash_list(&r).unwrap().len(), 1, "Cancel kept the stash");
         // Rebase Branch...: pick, then confirm.
         run_cmd(&mut app, GitCmd::RebaseBranch);
         key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
@@ -1307,7 +1308,7 @@ mod tests {
         settle(&mut app);
         assert!(cancel_is_default(&app) && app.prompt.as_ref().unwrap().text[0].contains("not fully merged"));
         key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
-        assert!(gitops::refs(&r).unwrap().iter().any(|x| x.name == "gone"), "Cancel kept the branch");
+        assert!(git::ops::refs(&r).unwrap().iter().any(|x| x.name == "gone"), "Cancel kept the branch");
         // Undo Last Commit on a merge asks too.
         sh(&r, "git merge -q --no-ff --no-edit gone");
         run_cmd(&mut app, GitCmd::UndoLastCommit);
@@ -1316,7 +1317,7 @@ mod tests {
         app.prompt.as_mut().unwrap().sel = 0;
         key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
         settle(&mut app);
-        assert_eq!(gitops::last_commit_message(&r).unwrap(), "one", "{}", app.msg);
+        assert_eq!(git::ops::last_commit_message(&r).unwrap(), "one", "{}", app.msg);
     }
 
     #[test]
@@ -1536,7 +1537,7 @@ mod tests {
         settle(&mut app);
         assert!(app.msg.contains("finished in the background"), "{}", app.msg);
         assert!(!r.join(".git/MERGE_HEAD").exists(), "not left half-merged");
-        assert_eq!(gitops::commit_hover(&r, "HEAD").unwrap().commit.parents.len(), 2, "the merge completed");
+        assert_eq!(git::ops::commit_hover(&r, "HEAD").unwrap().commit.parents.len(), 2, "the merge completed");
     }
 
     #[test]
@@ -1567,12 +1568,12 @@ mod tests {
         let (t, r) = repo("stashhash", "echo a > a.txt; git add .; git commit -qm one; echo b > b.txt; git stash -q -u");
         let mut app = app(&t, &r);
         settle(&mut app);
-        let picked = gitops::stash_list(&r).unwrap()[0].hash.clone();
+        let picked = git::ops::stash_list(&r).unwrap()[0].hash.clone();
         sh(&r, "echo c > c.txt; git stash -q -u");
         run_op(&mut app, Op::StashDrop(0, picked));
         settle(&mut app);
         assert!(app.gitui.cmds.toast.as_deref().is_some_and(|e| e.contains("stash list changed")), "{:?}", app.gitui.cmds.toast);
-        assert_eq!(gitops::stash_list(&r).unwrap().len(), 2, "nothing dropped");
+        assert_eq!(git::ops::stash_list(&r).unwrap().len(), 2, "nothing dropped");
     }
 
     #[test]

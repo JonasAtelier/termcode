@@ -448,7 +448,7 @@ impl App {
                         return crate::scm::Msg::Wrote(Err("File changed since you confirmed; discard cancelled".into()), true);
                     }
                     let r = git::discard(&g, &files).map(|_| format!("discarded {} file(s)", files.len()));
-                    crate::gitops::refresh_index(&g);
+                    crate::git::ops::refresh_index(&g);
                     crate::scm::Msg::Wrote(r, true)
                 });
             }

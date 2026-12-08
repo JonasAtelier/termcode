@@ -5,7 +5,7 @@
 //! only reaches lanes opened on its commit's page (the GRAPH lays out all of
 //! its pages again on each).
 
-use crate::gitops::{Commit, RefLabel};
+use crate::git::ops::{Commit, RefLabel};
 use std::collections::HashMap;
 
 /// Lane colours past the rotating palette: a branch's badge colour, which its lane
@@ -63,7 +63,7 @@ pub const RIGHT: u8 = 8;
 const GLYPHS: [char; 16] = [' ', '│', '│', '│', '─', '╯', '╮', '┤', '─', '╰', '╭', '├', '─', '┴', '┬', '┼'];
 
 impl Lanes {
-    /// Rows for the next commits, in the order `gitops::log_page` returns them.
+    /// Rows for the next commits, in the order `ops::log_page` returns them.
     pub fn rows(&mut self, commits: &[Commit]) -> Vec<GraphRow> {
         // A merged branch's lane opens at the merge: in its colour already when its
         // commit is on this page.

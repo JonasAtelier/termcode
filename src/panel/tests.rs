@@ -1762,7 +1762,7 @@ fn a_repository_whose_settings_run_programs_gets_no_git_until_trusted() {
     assert!(again.git_root.is_some() && again.untrusted.is_none(), "trusted now");
     // Its git (now on) done before the folder goes: a dropped panel finishes its jobs.
     drop((app, again));
-    let _ = fs::remove_file(crate::trust::store());
+    let _ = fs::remove_file(crate::git::trust::store());
     fs::remove_dir_all(&root).unwrap();
     let _ = fs::remove_file(&marker);
 }
@@ -4660,10 +4660,10 @@ fn quitting_never_drops_queued_git_writes() {
     // Quit Anyway: a slow real stage still lands.
     slow_git(&root);
     // slow_git's fsmonitor is a program the repository runs: trusted, as the user would.
-    crate::trust::trust(&root, &crate::trust::risky(&root)).unwrap();
+    crate::git::trust::trust(&root, &crate::git::trust::risky(&root)).unwrap();
     fs::write(root.join("new.txt"), "n\n").unwrap();
     let mut app = App::new(root.clone(), None);
-    let _ = fs::remove_file(crate::trust::store()); // read at start only
+    let _ = fs::remove_file(crate::git::trust::store()); // read at start only
     wait(&mut app);
     let i = app.scm_files.iter().position(|f| f.path == "new.txt").unwrap();
     app.scm_action(ScmAct::Stage(i));

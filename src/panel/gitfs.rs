@@ -45,7 +45,7 @@ impl App {
             return self.load(STATUS_KEY.into(), move |_| Load::Status(read_status(&g)));
         }
         let log = self.gitui.log.clone();
-        self.load(STATUS_KEY.into(), move |_| Load::Status(crate::gitops::with_log(&log, || read_status(&g))));
+        self.load(STATUS_KEY.into(), move |_| Load::Status(crate::git::ops::with_log(&log, || read_status(&g))));
     }
 
     /// The status `git status` reported: SCM rows, Explorer marks, the sync state, then

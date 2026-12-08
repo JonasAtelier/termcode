@@ -757,7 +757,7 @@ fn file_stamps(g: &Path, files: &[ScmFile]) -> Vec<Option<(SystemTime, u64)>> {
 }
 
 /// The branch label, `git status -z` and the sync state (HEAD, upstream, ahead/behind).
-type Status = (String, Vec<u8>, Option<crate::gitops::SyncStatus>);
+type Status = (String, Vec<u8>, Option<crate::git::ops::SyncStatus>);
 
 /// The `Status` of the repo at `g` (runs git: off the UI thread, but for the first frame).
 fn read_status(g: &Path) -> Status {
@@ -773,7 +773,7 @@ fn read_status(g: &Path) -> Status {
         }
     };
     let raw = run(&["status", "--porcelain=v1", "-z", "--untracked-files=all"]).unwrap_or_default();
-    (branch, raw, crate::gitops::sync_status(g).ok())
+    (branch, raw, crate::git::ops::sync_status(g).ok())
 }
 
 // The perf batch-2 behaviours, switchable only in tests (to measure before and after).
@@ -1299,7 +1299,7 @@ pub struct App {
     /// The git worktree holding the root (VS Code's parent-repo detection); None = no git.
     pub git_root: Option<PathBuf>,
     /// The repository git is kept off in until the user trusts it, and its settings
-    /// that run programs (`trust`).
+    /// that run programs (`git::trust`).
     pub untrusted: Option<(PathBuf, Vec<String>)>,
     /// The root relative to git_root, "" or "sub/dir/": git paths under the root start with it.
     prefix: String,
@@ -2159,8 +2159,8 @@ impl App {
         let mut git_root = crate::repo_root(&root);
         // A repository whose own settings run programs gets no git until it is trusted.
         let untrusted = git_root.as_ref().and_then(|g| {
-            let risky = crate::trust::risky(g);
-            (!risky.is_empty() && !crate::trust::trusted(g, &risky)).then(|| (g.clone(), risky))
+            let risky = crate::git::trust::risky(g);
+            (!risky.is_empty() && !crate::git::trust::trusted(g, &risky)).then(|| (g.clone(), risky))
         });
         if untrusted.is_some() {
             git_root = None;
@@ -2355,7 +2355,7 @@ impl App {
             // The index stat refresh is the writer's first job (slow on a big repo).
             let gw = g.clone();
             a.gitui.write("refresh the index", move || {
-                crate::gitops::refresh_index(&gw);
+                crate::git::ops::refresh_index(&gw);
                 crate::scm::Msg::Wrote(Ok(String::new()), false)
             });
             a.apply_status(a.gitui.logged(|| read_status(&g)));
@@ -2476,7 +2476,7 @@ impl App {
     /// Trust the repository git was kept off in, then reload so git starts with it.
     pub fn trust_repo(&mut self) {
         let Some((repo, risky)) = self.untrusted.clone() else { return };
-        if let Err(e) = crate::trust::trust(&repo, &risky) {
+        if let Err(e) = crate::git::trust::trust(&repo, &risky) {
             self.msg = format!("could not save the trust: {e}");
         } else if self.unsaved() > 0 {
             self.msg = "Trusted. Save your files, then F1 Developer: Reload Window to turn git on.".into();

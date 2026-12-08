@@ -1330,7 +1330,7 @@ pub fn parse_conflict_markers(text: &str) -> Vec<ConflictRegion> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::Lanes;
+    use crate::git::graph::Lanes;
     use std::collections::HashMap;
     use std::fs;
     use std::path::PathBuf;
@@ -1452,7 +1452,7 @@ mod tests {
             }
             // The shape; a branch's colour reaches across pages once the GRAPH lays out all
             // of them again (scm), so colours are not compared here.
-            let shape = |rows: &[crate::graph::GraphRow]| rows.iter().map(|r| (r.node, r.cells.iter().map(|c| c.glyph).collect::<String>())).collect::<Vec<_>>();
+            let shape = |rows: &[crate::git::graph::GraphRow]| rows.iter().map(|r| (r.node, r.cells.iter().map(|c| c.glyph).collect::<String>())).collect::<Vec<_>>();
             assert_eq!(shape(&rows), shape(&one), "page size {size}");
         }
         let text: Vec<String> = one.iter().map(|r| r.cells.iter().map(|c| c.glyph).collect()).collect();

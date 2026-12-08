@@ -189,7 +189,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let git = crate::pager::git_args();
     let Some((message, notes, diff)) = prepare(&file, todo, &git, &get, None) else { return fallback(&file, todo) };
     let (branch, repo) = crate::pager::where_git_runs();
-    let signoff = if todo { String::new() } else { crate::gitops::signoff_trailer(Path::new(".")).unwrap_or_default() };
+    let signoff = if todo { String::new() } else { crate::git::ops::signoff_trailer(Path::new(".")).unwrap_or_default() };
     let mut open = json!({
         "kind": if todo { "todo" } else { "commit" },
         "title": crate::pager::git_command(),

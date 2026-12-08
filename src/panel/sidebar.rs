@@ -97,7 +97,7 @@ impl App {
         let (stage, files) = res;
         self.gitui.write(if stage { "stage" } else { "unstage" }, move || {
             let r = if stage { git::stage(&g, &files) } else { git::unstage(&g, &files) };
-            crate::gitops::refresh_index(&g);
+            crate::git::ops::refresh_index(&g);
             crate::scm::Msg::Wrote(r.map(|_| String::new()), false)
         });
     }

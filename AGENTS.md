@@ -9,7 +9,7 @@
 - `src/ui/` (`mod.rs`; `text.rs` the editor body, `diffs.rs`, `panels.rs` the terminal, Outline and previews), `src/editor.rs`: rendering and editing.
 - `src/ext/`: the view subsystem (DSA-like). `mod.rs`: `Ops` (a driver's ops table), `DRIVERS` (in-tree: Programmer, GitHub, the + view), dispatch the frame calls; `process.rs`: extensions (programs filling slots over JSON-RPC on stdio; `api::host` serves them); `manager.rs`: the + view (install, on/off, remove); `install.rs`: `termcode ext`. A built-in view adds an `OPS` const and an entry in `DRIVERS`, never a special case in the frame. Guides: doc/extensions.md, skills/termcode-extension/SKILL.md, examples/extension/ (small), extensions/xcomm/ (the Serial view, out of tree: its own crate on the xcomm crate, built by its manifest at install; it serves the API's `serial.*`).
 - `src/term.rs`: the integrated terminals; `src/github/` (`mod.rs` data and events, `draw.rs`): the GitHub view.
-- `src/git.rs`, `src/gitops.rs`, `src/scm/` (its UI tests in `ui_tests.rs`), `src/commitdlg.rs`, `src/gitcmds.rs`: Git backend and Source Control interactions.
+- `src/git/`: the Git backend, nothing in it draws (`mod.rs` status and stage writes, `ops.rs` history, refs, stash, remotes, hunks, blame, `graph.rs` History lanes, `trust.rs` repository trust); `src/scm/` (its UI tests in `ui_tests.rs`), `src/commitdlg.rs`, `src/gitcmds.rs`: Source Control interactions.
 - `src/parse.rs`: pure parsers; `src/settings.rs`, `src/theme.rs`, `src/session.rs`: configuration, appearance, and persistence.
 - `assets/`: embedded themes, icon data, and upstream licenses.
 - `examples/gen_seti.rs`: icon-data generator; `herdr-plugin.toml`: plugin integration.

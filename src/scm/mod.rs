@@ -10,9 +10,9 @@
 use crate::ui::kit::Look;
 use crate::commitdlg::{self, CommitDlg};
 use crate::diff;
-use crate::git::{ScmFile, Section};
-use crate::gitops::{self, Commit, FileChange, FileCommit, Hover, Page, RefLabel, PAGE};
-use crate::graph::{GraphRow, Lanes};
+use crate::git::{self, ScmFile, Section};
+use crate::git::ops::{Commit, FileChange, FileCommit, Hover, Page, RefLabel, PAGE};
+use crate::git::graph::{GraphRow, Lanes};
 use crate::nav;
 use crate::panel::{base, App, DiffDoc, Doc, Focus, SRow, ScrollTarget, Side};
 use crate::theme::{git_color, icons, Rgba, P};
@@ -63,7 +63,7 @@ pub struct Graph {
     /// `git_key` as of the last load: a new one reloads the graph.
     head: Option<String>,
     gen: u64,
-    /// The commit-graph cache was checked for (`gitops::ensure_commit_graph`).
+    /// The commit-graph cache was checked for (`git::ops::ensure_commit_graph`).
     cache_checked: bool,
 }
 
@@ -253,7 +253,7 @@ pub struct GitUi {
     /// Running op, pickers, sync state, blame, notification (`gitcmds`).
     pub cmds: crate::gitcmds::State,
     /// This panel's Git Output: every git call of its jobs and its UI.
-    pub log: gitops::OutputLog,
+    pub log: git::ops::OutputLog,
     /// The index writer: one thread runs every write job in order (see `write`).
     writer: Option<mpsc::Sender<WriteJob>>,
     /// The write job running now: its label, since when.
@@ -292,7 +292,7 @@ impl GitUi {
             drag: None,
             hits: Hits::default(),
             cmds: crate::gitcmds::State::default(),
-            log: gitops::OutputLog::default(),
+            log: git::ops::OutputLog::default(),
             writer: None,
             current: Default::default(),
             writes: 0,
@@ -352,7 +352,7 @@ impl GitUi {
         self.jobs += 1;
         let (mut reply, log) = (Reply(Some(self.tx.clone())), self.log.clone());
         std::thread::spawn(move || {
-            let m = gitops::with_log(&log, job);
+            let m = git::ops::with_log(&log, job);
             if let Some(tx) = reply.0.take() {
                 let _ = tx.send(m);
             }
@@ -374,7 +374,7 @@ impl GitUi {
             std::thread::spawn(move || {
                 for (label, job) in qrx {
                     *current.lock().unwrap_or_else(|e| e.into_inner()) = Some((label, Instant::now()));
-                    let m = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| gitops::with_log(&log, job))).unwrap_or(Msg::Lost);
+                    let m = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| git::ops::with_log(&log, job))).unwrap_or(Msg::Lost);
                     *current.lock().unwrap_or_else(|e| e.into_inner()) = None;
                     if tx.send(Msg::Written(Box::new(m))).is_err() {
                         break;
@@ -401,7 +401,7 @@ impl GitUi {
 
     /// Run `f` (git calls on the UI thread) logged in this panel's Git Output.
     pub fn logged<T>(&self, f: impl FnOnce() -> T) -> T {
-        gitops::with_log(&self.log, f)
+        git::ops::with_log(&self.log, f)
     }
 
     /// A job is out: the event loop polls often.
@@ -541,9 +541,9 @@ pub struct Pal {
 impl Pal {
     pub fn lane(&self, k: usize) -> Color {
         match k {
-            crate::graph::CURRENT => self.ref_local,
-            crate::graph::REMOTE => self.ref_remote,
-            crate::graph::BRANCH => P.badge_bg,
+            crate::git::graph::CURRENT => self.ref_local,
+            crate::git::graph::REMOTE => self.ref_remote,
+            crate::git::graph::BRANCH => P.badge_bg,
             k => self.lanes[k % self.lanes.len()],
         }
     }
@@ -693,12 +693,12 @@ pub fn load_graph(app: &mut App, reset: bool) {
     let (gen, skip) = (g.gen, if reset { 0 } else { g.commits.len() });
     // Once a session, outside the jobs count: a long first write (a kernel-size
     // history) must not hold up quitting or a reload. Tests skip it so their Git
-    // Output stays exact; gitops tests cover the write.
+    // Output stays exact; git::ops tests cover the write.
     if !std::mem::replace(&mut g.cache_checked, true) && !cfg!(test) {
         let (r, log) = (root.clone(), app.gitui.log.clone());
-        std::thread::spawn(move || gitops::with_log(&log, || gitops::ensure_commit_graph(&r)));
+        std::thread::spawn(move || git::ops::with_log(&log, || git::ops::ensure_commit_graph(&r)));
     }
-    app.gitui.spawn(move || Msg::Page(gen, skip, gitops::log_page(&root, skip, PAGE)));
+    app.gitui.spawn(move || Msg::Page(gen, skip, git::ops::log_page(&root, skip, PAGE)));
 }
 
 /// HEAD and every ref, from the last status: what the graph and the timeline show.
@@ -741,7 +741,7 @@ fn load_timeline(app: &mut App, reset: bool) {
     t.loading = true;
     let (gen, skip) = (t.gen, if reset { 0 } else { t.items.len() });
     app.gitui.spawn(move || {
-        let page = gitops::file_history(&root, &rp, skip, PAGE);
+        let page = git::ops::file_history(&root, &rp, skip, PAGE);
         Msg::Timeline(gen, path, skip, page)
     });
 }
@@ -911,7 +911,7 @@ pub fn finish_writes(app: &mut App, limit: Option<Duration>) {
 pub fn commit_diff_doc(root: &std::path::Path, hash: &str, short: &str, f: FileChange) -> DiffDoc {
     let title = format!("{} ({short})", base(&f.path));
     let file = ScmFile { section: Section::Changes, path: f.path.clone(), orig: f.orig_path.clone(), letter: f.status };
-    let (rows, note) = match gitops::commit_sides(root, hash, &f) {
+    let (rows, note) = match git::ops::commit_sides(root, hash, &f) {
         Err(e) => (Vec::new(), Some(e)),
         Ok((a, b)) if a.binary || b.binary => (Vec::new(), Some("binary file: no text diff".to_string())),
         Ok((a, b)) => (diff::align(&String::from_utf8_lossy(&a.bytes), &String::from_utf8_lossy(&b.bytes)), None),
@@ -937,7 +937,7 @@ pub fn load_commit_diff(app: &mut App, key: &str, hash: &str, path: &str) {
     let (key, hash, path) = (key.to_string(), hash.to_string(), path.to_string());
     app.gitui.spawn(move || {
         let short = hash.get(..7).unwrap_or(&hash).to_string();
-        let f = gitops::commit_files(&root, &hash).ok().and_then(|fs| fs.into_iter().find(|f| f.path == path || f.orig_path.as_deref() == Some(path.as_str())));
+        let f = git::ops::commit_files(&root, &hash).ok().and_then(|fs| fs.into_iter().find(|f| f.path == path || f.orig_path.as_deref() == Some(path.as_str())));
         let doc = match f {
             Some(f) => commit_diff_doc(&root, &hash, &short, f),
             None => DiffDoc { title: format!("{} ({short})", base(&path)), rows: Vec::new(), note: Some(format!("{path} is not in {short}")), file: ScmFile { section: Section::Changes, path, orig: None, letter: 'M' }, id: Default::default(), patch: None },
@@ -951,7 +951,7 @@ fn open_commit(app: &mut App, hash: &str, short: &str, path: Option<String>) {
     let Some(root) = app.git_root.clone() else { return };
     let (hash, short) = (hash.to_string(), short.to_string());
     app.gitui.spawn(move || {
-        let files = gitops::commit_files(&root, &hash);
+        let files = git::ops::commit_files(&root, &hash);
         Msg::Open(hash, short, files, path)
     });
 }
@@ -1070,7 +1070,7 @@ fn toggle_commit(app: &mut App, ci: usize) {
     g.open = Some((ci, None));
     let Some(root) = app.git_root.clone() else { return };
     app.gitui.spawn(move || {
-        let files = gitops::commit_files(&root, &hash);
+        let files = git::ops::commit_files(&root, &hash);
         Msg::Files(hash, files)
     });
 }
@@ -1084,7 +1084,7 @@ pub fn open_card(app: &mut App, hash: String, anchor: Rect) {
     let Some(root) = app.git_root.clone() else { return };
     app.gitui.card = Some(Card { hash: hash.clone(), hover: None, anchor, left: None, scroll: 0, max_scroll: 0, sel: None, selecting: false, rows: Vec::new() });
     app.gitui.spawn(move || {
-        let card = gitops::commit_hover(&root, &hash);
+        let card = git::ops::commit_hover(&root, &hash);
         Msg::Card(hash, card)
     });
 }
@@ -1634,7 +1634,7 @@ fn changes_list(app: &mut App, f: &mut Frame, list: Rect) {
 
 fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
     let pal = pal(app);
-    // Where the terminal shows Kitty pictures the graph is drawn in pixels (graph::pixels).
+    // Where the terminal shows Kitty pictures the graph is drawn in pixels (git::graph::pixels).
     let px = crate::media::pixel_cell(app);
     let rows = graph_rows(&app.gitui.graph);
     let n = rows.len();
@@ -1689,15 +1689,15 @@ fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
         let shown: Vec<GRow> = rows.iter().skip(off).take(h).copied().take_while(|r| !matches!(r, GRow::More)).collect();
         let g = &app.gitui.graph;
         let head = |ci: usize| g.commits[ci].refs.iter().any(|x| matches!(x, RefLabel::Current(_) | RefLabel::Head));
-        let paint: Vec<crate::graph::Paint> = shown
+        let paint: Vec<crate::git::graph::Paint> = shown
             .iter()
             .map(|r| match *r {
-                GRow::Commit(ci) => crate::graph::Paint::Commit(&g.rows[ci], head(ci)),
-                GRow::File(ci, _) => crate::graph::Paint::Through(crate::graph::through(&g.rows[ci])),
-                GRow::More => crate::graph::Paint::Blank,
+                GRow::Commit(ci) => crate::git::graph::Paint::Commit(&g.rows[ci], head(ci)),
+                GRow::File(ci, _) => crate::git::graph::Paint::Through(crate::git::graph::through(&g.rows[ci])),
+                GRow::More => crate::git::graph::Paint::Blank,
             })
             .collect();
-        let img = crate::graph::pixels(&paint, w, (u32::from(cell.0), u32::from(cell.1)), &|k| crate::settingsgraphics::pixel(pal.lane(k)));
+        let img = crate::git::graph::pixels(&paint, w, (u32::from(cell.0), u32::from(cell.1)), &|k| crate::settingsgraphics::pixel(pal.lane(k)));
         let x = inset(Rect::new(list.x, list.y, list.width, 1), pad).x + 1;
         let area = Rect::new(x, list.y, w as u16, shown.len() as u16);
         crate::media::show_pixels(app, f, "graph", area, &img, &|y| bgs.get(usize::from(y)).copied().unwrap_or(P.sidebar_bg));

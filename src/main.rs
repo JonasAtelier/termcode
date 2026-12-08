@@ -14,15 +14,11 @@ mod elf;
 mod git;
 mod minimap;
 mod icons;
-// Git backend (history, refs, stash, commit, remotes, hunks, blame, conflicts) and graph lanes.
 mod github;
-mod gitops;
-mod graph;
 mod nav;
 mod navui;
 mod hover;
 mod lint;
-mod trust;
 mod panel;
 mod parse;
 mod semantic;

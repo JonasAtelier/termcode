@@ -1,5 +1,7 @@
 //! Git for the Source Control view: VS Code's "Staged Changes" / "Changes"
 //! split and the write actions. Every call is argv with `--` before paths.
+//! Nothing under `git` draws: `ops` is the rest of git (history, refs, stash, commit,
+//! remotes, hunks, blame, conflicts), `graph` the History lanes, `trust` repository trust.
 
 use crate::parse::StatusEntry;
 use std::collections::HashMap;
@@ -8,6 +10,10 @@ use std::io::{Read, Seek, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+
+pub mod graph;
+pub mod ops;
+pub mod trust;
 
 const CAP: u64 = 1 << 20;
 

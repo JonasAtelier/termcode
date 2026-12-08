@@ -244,8 +244,8 @@ fn git_run_in_a_shell_shows_in_the_graph_and_timeline_at_the_next_status() {
     sh(&r, "git tag v9; git update-ref refs/remotes/origin/main HEAD~1");
     status(&mut app);
     let refs = |i: usize| app.gitui.graph.commits[i].refs.clone();
-    assert!(refs(0).contains(&gitops::RefLabel::Tag("v9".into())), "{:?}", refs(0));
-    assert!(refs(1).contains(&gitops::RefLabel::Remote("origin/main".into())), "{:?}", refs(1));
+    assert!(refs(0).contains(&git::ops::RefLabel::Tag("v9".into())), "{:?}", refs(0));
+    assert!(refs(1).contains(&git::ops::RefLabel::Remote("origin/main".into())), "{:?}", refs(1));
     // The file's TIMELINE follows too.
     assert_eq!(app.gitui.timeline.items.iter().map(|c| c.commit.subject.as_str()).collect::<Vec<_>>(), ["second", "first"]);
 }
@@ -850,8 +850,8 @@ fn commit_dialog_empty_nothing_staged_signoff_draft_and_amend() {
     key(&mut app, KeyCode::Enter, KeyModifiers::ALT);
     settle(&mut app);
     assert!(app.gitui.dlg.is_none(), "{}", app.msg);
-    assert!(gitops::last_commit_message(&r).unwrap().starts_with("amended -x subject"));
-    assert_eq!(gitops::log_page(&r, 0, 10).unwrap().items.len(), 2, "amend replaced the commit");
+    assert!(git::ops::last_commit_message(&r).unwrap().starts_with("amended -x subject"));
+    assert_eq!(git::ops::log_page(&r, 0, 10).unwrap().items.len(), 2, "amend replaced the commit");
     // Stage → and ← Unstage move the selected file between the lists.
     fs::write(r.join("a.txt"), "changed\n").unwrap();
     app.refresh();
