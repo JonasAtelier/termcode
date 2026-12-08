@@ -3554,6 +3554,7 @@ fn diff_word_emphasis_is_stable_and_keeps_unchanged_prefix_muted() {
     let root = repo("diff-word-stable");
     let mut app = App::new(root.clone(), None);
     open_big_diff(&mut app);
+    wait_idle(&mut app);
     app.groups[0].tabs[0].view.scroll = 20;
     let mut t = Terminal::new(TestBackend::new(140, 30)).unwrap();
     screen(&mut app, &mut t);
