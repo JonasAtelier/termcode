@@ -11,7 +11,7 @@ use crate::diff;
 use crate::editor::{self, Buffer, Pos};
 use crate::git;
 use crate::git::ops::{BlameLine, ConflictRegion, Head, RefKind, StashOpts, SyncStatus};
-use crate::panel::{base, App, DiffDoc, Doc, Focus, PAct, Prompt, Side};
+use crate::panel::{base, App, DiffDoc, Doc, Focus, Prompt, PromptAction, Side};
 use crate::scm::{ago, now, GitAct, Msg as ScmMsg};
 use crate::theme::{icons, Rgba, P};
 use crate::ui::{centered, fit, input_marked, popup_block, right, row, sp, width};
@@ -361,7 +361,7 @@ pub fn cancel(app: &mut App) {
 pub fn confirm(app: &mut App, text: Vec<String>, button: &str, op: Op, destructive: bool) {
     app.prompt = Some(Prompt {
         text,
-        buttons: vec![(button.to_string(), PAct::Git(GitAct::Run(op))), ("Cancel".into(), PAct::Cancel)],
+        buttons: vec![(button.to_string(), PromptAction::Git(GitAct::Run(op))), ("Cancel".into(), PromptAction::Cancel)],
         sel: usize::from(destructive),
     });
 }
@@ -654,9 +654,9 @@ pub fn sync_clicked(app: &mut App) {
             app.prompt = Some(Prompt {
                 text: vec![format!("This action will pull and push commits from and to '{u}'.")],
                 buttons: vec![
-                    ("OK".into(), PAct::Git(GitAct::Run(Op::Sync))),
-                    ("OK, Don't Show Again".into(), PAct::Git(GitAct::SyncAlways)),
-                    ("Cancel".into(), PAct::Cancel),
+                    ("OK".into(), PromptAction::Git(GitAct::Run(Op::Sync))),
+                    ("OK, Don't Show Again".into(), PromptAction::Git(GitAct::SyncAlways)),
+                    ("Cancel".into(), PromptAction::Cancel),
                 ],
                 sel: 0,
             });

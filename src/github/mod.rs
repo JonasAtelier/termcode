@@ -7,7 +7,7 @@
 //! to sign in. A change on GitHub (a title, a checkout, a rerun, closing an issue) is asked
 //! first.
 
-use crate::panel::{App, Drag, Focus, PAct, Prompt, Rename, Side};
+use crate::panel::{App, Drag, Focus, Prompt, PromptAction, Rename, Side};
 use crate::theme::{icons, P};
 use image::RgbaImage;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -1211,7 +1211,7 @@ pub fn keys_of(gh: &GitHub, row: Row) -> Vec<Key> {
 
 /// Asks before a change on GitHub: `what` (and `why`), its button, and the change.
 fn ask(app: &mut App, what: String, why: String, button: &str, act: Act) {
-    app.prompt = Some(Prompt { text: vec![what, why], buttons: vec![(button.into(), PAct::GitHub(act)), ("Cancel".into(), PAct::Cancel)], sel: 0 });
+    app.prompt = Some(Prompt { text: vec![what, why], buttons: vec![(button.into(), PromptAction::GitHub(act)), ("Cancel".into(), PromptAction::Cancel)], sel: 0 });
 }
 
 /// A row's button or key: open it, edit its title, or ask before changing it.

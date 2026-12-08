@@ -682,7 +682,7 @@ pub(crate) fn btn_text(label: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::panel::{PAct, Prompt};
+    use crate::panel::{Prompt, PromptAction};
     use ratatui::backend::TestBackend;
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     use ratatui::Terminal;
@@ -692,7 +692,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("termcode-kit-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let mut app = App::new(root.clone(), None);
-        app.prompt = Some(Prompt { text: vec!["Close?".into()], buttons: vec![("Keep".into(), PAct::Cancel), ("Close".into(), PAct::Cancel)], sel: 1 });
+        app.prompt = Some(Prompt { text: vec!["Close?".into()], buttons: vec![("Keep".into(), PromptAction::Cancel), ("Close".into(), PromptAction::Cancel)], sel: 1 });
         let mut t = Terminal::new(TestBackend::new(100, 30)).unwrap();
         let mut draw = |app: &mut App| t.draw(|f| crate::ui::draw(app, f)).unwrap().buffer.clone();
         let buf = draw(&mut app);
@@ -708,7 +708,7 @@ mod tests {
         app.on_mouse(ev(MouseEventKind::Moved, mid(close)));
         app.on_mouse(ev(MouseEventKind::Down(MouseButton::Left), mid(close)));
         assert_eq!(app.pressed, Some(close));
-        app.prompt = Some(Prompt { text: vec!["Close?".into()], buttons: vec![("Keep".into(), PAct::Cancel), ("Close".into(), PAct::Cancel)], sel: 1 });
+        app.prompt = Some(Prompt { text: vec!["Close?".into()], buttons: vec![("Keep".into(), PromptAction::Cancel), ("Close".into(), PromptAction::Cancel)], sel: 1 });
         let held = draw(&mut app)[mid(close)].bg;
         assert!(held != P.button_bg && held != P.button_hover, "lighter while held: {held:?}");
         app.on_mouse(ev(MouseEventKind::Up(MouseButton::Left), mid(close)));

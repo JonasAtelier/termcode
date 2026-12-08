@@ -175,7 +175,7 @@ fn quitting_waits_on_a_program_in_the_terminal_and_a_reload_keeps_it_running() {
     app.request_quit();
     let text = app.prompt.as_ref().map(|p| p.text.join(" ")).unwrap_or_default();
     assert!(text.contains("sleep is still running"), "{text}");
-    app.run_prompt(PAct::Cancel);
+    app.run_prompt(PromptAction::Cancel);
     assert!(!app.quit && !app.terms.is_empty());
     // A new termcode installed meanwhile does not wait: the program goes on across the
     // reload (its terminal is handed over).

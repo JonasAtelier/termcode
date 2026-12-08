@@ -11,7 +11,7 @@ mod draw;
 pub use draw::{draw_log, draw_page, draw_side, main_off, panel_tabs, set_main_off};
 use draw::*;
 use crate::git::actions::{Input, Item, Pick};
-use crate::panel::{App, Focus, PAct, Prompt};
+use crate::panel::{App, Focus, Prompt, PromptAction};
 use crate::theme::{icons, P};
 use crate::ui::kit::{self, Look};
 use crate::ui::{fill, fit, row};
@@ -220,7 +220,7 @@ pub struct Probe {
 
 /// An option bytes row: a group's title, or a name, its value and what it means.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Ob {
+pub enum OptionBytesRow {
     Group(String),
     Field(String, String, String),
 }
@@ -266,7 +266,7 @@ pub struct Programmer {
     pub connected: bool,
     /// The target, as the last connection read it.
     pub info: Vec<(String, String)>,
-    pub ob: Vec<Ob>,
+    pub ob: Vec<OptionBytesRow>,
     pub addr: u32,
     pub size: u32,
     /// The memory read: its address and bytes.
@@ -1034,28 +1034,28 @@ fn parse_probes(out: &[String]) -> Vec<Probe> {
 }
 
 /// `-ob displ`: groups ("Read Out Protection:") and fields ("RDP : 0xAA (Level 0, …)").
-fn parse_ob(out: &[String]) -> Vec<Ob> {
+fn parse_ob(out: &[String]) -> Vec<OptionBytesRow> {
     let mut v = Vec::new();
     let mut started = false;
     for l in out {
         let t = l.trim();
         if let Some(bank) = t.strip_prefix("OPTION BYTES BANK:") {
             started = true;
-            v.push(Ob::Group(format!("Bank {}", bank.trim())));
+            v.push(OptionBytesRow::Group(format!("Bank {}", bank.trim())));
             continue;
         }
         if !started {
             continue;
         }
         if let Some(g) = t.strip_suffix(':') {
-            v.push(Ob::Group(g.trim().to_string()));
+            v.push(OptionBytesRow::Group(g.trim().to_string()));
         } else if let Some((k, val)) = t.split_once(" : ").or_else(|| t.split_once(':')) {
             let val = val.trim();
             let (value, meaning) = match val.split_once('(') {
                 Some((a, b)) => (a.trim(), b.trim().strip_suffix(')').unwrap_or(b.trim())),
                 None => (val, ""),
             };
-            v.push(Ob::Field(k.trim().to_string(), value.to_string(), meaning.to_string()));
+            v.push(OptionBytesRow::Field(k.trim().to_string(), value.to_string(), meaning.to_string()));
         }
     }
     v
@@ -1384,7 +1384,7 @@ fn confirm(app: &mut App, op: Op) {
     if op == Op::EraseSectors && sector_args(&app.prog.sectors).is_none() {
         return start_edit(app, Field::Sectors);
     }
-    app.prompt = Some(Prompt { text: vec![text, "This can't be undone.".into()], buttons: vec![(button.into(), PAct::Prog(op)), ("Cancel".into(), PAct::Cancel)], sel: 1 });
+    app.prompt = Some(Prompt { text: vec![text, "This can't be undone.".into()], buttons: vec![(button.into(), PromptAction::Prog(op)), ("Cancel".into(), PromptAction::Cancel)], sel: 1 });
 }
 
 // ---------------------------------------------------------------- input

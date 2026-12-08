@@ -423,7 +423,7 @@ fn cargo_tick(app: &mut App) -> bool {
                 let name = root.file_name().map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into_owned());
                 app.prompt = Some(crate::panel::Prompt {
                     text: vec![format!("Check {name} with cargo on save?"), "It builds the project: its build scripts and macros run.".into()],
-                    buttons: vec![("Check on save".into(), crate::panel::PAct::RustCheck(root.clone(), true)), ("Syntax only".into(), crate::panel::PAct::RustCheck(root, false))],
+                    buttons: vec![("Check on save".into(), crate::panel::PromptAction::RustCheck(root.clone(), true)), ("Syntax only".into(), crate::panel::PromptAction::RustCheck(root, false))],
                     sel: 1,
                 });
                 changed = true;

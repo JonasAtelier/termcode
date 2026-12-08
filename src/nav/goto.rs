@@ -150,7 +150,7 @@ fn color(theme: &Map<String, Value>, key: &str, depth: u8) -> Option<Rgba> {
 }
 
 /// The colours of one draw.
-struct Cols {
+struct GotoColors {
     border: Color,
     title_bg: Color,
     title_fg: Color,
@@ -167,8 +167,8 @@ struct Cols {
     link: Color,
 }
 
-impl Cols {
-    fn new(app: &App) -> Cols {
+impl GotoColors {
+    fn new(app: &App) -> GotoColors {
         let empty = Map::new();
         let t = app.settings.theme.json.get("colors").and_then(Value::as_object).unwrap_or(&empty);
         let c = |k: &str| color(t, k, 0).unwrap_or(Rgba(255, 0, 255, 255));
@@ -176,7 +176,7 @@ impl Cols {
         let (title_bg, result_bg, peek_bg) = (c("peekViewTitle.background").over(ed), c("peekViewResult.background").over(ed), c("peekViewEditor.background").over(ed));
         let sel_bg = c("peekViewResult.selectionBackground").over(result_bg);
         let range = c("editor.rangeHighlightBackground");
-        Cols {
+        GotoColors {
             border: c("peekView.border").over(ed),
             title_bg,
             title_fg: c("peekViewTitleLabel.foreground").over(title_bg),
@@ -568,7 +568,7 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     if app.nav.flash.is_none() && app.nav.link.is_none() && app.nav.peek.is_none() && app.nav.hover.card.is_none() {
         return;
     }
-    let c = Cols::new(app);
+    let c = GotoColors::new(app);
     let area = f.area();
     // The flash: a range highlight over whatever the line already shows.
     if let Some((key, line, _)) = &app.nav.flash {
@@ -609,7 +609,7 @@ fn link(app: &App, f: &mut Frame, g: usize, line: usize, r: Range<usize>, fg: Co
 
 /// VS Code's inline peek: under the cursor line (else at the editor's bottom), a title
 /// row, the preview on the left and the result list on the right.
-fn peek(app: &mut App, f: &mut Frame, c: &Cols) {
+fn peek(app: &mut App, f: &mut Frame, c: &GotoColors) {
     let Some(gh) = app.ui.groups.get(app.ag).cloned() else { return };
     let (comfy, sp) = (!app.settings.compact, app.settings.spacing);
     // Under the cursor's row as the editor drew it (a quick-diff zone may sit above).

@@ -115,7 +115,7 @@ fn arrows_in_search_results_show_each_match_as_they_go() {
     app.start_search();
     wait(&mut app);
     (app.sel[1], app.focus) = (0, Focus::Side);
-    let files: Vec<String> = app.search_rows().iter().filter_map(|r| if let HRow::File(p, _) = r { Some(format!("file:{p}")) } else { None }).collect();
+    let files: Vec<String> = app.search_rows().iter().filter_map(|r| if let SearchRow::File(p, _) = r { Some(format!("file:{p}")) } else { None }).collect();
     assert_eq!(files.len(), 2);
     // Down from a file's row onto its match: shown, the keys still in the list.
     key(&mut app, KeyCode::Down, KeyModifiers::NONE);
@@ -143,7 +143,7 @@ fn search_file_groups_fold_without_opening_files_or_losing_results() {
     wait(&mut app);
     let mut t = Terminal::new(TestBackend::new(110, 30)).unwrap();
     let header = |app: &mut App, t: &mut Terminal<TestBackend>, path: &str| {
-        let i = app.search_rows().iter().position(|r| matches!(r, HRow::File(p, _) if p == path)).unwrap();
+        let i = app.search_rows().iter().position(|r| matches!(r, SearchRow::File(p, _) if p == path)).unwrap();
         app.sel[1] = i;
         app.off[1] = i;
         app.focus = Focus::Side;
@@ -164,7 +164,7 @@ fn search_file_groups_fold_without_opening_files_or_losing_results() {
     assert_eq!(app.search_rows().len(), 4);
     key(&mut app, KeyCode::Char(' '), KeyModifiers::NONE);
     assert_eq!(app.search_rows().len(), 34);
-    let g = app.search_rows().iter().position(|r| matches!(r, HRow::File(p, _) if p == "aaa.txt")).unwrap();
+    let g = app.search_rows().iter().position(|r| matches!(r, SearchRow::File(p, _) if p == "aaa.txt")).unwrap();
     app.off[1] = g + 5;
     screen(&mut app, &mut t);
     assert_eq!(app.ui.sticky, [g]);
@@ -189,7 +189,7 @@ fn search_file_groups_fold_without_opening_files_or_losing_results() {
     assert_eq!(app.search_rows().len(), 34);
     header(&mut app, &mut t, "zzz.txt");
     key(&mut app, KeyCode::Left, KeyModifiers::NONE);
-    app.sel[1] = app.search_rows().iter().position(|r| matches!(r, HRow::Hit(h) if app.hits[*h].path == "aaa.txt" && app.hits[*h].line == 12)).unwrap();
+    app.sel[1] = app.search_rows().iter().position(|r| matches!(r, SearchRow::Hit(h) if app.hits[*h].path == "aaa.txt" && app.hits[*h].line == 12)).unwrap();
     key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
     assert_eq!(app.groups[0].tabs[0].view.cursor.line, 11, "result indices still target the correct line after folding another file");
     wait_idle(&mut app);
@@ -208,14 +208,14 @@ fn search_groups_and_scm_sections_stick_too() {
     app.show_side(Side::SCM, false);
     app.off[2] = 5;
     screen(&mut app, &mut t);
-    let head = app.scm_rows().iter().position(|r| matches!(r, SRow::Head(Section::Changes, _))).unwrap();
+    let head = app.scm_rows().iter().position(|r| matches!(r, ScmRow::Head(Section::Changes, _))).unwrap();
     assert_eq!(app.ui.sticky, [head]);
     assert!(side_line(&t, &app, app.ui.side_list.y).contains("Changes"));
     app.show_side(Side::SEARCH, false);
     app.query = "needle".into();
     app.start_search();
     wait(&mut app);
-    let g = app.search_rows().iter().position(|r| matches!(r, HRow::File(p, _) if p == "many.txt")).unwrap();
+    let g = app.search_rows().iter().position(|r| matches!(r, SearchRow::File(p, _) if p == "many.txt")).unwrap();
     app.off[1] = g + 5;
     screen(&mut app, &mut t);
     assert_eq!(app.ui.sticky, [g]);
@@ -233,11 +233,11 @@ fn search_groups_and_scm_sections_stick_too() {
 fn search_groups_and_changes_sections_hold_the_first_visible_row() {
     let root = repo("sweepscm");
     let mut app = App::new(root.clone(), None);
-    app.hits = (0..40).map(|i| Hit { path: format!("f{}.c", i / [1, 7, 2, 13][i % 4].max(1)), line: i + 1, col: 1, text: "x".into() }).collect();
+    app.hits = (0..40).map(|i| SearchHit { path: format!("f{}.c", i / [1, 7, 2, 13][i % 4].max(1)), line: i + 1, col: 1, text: "x".into() }).collect();
     app.hits.sort_by(|a, b| a.path.cmp(&b.path));
     app.side = Side::SEARCH;
     let rows = app.search_rows();
-    let depth = |j: usize| rows.get(j).map(|r| matches!(r, HRow::Hit(_)) as usize);
+    let depth = |j: usize| rows.get(j).map(|r| matches!(r, SearchRow::Hit(_)) as usize);
     for cap in [1, 2] {
         for off in 0..rows.len() {
             assert_sticky_holds(&depth, &app.pinned(off, cap, &rows, &[]), off, cap, app.sticky_sep(), "search");
@@ -251,7 +251,7 @@ fn search_groups_and_changes_sections_hold_the_first_visible_row() {
         .collect();
     app.side = Side::SCM;
     let rows = app.scm_rows();
-    let depth = |j: usize| rows.get(j).map(|r| matches!(r, SRow::File(_)) as usize);
+    let depth = |j: usize| rows.get(j).map(|r| matches!(r, ScmRow::File(_)) as usize);
     for off in 0..rows.len() {
         assert_sticky_holds(&depth, &app.pinned(off, 1, &[], &rows), off, 1, app.sticky_sep(), "changes");
     }

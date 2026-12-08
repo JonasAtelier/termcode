@@ -913,7 +913,7 @@ fn tiny_terminals_never_panic() {
                 draw(&mut app);
                 app.prompt = Some(Prompt {
                     text: vec!["README.md has unsaved changes from a closed session.".into(), "Restore them?".into()],
-                    buttons: vec![("Restore".into(), PAct::RestoreBackup("file:README.md".into(), PathBuf::new())), ("Discard Backup".into(), PAct::Cancel)],
+                    buttons: vec![("Restore".into(), PromptAction::RestoreBackup("file:README.md".into(), PathBuf::new())), ("Discard Backup".into(), PromptAction::Cancel)],
                     sel: 0,
                 });
                 draw(&mut app);

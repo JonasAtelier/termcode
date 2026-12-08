@@ -204,7 +204,7 @@ fn the_github_view_signs_in_first_then_lists_and_edits_a_title_only_once_confirm
     let text = app.prompt.as_ref().map(|p| p.text.join(" ")).unwrap_or_default();
     assert!(text.contains("Change the title of pull request #12 in tester/proj?") && text.contains("becomes \"Fix it properly\""), "{text}");
     assert!(!log().contains("pr edit"), "nothing changes before it is confirmed");
-    app.run_prompt(PAct::Cancel);
+    app.run_prompt(PromptAction::Cancel);
     assert!(app.gh.edit.is_some(), "Cancel goes back to the field");
     key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
     key(&mut app, KeyCode::Enter, KeyModifiers::NONE); // the prompt's first button: Change Title

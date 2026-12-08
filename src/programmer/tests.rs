@@ -20,12 +20,12 @@ fn the_tools_output_reads_as_text_progress_and_fields() {
     assert_eq!(
         parse_ob(&out),
         vec![
-            Ob::Group("Bank 0".into()),
-            Ob::Group("Read Out Protection".into()),
-            Ob::Field("RDP".into(), "0xAA".into(), "Level 0, no protection".into()),
-            Ob::Group("Boot address Option Bytes".into()),
-            Ob::Field("BOOT_ADD0".into(), "0x80".into(), "0x200000".into()),
-            Ob::Field("nWRP0".into(), "0x1".into(), String::new()),
+            OptionBytesRow::Group("Bank 0".into()),
+            OptionBytesRow::Group("Read Out Protection".into()),
+            OptionBytesRow::Field("RDP".into(), "0xAA".into(), "Level 0, no protection".into()),
+            OptionBytesRow::Group("Boot address Option Bytes".into()),
+            OptionBytesRow::Field("BOOT_ADD0".into(), "0x80".into(), "0x200000".into()),
+            OptionBytesRow::Field("nWRP0".into(), "0x1".into(), String::new()),
         ]
     );
     assert_eq!(elapsed(&["Time elapsed during read operation is: 00:00:00.107".to_string()]).as_deref(), Some("0.1 s"));
@@ -191,7 +191,7 @@ fn program_shows_progress_then_the_result_and_erase_asks_first() {
     app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!((app.prompt.is_none(), app.prog.runs), (true, runs));
     press(&mut app, &mut t, "Erase Full Chip");
-    app.run_prompt(PAct::Prog(Op::EraseChip));
+    app.run_prompt(PromptAction::Prog(Op::EraseChip));
     settle(&mut app);
     assert!(screen(&mut app, &mut t).contains("✓ Erasing the full chip: done"));
     // The page's × : back to the code (the Explorer, no Programmer panel).
@@ -488,7 +488,7 @@ fn an_esp_idf_project_builds_flashes_around_the_console_and_sets_its_target() {
     // set-target asks first, then the chip is read again.
     picked(&mut app, Browse::Target("esp32s3".into()));
     assert!(app.prog.job.is_none() && app.prompt.is_some());
-    app.run_prompt(PAct::Prog(Op::IdfTarget));
+    app.run_prompt(PromptAction::Prog(Op::IdfTarget));
     settle(&mut app);
     assert_eq!(app.prog.idf.target.as_deref(), Some("esp32s3"));
     // No framework: ESP-IDF's side offers to install it.

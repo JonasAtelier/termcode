@@ -15,7 +15,7 @@ use crate::editor::{self, Buffer, Pos, View};
 use crate::git::{self, ScmFile, Section};
 use crate::git::edit::Kind;
 use crate::git::ops::CommitOpts;
-use crate::panel::{App, DiffDoc, PAct, Prompt};
+use crate::panel::{App, DiffDoc, Prompt, PromptAction};
 use crate::scm::{GitAct, Msg as ScmMsg};
 use crate::theme::{git_color, P};
 use crate::ui::{centered, diff_view, fill, fit, popup_block, render_line, row, sash};
@@ -570,7 +570,7 @@ fn commit(app: &mut App, push: bool) {
         }
         app.prompt = Some(Prompt {
             text: vec!["There are no staged changes to commit.".into(), "Stage all your changes and commit them?".into()],
-            buttons: vec![("Yes".into(), PAct::Git(GitAct::StageAllCommit { push })), ("Cancel".into(), PAct::Cancel)],
+            buttons: vec![("Yes".into(), PromptAction::Git(GitAct::StageAllCommit { push })), ("Cancel".into(), PromptAction::Cancel)],
             // It would commit files the user may not have meant to include.
             sel: 1,
         });

@@ -629,18 +629,18 @@ pub(super) fn page_ob(app: &mut App, f: &mut Frame, r: Rect) {
         return;
     }
     let (dim, fg) = (Style::new().fg(P.dim), Style::new().fg(P.editor_fg));
-    let w = s.ob.iter().map(|o| if let Ob::Field(k, _, _) = o { k.width() } else { 0 }).max().unwrap_or(0);
-    let vw = s.ob.iter().map(|o| if let Ob::Field(_, v, _) = o { v.width() } else { 0 }).max().unwrap_or(0);
+    let w = s.ob.iter().map(|o| if let OptionBytesRow::Field(k, _, _) = o { k.width() } else { 0 }).max().unwrap_or(0);
+    let vw = s.ob.iter().map(|o| if let OptionBytesRow::Field(_, v, _) = o { v.width() } else { 0 }).max().unwrap_or(0);
     let mut lines: Vec<Line> = Vec::new();
     for o in &s.ob {
         match o {
-            Ob::Group(g) => {
+            OptionBytesRow::Group(g) => {
                 if !lines.is_empty() {
                     lines.push(Line::raw(""));
                 }
                 lines.push(Line::from(vec![Span::styled("▎", Style::new().fg(P.focus_border)), Span::styled(g.clone(), fg.bold())]));
             }
-            Ob::Field(k, v, m) => {
+            OptionBytesRow::Field(k, v, m) => {
                 // Read protection says how locked the chip is, in colour.
                 let mc = match () {
                     _ if k == "RDP" && m.contains("Level 0") => P.git_added,

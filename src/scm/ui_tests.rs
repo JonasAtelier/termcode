@@ -207,7 +207,7 @@ fn merge_changes_group_holds_conflicts_and_stages_them() {
     app.show_side(Side::SCM, false);
     settle(&mut app);
     let rows = app.scm_rows();
-    assert!(matches!(rows[0], SRow::MergeHead(1)), "Merge Changes first");
+    assert!(matches!(rows[0], ScmRow::MergeHead(1)), "Merge Changes first");
     let s = screen(&mut app, &mut tm);
     assert!(s.contains("Merge Changes") && s.contains("Changes") && s.contains("n.txt"), "{s}");
     // Stage All Changes leaves the conflict alone; the Merge group's + resolves it.
@@ -261,7 +261,7 @@ fn graph_view_more_expand_and_side_by_side_diff() {
     app.show_side(Side::SCM, false);
     settle(&mut app);
     assert_eq!((app.gitui.graph.commits.len(), app.gitui.graph.more), (100, true));
-    assert_eq!(graph_rows(&app.gitui.graph).last(), Some(&GRow::More));
+    assert_eq!(graph_rows(&app.gitui.graph).last(), Some(&GraphItem::More));
     // Nothing loads on scroll: only the "View more" row does.
     set_scroll(&mut app, 0, 10_000);
     let s = screen(&mut app, &mut tm);
@@ -345,7 +345,7 @@ fn keyboard_cycles_panes_and_end_reaches_view_more() {
     assert_eq!(app.gitui.graph.list.sel, 0);
     key(&mut app, KeyCode::End, KeyModifiers::NONE);
     let rows = graph_rows(&app.gitui.graph);
-    assert_eq!(rows[app.gitui.graph.list.sel], GRow::More, "End lands on View more");
+    assert_eq!(rows[app.gitui.graph.list.sel], GraphItem::More, "End lands on View more");
     let s = screen(&mut app, &mut tm);
     assert!(s.contains("View more"), "and it is on screen: {s}");
     key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
@@ -898,7 +898,7 @@ fn tiny_terminals_never_panic_with_git_popups() {
                 draw(&mut app);
                 app.prompt = Some(crate::panel::Prompt {
                     text: vec!["There are no staged changes to commit.".into()],
-                    buttons: vec![("Yes".into(), crate::panel::PAct::Cancel), ("Cancel".into(), crate::panel::PAct::Cancel)],
+                    buttons: vec![("Yes".into(), crate::panel::PromptAction::Cancel), ("Cancel".into(), crate::panel::PromptAction::Cancel)],
                     sel: 0,
                 });
                 draw(&mut app);

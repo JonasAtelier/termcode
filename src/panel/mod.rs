@@ -8,7 +8,7 @@ use crate::diff;
 use crate::editor::{self, Buffer, Pos, View};
 use crate::git::{self, ScmFile, Section};
 use crate::nav::{reap, take_slot, MAX_LIVE_RG};
-use crate::parse::{self, Hit, StatusEntry};
+use crate::parse::{self, SearchHit, StatusEntry};
 use crate::settings::{self, Settings, ThemeData};
 use crate::theme;
 use ratatui::crossterm::event::{
@@ -484,7 +484,7 @@ impl Find {
 /// Prompt actions. Tab actions name the document, not a (group, index) that
 /// may have moved while the prompt was open.
 #[derive(Clone, Debug)]
-pub enum PAct {
+pub enum PromptAction {
     Cancel,
     Discard(Vec<ScmFile>),
     SaveClose(String),
@@ -583,7 +583,7 @@ fn read_status(g: &Path) -> Status {
 
 pub struct Prompt {
     pub text: Vec<String>,
-    pub buttons: Vec<(String, PAct)>,
+    pub buttons: Vec<(String, PromptAction)>,
     pub sel: usize,
 }
 
@@ -904,7 +904,7 @@ pub enum FindBtn {
 }
 
 /// Source Control list rows (indices into `scm_files`).
-pub enum SRow {
+pub enum ScmRow {
     Head(Section, usize),
     /// "Merge Changes": the conflicts, above Staged Changes.
     MergeHead(usize),
@@ -914,7 +914,7 @@ pub enum SRow {
 }
 
 /// Search result rows.
-pub enum HRow {
+pub enum SearchRow {
     File(String, usize),
     Hit(usize),
 }
@@ -1178,7 +1178,7 @@ pub struct App {
     pub query_back: usize,
     /// Search toggles (Match Case, Whole Word, Regex); all off like VS Code.
     pub s_opts: (bool, bool, bool),
-    pub hits: Vec<Hit>,
+    pub hits: Vec<SearchHit>,
     pub search_closed: HashSet<String>,
     pub search: Option<Child>,
     /// Tells the running search's reader thread to stop.
@@ -1190,8 +1190,8 @@ pub struct App {
     /// The query changed: it runs at this time unless it changes again first.
     search_due: Option<Instant>,
     gen: u64,
-    tx: mpsc::SyncSender<(u64, Option<Hit>)>,
-    rx: mpsc::Receiver<(u64, Option<Hit>)>,
+    tx: mpsc::SyncSender<(u64, Option<SearchHit>)>,
+    rx: mpsc::Receiver<(u64, Option<SearchHit>)>,
     pub sel: [usize; 4],
     pub off: [usize; 4],
     pub docs: HashMap<String, Doc>,

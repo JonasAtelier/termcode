@@ -11,8 +11,8 @@ use crate::git::Section;
 use crate::icons::{file_icon, folder_icon};
 use crate::settings::Spacing;
 use crate::panel::{
-    base, App, DiffDoc, DiffId, Doc, Drag, Find, FindBtn, Focus, GroupHit, HRow, Hits, MiniHit, PeekBtn, ScmAct, ScrollHit,
-    ScrollTarget, Side, SRow, Zone, COMMANDS,
+    base, App, DiffDoc, DiffId, Doc, Drag, Find, FindBtn, Focus, GroupHit, SearchRow, Hits, MiniHit, PeekBtn, ScmAct, ScrollHit,
+    ScrollTarget, Side, ScmRow, Zone, COMMANDS,
 };
 use crate::blocks::BlockStyle;
 use crate::theme::{git_color, icons, Rgba, P};

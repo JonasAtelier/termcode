@@ -3,7 +3,7 @@
 //! that screen cell by cell. The event loop waits on the PTY beside the keyboard
 //! (`fd`), so output shows as it comes, and reads it without blocking (`pump`).
 
-use crate::panel::{App, Drag, Focus, PAct, Prompt};
+use crate::panel::{App, Drag, Focus, Prompt, PromptAction};
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -703,7 +703,7 @@ impl App {
             if let Some(p) = t.running() {
                 self.prompt = Some(Prompt {
                     text: vec![format!("{p} is still running in terminal {}.", i + 1), "Closing the terminal ends it.".into()],
-                    buttons: vec![("Kill".into(), PAct::KillTerminal(i)), ("Cancel".into(), PAct::Cancel)],
+                    buttons: vec![("Kill".into(), PromptAction::KillTerminal(i)), ("Cancel".into(), PromptAction::Cancel)],
                     sel: 1,
                 });
                 return;

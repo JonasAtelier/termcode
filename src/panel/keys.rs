@@ -216,7 +216,7 @@ impl App {
                 self.run_prompt(act);
             }
             // A restore offer must be answered: editing on would overwrite the old backup.
-            KeyCode::Esc if !p.buttons.iter().any(|b| matches!(b.1, PAct::RestoreBackup(..))) => self.prompt = None,
+            KeyCode::Esc if !p.buttons.iter().any(|b| matches!(b.1, PromptAction::RestoreBackup(..))) => self.prompt = None,
             _ => {}
         }
     }
@@ -500,13 +500,13 @@ impl App {
             KeyCode::Home => self.step_side(-1_000_000),
             KeyCode::End => self.step_side(1_000_000),
             KeyCode::Enter => self.activate_side(self.sel[s], true),
-            KeyCode::Char(' ') if self.side == Side::SEARCH && matches!(self.search_rows().get(self.sel[s]), Some(HRow::File(..))) => {
+            KeyCode::Char(' ') if self.side == Side::SEARCH && matches!(self.search_rows().get(self.sel[s]), Some(SearchRow::File(..))) => {
                 self.toggle_search_group(self.sel[s]);
             }
             KeyCode::Char(' ') => self.activate_side(self.sel[s], false),
             KeyCode::Left | KeyCode::Right if self.side == Side::SEARCH => {
                 let i = self.sel[s];
-                if matches!(self.search_rows().get(i), Some(HRow::File(p, _)) if self.search_closed.contains(p) == (k.code == KeyCode::Right)) {
+                if matches!(self.search_rows().get(i), Some(SearchRow::File(p, _)) if self.search_closed.contains(p) == (k.code == KeyCode::Right)) {
                     self.toggle_search_group(i);
                 }
             }
@@ -538,12 +538,12 @@ impl App {
                 };
                 let changes = |i: usize| self.scm_files[i].section == Section::Changes;
                 let act = match self.scm_rows().get(self.sel[s]) {
-                    Some(SRow::File(i)) if op == '+' && changes(*i) => ScmAct::Stage(*i),
-                    Some(SRow::File(i)) if op == '-' && !changes(*i) => ScmAct::Unstage(*i),
-                    Some(SRow::File(i)) if op == 'd' && changes(*i) => ScmAct::Discard(*i),
-                    Some(SRow::Head(Section::Changes, _)) if op == '+' => ScmAct::StageAll,
-                    Some(SRow::Head(Section::Staged, _)) if op == '-' => ScmAct::UnstageAll,
-                    Some(SRow::Head(Section::Changes, _)) if op == 'd' => ScmAct::DiscardAll,
+                    Some(ScmRow::File(i)) if op == '+' && changes(*i) => ScmAct::Stage(*i),
+                    Some(ScmRow::File(i)) if op == '-' && !changes(*i) => ScmAct::Unstage(*i),
+                    Some(ScmRow::File(i)) if op == 'd' && changes(*i) => ScmAct::Discard(*i),
+                    Some(ScmRow::Head(Section::Changes, _)) if op == '+' => ScmAct::StageAll,
+                    Some(ScmRow::Head(Section::Staged, _)) if op == '-' => ScmAct::UnstageAll,
+                    Some(ScmRow::Head(Section::Changes, _)) if op == 'd' => ScmAct::DiscardAll,
                     _ => return,
                 };
                 self.scm_action(act);

@@ -6,7 +6,7 @@
 use super::install;
 use super::process::{draw_rows, root, Cell, Ext, Manifest, Row, Shared, Slot, MANAGER};
 use super::{Ops, DRIVERS, EXTENSIONS};
-use crate::panel::{App, Focus, PAct, Prompt, Side};
+use crate::panel::{App, Focus, Prompt, PromptAction, Side};
 use crate::theme::P;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
@@ -346,7 +346,7 @@ pub(super) fn action(app: &mut App, action: &str) {
             let Some(e) = app.exts.list.iter().find(|e| e.m.id == id) else { return };
             app.prompt = Some(Prompt {
                 text: vec![format!("Uninstall {} {}?", e.m.name, e.m.version), install::what(&root(), &id)],
-                buttons: vec![("Uninstall".into(), PAct::ExtRemove(id.clone())), ("Cancel".into(), PAct::Cancel)],
+                buttons: vec![("Uninstall".into(), PromptAction::ExtRemove(id.clone())), ("Cancel".into(), PromptAction::Cancel)],
                 sel: 1,
             });
         }
@@ -455,7 +455,7 @@ fn fetched(app: &mut App) -> bool {
             if let Some(old) = app.exts.list.iter().find(|e| e.m.id == f.m.id) {
                 text.push(format!("It replaces {} {}.", old.m.name, old.m.version));
             }
-            app.prompt = Some(Prompt { text, buttons: vec![("Install".into(), PAct::ExtInstall(true)), ("Cancel".into(), PAct::ExtInstall(false))], sel: 1 });
+            app.prompt = Some(Prompt { text, buttons: vec![("Install".into(), PromptAction::ExtInstall(true)), ("Cancel".into(), PromptAction::ExtInstall(false))], sel: 1 });
             app.exts.pending = Some(f);
         }
         Some(Err(e)) => app.msg = e,

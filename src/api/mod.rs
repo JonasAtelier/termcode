@@ -100,7 +100,7 @@ pub struct Gate {
     answers: std::collections::HashMap<((i32, u64), Tier), bool>,
     /// Allowed for every client (TERMCODE_API_ALLOW, set by whoever starts termcode).
     allowed: Vec<Tier>,
-    /// The answer to the prompt shown (`PAct::Api`): 0 deny, 1 once, 2 while it runs.
+    /// The answer to the prompt shown (`PromptAction::Api`): 0 deny, 1 once, 2 while it runs.
     pub answer: Option<u8>,
     /// The prompt for a client is up.
     pub asking: bool,
@@ -794,7 +794,7 @@ pub fn tick(app: &mut App) -> bool {
                 app.api_gate.asked = Some(*n);
                 app.prompt = Some(crate::panel::Prompt {
                     text: vec![format!("{who} asks:"), text.clone()],
-                    buttons: buttons.iter().enumerate().map(|(i, b)| (b.clone(), crate::panel::PAct::ApiPick(*n, i))).collect(),
+                    buttons: buttons.iter().enumerate().map(|(i, b)| (b.clone(), crate::panel::PromptAction::ApiPick(*n, i))).collect(),
                     sel: 0,
                 });
                 changed = true;
@@ -842,7 +842,7 @@ pub fn tick(app: &mut App) -> bool {
 
 /// The prompt asking the user whether `c` may do `t`.
 fn ask(c: &Client, t: Tier, req: &Value) -> crate::panel::Prompt {
-    use crate::panel::PAct;
+    use crate::panel::PromptAction;
     let what = match t {
         Tier::Edit => "open and change files",
         _ => "run commands and use the terminals (type in them, read them and the screen)",
@@ -854,7 +854,7 @@ fn ask(c: &Client, t: Tier, req: &Value) -> crate::panel::Prompt {
     }
     crate::panel::Prompt {
         text: vec![format!("{} asks to {what}.", c.label), format!("First: {method} {detail}"), "Allow lets it while it runs; Deny refuses it until termcode restarts.".into()],
-        buttons: vec![("Allow".into(), PAct::Api(2)), ("Allow once".into(), PAct::Api(1)), ("Deny".into(), PAct::Api(0))],
+        buttons: vec![("Allow".into(), PromptAction::Api(2)), ("Allow once".into(), PromptAction::Api(1)), ("Deny".into(), PromptAction::Api(0))],
         sel: 2,
     }
 }
@@ -1408,7 +1408,7 @@ mod tests {
                 tick(app);
                 // The user's click on the question's window.
                 if let (Some(b), Some(p)) = (pick, app.prompt.as_ref()) {
-                    if let Some(crate::panel::PAct::ApiPick(n, i)) = p.buttons.get(b).map(|x| x.1.clone()) {
+                    if let Some(crate::panel::PromptAction::ApiPick(n, i)) = p.buttons.get(b).map(|x| x.1.clone()) {
                         app.prompt = None;
                         app.api_gate.picked = Some((n, i));
                     }

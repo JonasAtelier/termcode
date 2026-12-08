@@ -36,7 +36,7 @@ pub fn parse_porcelain_z(out: &[u8]) -> Vec<StatusEntry> {
 
 /// One ripgrep match.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Hit {
+pub struct SearchHit {
     pub path: String,
     pub line: usize,
     pub col: usize,
@@ -45,12 +45,12 @@ pub struct Hit {
 
 /// Parse one `rg --null --line-number --column --no-heading` line:
 /// `path\0line:col:text`. `--null` keeps paths containing `:` unambiguous.
-pub fn parse_rg_line(s: &str) -> Option<Hit> {
+pub fn parse_rg_line(s: &str) -> Option<SearchHit> {
     let (path, rest) = s.split_once('\0')?;
     let mut it = rest.splitn(3, ':');
     let line = it.next()?.parse().ok()?;
     let col = it.next()?.parse().ok()?;
-    Some(Hit {
+    Some(SearchHit {
         path: path.to_string(),
         line,
         col,
@@ -285,7 +285,7 @@ mod tests {
     #[test]
     fn rg_line_parses_and_keeps_colons() {
         let h = parse_rg_line("src/a:b.rs\x0012:5:let x = \"a:b\";").unwrap();
-        assert_eq!(h, Hit { path: "src/a:b.rs".into(), line: 12, col: 5, text: "let x = \"a:b\";".into() });
+        assert_eq!(h, SearchHit { path: "src/a:b.rs".into(), line: 12, col: 5, text: "let x = \"a:b\";".into() });
         assert_eq!(parse_rg_line("中文.txt\x003:1:").unwrap().text, "");
         assert!(parse_rg_line("no-null:1:2:x").is_none());
         assert!(parse_rg_line("p\x00x:1:t").is_none());

@@ -245,7 +245,7 @@ impl App {
             [one] => vec![format!("Are you sure you want to move '{}' into '{shown}'?", base(one)), "Its open editors follow it.".into()],
             _ => vec![format!("Are you sure you want to move the following {} items into '{shown}'?", rels.len()), names(&rels), "Their open editors follow them.".into()],
         };
-        self.prompt = Some(Prompt { text, buttons: vec![("Move".into(), PAct::Move(rels, into)), ("Cancel".into(), PAct::Cancel)], sel: 0 });
+        self.prompt = Some(Prompt { text, buttons: vec![("Move".into(), PromptAction::Move(rels, into)), ("Cancel".into(), PromptAction::Cancel)], sel: 0 });
     }
 
     /// Moves `rels` into folder `into` (open editors along, see `rename_path`) and shows them.
@@ -489,7 +489,7 @@ impl App {
             text.insert(1, names(&rels));
         }
         let button = if forever { "Delete" } else { "Move to Trash" };
-        self.prompt = Some(Prompt { text, buttons: vec![(button.into(), PAct::Delete(rels, forever)), ("Cancel".into(), PAct::Cancel)], sel: 0 });
+        self.prompt = Some(Prompt { text, buttons: vec![(button.into(), PromptAction::Delete(rels, forever)), ("Cancel".into(), PromptAction::Cancel)], sel: 0 });
     }
 
     /// Deletes `rels`: to the Trash, or (`forever`) for good. What no Trash can take (a disk
@@ -547,7 +547,7 @@ impl App {
             };
             self.prompt = Some(Prompt {
                 text: vec![format!("{what} on a disk without a Trash."), "Delete permanently? This can't be undone.".into()],
-                buttons: vec![("Delete".into(), PAct::Delete(no_trash, true)), ("Cancel".into(), PAct::Cancel)],
+                buttons: vec![("Delete".into(), PromptAction::Delete(no_trash, true)), ("Cancel".into(), PromptAction::Cancel)],
                 sel: 1,
             });
         }

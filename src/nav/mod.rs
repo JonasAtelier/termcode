@@ -1,14 +1,14 @@
 //! Go to Definition, Peek Definition and Find All References without an index: each
 //! query scans the (maybe unsaved) buffer in memory, then runs one on-demand `rg`.
 //!
-//! Conventions, as in `parse::Hit` and `App::open_file_at`: paths are relative to the
+//! Conventions, as in `parse::SearchHit` and `App::open_file_at`: paths are relative to the
 //! repo root, `line` is 1-based and `col` is the 1-based *byte* column; `symbol_at`
 //! takes a 0-based byte offset (`editor::Pos::col`). rg is never signalled: a cancelled
 //! query stops reading, the pipes close, rg ends at its next write (EPIPE) or when done,
 //! and a background thread reaps it. At most `MAX_LIVE_RG` rg run at once per `live`
 //! counter, which the caller owns (the panel passes `App::live_rg`, shared with Search).
 
-use crate::parse::{self, Hit};
+use crate::parse::{self, SearchHit};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::ops::Range;
@@ -447,7 +447,7 @@ pub(crate) fn reap(mut c: Child, live: Option<Arc<AtomicUsize>>) -> std::thread:
 /// Run rg in `root` on `args` and hand each hit to `f` until it returns false, rg is
 /// done or `stop` is set; then rg is reaped in the background. Waits first while
 /// `live` is at `MAX_LIVE_RG`, and gives up if `stop` is set meanwhile.
-fn rg(root: &Path, args: &[&str], Ctl { stop, live }: Ctl, mut f: impl FnMut(Hit) -> bool) -> Result<(), String> {
+fn rg(root: &Path, args: &[&str], Ctl { stop, live }: Ctl, mut f: impl FnMut(SearchHit) -> bool) -> Result<(), String> {
     while !take_slot(live) {
         if stop.load(Ordering::Relaxed) {
             return Ok(());

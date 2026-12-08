@@ -245,11 +245,11 @@ fn changes_section_headers_stick_and_take_the_click() {
         .chain((0..20).map(|i| file(Section::Changes, format!("c{i:02}.c"), 'M')))
         .collect();
     let rows = app.scm_rows();
-    let at_row = |want: &dyn Fn(&SRow) -> bool| rows.iter().position(want).unwrap();
+    let at_row = |want: &dyn Fn(&ScmRow) -> bool| rows.iter().position(want).unwrap();
     let heads = [
-        (at_row(&|r| matches!(r, SRow::MergeHead(_))), "Merge Changes"),
-        (at_row(&|r| matches!(r, SRow::Head(Section::Staged, _))), "Staged Changes"),
-        (at_row(&|r| matches!(r, SRow::Head(Section::Changes, _))), "Changes"),
+        (at_row(&|r| matches!(r, ScmRow::MergeHead(_))), "Merge Changes"),
+        (at_row(&|r| matches!(r, ScmRow::Head(Section::Staged, _))), "Staged Changes"),
+        (at_row(&|r| matches!(r, ScmRow::Head(Section::Changes, _))), "Changes"),
     ];
     let mut t = Terminal::new(TestBackend::new(100, 40)).unwrap();
     for (h, name) in heads {
@@ -570,7 +570,7 @@ fn source_control_groups_fold_from_their_header() {
     app.show_side(Side::SCM, false);
     let mut t = Terminal::new(TestBackend::new(110, 24)).unwrap();
     screen(&mut app, &mut t);
-    let files = |app: &App| app.scm_rows().iter().filter(|r| matches!(r, SRow::File(_))).count();
+    let files = |app: &App| app.scm_rows().iter().filter(|r| matches!(r, ScmRow::File(_))).count();
     assert_eq!(files(&app), 2);
     let (x, y) = cell_of(&t, "Changes", 0);
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), x + 2, y);

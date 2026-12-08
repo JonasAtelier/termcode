@@ -328,9 +328,9 @@ impl App {
                     "Your changes will be lost if you don't save them.".into(),
                 ],
                 buttons: vec![
-                    ("Save".into(), PAct::SaveClose(key.clone())),
-                    ("Don't Save".into(), PAct::DropClose(key.clone())),
-                    ("Cancel".into(), PAct::Cancel),
+                    ("Save".into(), PromptAction::SaveClose(key.clone())),
+                    ("Don't Save".into(), PromptAction::DropClose(key.clone())),
+                    ("Cancel".into(), PromptAction::Cancel),
                 ],
                 sel: 0,
             });
@@ -399,7 +399,7 @@ impl App {
                     format!("Git is still writing ({w} operation{}).", if w == 1 { "" } else { "s" }),
                     "Wait quits when it is done; Quit Anyway lets it finish after the window closes.".into(),
                 ],
-                buttons: vec![("Wait".into(), PAct::Git(crate::scm::GitAct::QuitWait)), ("Quit Anyway".into(), PAct::Git(crate::scm::GitAct::QuitAnyway))],
+                buttons: vec![("Wait".into(), PromptAction::Git(crate::scm::GitAct::QuitWait)), ("Quit Anyway".into(), PromptAction::Git(crate::scm::GitAct::QuitAnyway))],
                 sel: 0,
             });
             return;
@@ -409,7 +409,7 @@ impl App {
             if let Some(p) = self.terms.iter().find_map(crate::term::Term::running) {
                 self.prompt = Some(Prompt {
                     text: vec![format!("{p} is still running in the terminal."), "Quitting ends it.".into()],
-                    buttons: vec![("Quit".into(), PAct::QuitEndTerminal), ("Cancel".into(), PAct::Cancel)],
+                    buttons: vec![("Quit".into(), PromptAction::QuitEndTerminal), ("Cancel".into(), PromptAction::Cancel)],
                     sel: 1,
                 });
                 return;
@@ -426,19 +426,19 @@ impl App {
                 "Your changes will be lost if you don't save them.".into(),
             ],
             buttons: vec![
-                ("Save All".into(), PAct::SaveAllQuit),
-                ("Don't Save".into(), PAct::QuitNoSave),
-                ("Cancel".into(), PAct::Cancel),
+                ("Save All".into(), PromptAction::SaveAllQuit),
+                ("Don't Save".into(), PromptAction::QuitNoSave),
+                ("Cancel".into(), PromptAction::Cancel),
             ],
             sel: 0,
         });
     }
 
-    pub(crate) fn run_prompt(&mut self, act: PAct) {
+    pub(crate) fn run_prompt(&mut self, act: PromptAction) {
         self.prompt = None;
         match act {
-            PAct::Cancel => {}
-            PAct::Discard(files) => {
+            PromptAction::Cancel => {}
+            PromptAction::Discard(files) => {
                 let Some(g) = self.git_root.clone() else { return };
                 // The index writer runs it, maybe after a slow op queued ahead: it acts only
                 // on the files as they were when the user confirmed.
@@ -452,7 +452,7 @@ impl App {
                     crate::scm::Msg::Wrote(r, true)
                 });
             }
-            PAct::SaveClose(key) => match self.save_doc(&key) {
+            PromptAction::SaveClose(key) => match self.save_doc(&key) {
                 Ok(()) => {
                     if let Some((g, i)) = self.tab_of(&key) {
                         self.close_tab(g, i, true);
@@ -460,13 +460,13 @@ impl App {
                 }
                 Err(e) => self.msg = e,
             },
-            PAct::DropClose(key) => {
+            PromptAction::DropClose(key) => {
                 if let Some((g, i)) = self.tab_of(&key) {
                     self.close_tab(g, i, true);
                 }
             }
-            PAct::Git(a) => crate::scm::run_act(self, a),
-            PAct::SaveAllQuit => {
+            PromptAction::Git(a) => crate::scm::run_act(self, a),
+            PromptAction::SaveAllQuit => {
                 let dirty: Vec<String> = self
                     .docs
                     .iter()
@@ -483,22 +483,22 @@ impl App {
                     self.msg = errs.join("; ");
                 }
             }
-            PAct::GitHub(a) => crate::github::run(self, a),
-            PAct::Prog(op) => crate::programmer::run(self, op),
-            PAct::Move(rels, into) => self.move_into(&rels, &into),
-            PAct::Delete(rels, forever) => self.delete_paths(&rels, forever),
-            PAct::KillTerminal(i) => self.kill_terminal(i, false),
-            PAct::Api(a) => self.api_gate.answer = Some(a),
-            PAct::ApiPick(n, b) => self.api_gate.picked = Some((n, b)),
-            PAct::RustCheck(root, yes) => self.lints.set_cargo_allowed(&root, yes),
-            PAct::ExtInstall(yes) => crate::ext::decided(self, yes),
-            PAct::ExtRemove(id) => crate::ext::removed(self, &id),
-            PAct::QuitEndTerminal => {
+            PromptAction::GitHub(a) => crate::github::run(self, a),
+            PromptAction::Prog(op) => crate::programmer::run(self, op),
+            PromptAction::Move(rels, into) => self.move_into(&rels, &into),
+            PromptAction::Delete(rels, forever) => self.delete_paths(&rels, forever),
+            PromptAction::KillTerminal(i) => self.kill_terminal(i, false),
+            PromptAction::Api(a) => self.api_gate.answer = Some(a),
+            PromptAction::ApiPick(n, b) => self.api_gate.picked = Some((n, b)),
+            PromptAction::RustCheck(root, yes) => self.lints.set_cargo_allowed(&root, yes),
+            PromptAction::ExtInstall(yes) => crate::ext::decided(self, yes),
+            PromptAction::ExtRemove(id) => crate::ext::removed(self, &id),
+            PromptAction::QuitEndTerminal => {
                 self.term_quit_ok = true;
                 self.request_quit();
                 self.term_quit_ok = self.quit; // asked again next time if Cancel follows
             }
-            PAct::QuitNoSave => {
+            PromptAction::QuitNoSave => {
                 // An explicit Don't Save: drop the edits and their backups.
                 let dirty: Vec<String> = self.docs.iter().filter(|(_, d)| matches!(d, Doc::Text(b) if b.dirty())).map(|(k, _)| k.clone()).collect();
                 for k in dirty {
@@ -507,7 +507,7 @@ impl App {
                 self.sync_backups();
                 self.quit = true;
             }
-            PAct::RestoreBackup(key, file) => {
+            PromptAction::RestoreBackup(key, file) => {
                 let rec = key.strip_prefix("file:").and_then(|rel| editor::read_backup(&file, &self.root.join(rel)));
                 let restored = match (rec, self.tab_of(&key)) {
                     (Some(rec), Some((g, i))) => {
@@ -535,7 +535,7 @@ impl App {
                     let _ = fs::remove_file(&file);
                 }
             }
-            PAct::DiscardBackup(file) => {
+            PromptAction::DiscardBackup(file) => {
                 let _ = fs::remove_file(&file);
             }
         }

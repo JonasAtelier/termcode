@@ -6,7 +6,7 @@ impl App {
     // ---- source control ----------------------------------------------------------------
 
     /// VS Code's groups: Merge Changes (conflicts), Staged Changes, Changes.
-    pub fn scm_rows(&self) -> Vec<SRow> {
+    pub fn scm_rows(&self) -> Vec<ScmRow> {
         let idx = |keep: &dyn Fn(&ScmFile) -> bool| (0..self.scm_files.len()).filter(|&i| keep(&self.scm_files[i])).collect::<Vec<_>>();
         let merge = idx(&|f| f.section == Section::Changes && f.letter == '!');
         let staged = idx(&|f| f.section == Section::Staged);
@@ -14,28 +14,28 @@ impl App {
         let gap = self.settings.spacing.section_gap;
         let mut rows = Vec::new();
         let f = self.scm_folded;
-        for (head, files, folded) in [(SRow::MergeHead(merge.len()), merge, f[0]), (SRow::Head(Section::Staged, staged.len()), staged, f[1])] {
+        for (head, files, folded) in [(ScmRow::MergeHead(merge.len()), merge, f[0]), (ScmRow::Head(Section::Staged, staged.len()), staged, f[1])] {
             if !files.is_empty() {
                 rows.push(head);
                 if !folded {
-                    rows.extend(files.into_iter().map(SRow::File));
+                    rows.extend(files.into_iter().map(ScmRow::File));
                 }
-                rows.extend((0..gap).map(|_| SRow::Gap));
+                rows.extend((0..gap).map(|_| ScmRow::Gap));
             }
         }
-        rows.push(SRow::Head(Section::Changes, changes.len()));
+        rows.push(ScmRow::Head(Section::Changes, changes.len()));
         if !f[2] {
-            rows.extend(changes.into_iter().map(SRow::File));
+            rows.extend(changes.into_iter().map(ScmRow::File));
         }
         rows
     }
 
     /// Which `scm_folded` slot a group header row is.
-    pub fn scm_group(row: &SRow) -> Option<usize> {
+    pub fn scm_group(row: &ScmRow) -> Option<usize> {
         match row {
-            SRow::MergeHead(_) => Some(0),
-            SRow::Head(Section::Staged, _) => Some(1),
-            SRow::Head(_, _) => Some(2),
+            ScmRow::MergeHead(_) => Some(0),
+            ScmRow::Head(Section::Staged, _) => Some(1),
+            ScmRow::Head(_, _) => Some(2),
             _ => None,
         }
     }
@@ -69,7 +69,7 @@ impl App {
         };
         self.prompt = Some(Prompt {
             text: vec![first, second],
-            buttons: vec![("Discard".into(), PAct::Discard(files)), ("Cancel".into(), PAct::Cancel)],
+            buttons: vec![("Discard".into(), PromptAction::Discard(files)), ("Cancel".into(), PromptAction::Cancel)],
             sel: 1,
         });
     }
@@ -109,22 +109,22 @@ impl App {
 
     // ---- sidebar ------------------------------------------------------------------------
 
-    pub fn search_rows(&self) -> Vec<HRow> {
+    pub fn search_rows(&self) -> Vec<SearchRow> {
         let mut rows = Vec::new();
         for (i, h) in self.hits.iter().enumerate() {
             if i == 0 || self.hits[i - 1].path != h.path {
                 let n = self.hits[i..].iter().take_while(|x| x.path == h.path).count();
-                rows.push(HRow::File(h.path.clone(), n));
+                rows.push(SearchRow::File(h.path.clone(), n));
             }
             if !self.search_closed.contains(&h.path) {
-                rows.push(HRow::Hit(i));
+                rows.push(SearchRow::Hit(i));
             }
         }
         rows
     }
 
     pub(super) fn toggle_search_group(&mut self, i: usize) {
-        let Some(HRow::File(path, _)) = self.search_rows().into_iter().nth(i) else { return };
+        let Some(SearchRow::File(path, _)) = self.search_rows().into_iter().nth(i) else { return };
         if !self.search_closed.remove(&path) {
             self.search_closed.insert(path);
         }
@@ -240,7 +240,8 @@ impl App {
     pub(super) fn step_side(&mut self, by: isize) {
         self.move_side(by);
         let i = self.sel[Side::SEARCH.idx()];
-        if self.side == Side::SEARCH && matches!(self.search_rows().get(i), Some(HRow::Hit(_))) {
+        if self.side == Side::SEARCH && matches!(self.search_rows().get(i), Some(SearchRow::Hit(_)))
+        {
             self.activate_side(i, false);
             self.focus = Focus::Side;
         }
@@ -264,21 +265,21 @@ impl App {
                 None => {}
             },
             Side::SEARCH => match self.search_rows().get(i) {
-                Some(HRow::Hit(h)) => {
+                Some(SearchRow::Hit(h)) => {
                     let h = self.hits[*h].clone();
                     self.open_file_at(&h.path, h.line, h.col);
                     if pin {
                         self.pin_active();
                     }
                 }
-                Some(HRow::File(p, _)) => {
+                Some(SearchRow::File(p, _)) => {
                     let p = p.clone();
                     self.open_file(self.ag, &p, !pin);
                 }
                 None => {}
             },
             Side::SCM => match self.scm_rows().get(i) {
-                Some(SRow::File(f)) => {
+                Some(ScmRow::File(f)) => {
                     let f = *f;
                     self.open_diff(f, !pin);
                 }
@@ -395,13 +396,19 @@ impl App {
     /// (Merge, Staged, Changes headers) over their files. `search` / `scm`: that
     /// view's rows, as the frame built them for drawing. One Explorer row (the
     /// default) is the breadcrumb of the folder you are in.
-    pub fn pinned(&self, off: usize, cap: usize, search: &[HRow], scm: &[SRow]) -> Vec<usize> {
+    pub fn pinned(
+        &self,
+        off: usize,
+        cap: usize,
+        search: &[SearchRow],
+        scm: &[ScmRow],
+    ) -> Vec<usize> {
         let sep = self.sticky_sep();
         match self.side {
             Side::EXPLORER if cap == 1 => self.breadcrumb(off, sep).into_iter().collect(),
             Side::EXPLORER => decor::sticky(|i, k| self.tree_ancestor(i, k), off, cap, sep),
-            Side::SEARCH => decor::sticky(|i, k| decor::walk_back(|j| search.get(j).map(|r| matches!(r, HRow::Hit(_)) as usize), i, k), off, cap, sep),
-            Side::SCM => decor::sticky(|i, k| decor::walk_back(|j| scm.get(j).map(|r| matches!(r, SRow::File(_)) as usize), i, k), off, cap, sep),
+            Side::SEARCH => decor::sticky(|i, k| decor::walk_back(|j| search.get(j).map(|r| matches!(r, SearchRow::Hit(_)) as usize), i, k), off, cap, sep),
+            Side::SCM => decor::sticky(|i, k| decor::walk_back(|j| scm.get(j).map(|r| matches!(r, ScmRow::File(_)) as usize), i, k), off, cap, sep),
             Side::View(_) => Vec::new(),
         }
     }
@@ -436,8 +443,8 @@ impl App {
     pub(super) fn under_pinned(&self, i: usize) -> usize {
         let depth = match self.side {
             Side::EXPLORER => self.tree.get(i).map_or(0, |n| n.depth),
-            Side::SEARCH => matches!(self.search_rows().get(i), Some(HRow::Hit(_))) as usize,
-            Side::SCM => matches!(self.scm_rows().get(i), Some(SRow::File(_))) as usize,
+            Side::SEARCH => matches!(self.search_rows().get(i), Some(SearchRow::Hit(_))) as usize,
+            Side::SCM => matches!(self.scm_rows().get(i), Some(ScmRow::File(_))) as usize,
             Side::View(_) => 0,
         };
         let pinned = depth.min(self.ui.sticky_cap);
@@ -508,7 +515,7 @@ impl App {
             let rows = self.scm_rows();
             let step = if d < 0 { -1 } else { 1 };
             for _ in 0..rows.len() {
-                if !matches!(rows.get(self.sel[s]), Some(SRow::Gap)) {
+                if !matches!(rows.get(self.sel[s]), Some(ScmRow::Gap)) {
                     break;
                 }
                 self.sel[s] = (self.sel[s] as isize + step).clamp(0, n as isize - 1) as usize;

@@ -98,7 +98,7 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
             // One sectionGap between the field and the results, which the summary heads.
             y += 1 + lay.s.section_gap;
             if !app.hits.is_empty() {
-                let files = app.search_rows().iter().filter(|r| matches!(r, HRow::File(..))).count();
+                let files = app.search_rows().iter().filter(|r| matches!(r, SearchRow::File(..))).count();
                 let summary = format!(" {} results in {files} files", app.hits.len());
                 row(f, inset(Rect::new(r.x, y, r.width, 1), lay.pad), P.sidebar_bg, vec![Span::styled(summary, Style::new().fg(P.dim))]);
                 y += 1;
@@ -185,7 +185,7 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
 /// folder you are in. At most `stickyScrollMaxItemCount` rows, never over 40% of the
 /// list. `pad`, `gap`: the list's row padding and listItemGap; `scm_rows` /
 /// `search_rows`: the rows of that view (empty for the others).
-pub(crate) fn sticky_rows(app: &mut App, f: &mut Frame, list: Rect, pad: u16, gap: u16, scm_rows: &[SRow], search_rows: &[HRow]) {
+pub(crate) fn sticky_rows(app: &mut App, f: &mut Frame, list: Rect, pad: u16, gap: u16, scm_rows: &[ScmRow], search_rows: &[SearchRow]) {
     let step = 1 + gap;
     let room = (list.height as usize * 2 / 5) / step as usize;
     let cap = if app.settings.sticky { app.settings.sticky_max.min(room) } else { 0 };
@@ -451,11 +451,11 @@ pub(super) fn explorer_overlay(app: &mut App, f: &mut Frame, area: Rect) {
     }
 }
 
-fn search_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, hr: &HRow, i: usize) {
+fn search_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, hr: &SearchRow, i: usize) {
     let ic = icons();
     let g = crate::blocks::icon_gap(app.settings.spacing.icon_gap);
     match hr {
-        HRow::File(p, n) => {
+        SearchRow::File(p, n) => {
             let chev = if app.search_closed.contains(p) { ic.chev_right } else { ic.chev_down };
             app.ui.search_folds.push((Rect::new(r.x, r.y, (2 + g).min(r.width), 1), i));
             let dir = p.rsplit_once('/').map_or(String::new(), |(d, _)| format!(" {d}"));
@@ -477,7 +477,7 @@ fn search_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, hr: &HRow, i: us
             );
             right(f, r, count);
         }
-        HRow::Hit(h) => {
+        SearchRow::Hit(h) => {
             let h = &app.hits[*h];
             let mut spans = vec![Span::raw(sp(3 + 2 * g))]; // under the file name
             spans.extend(match_spans(&h.text, h.col, app.query.len()));
@@ -502,12 +502,12 @@ pub(crate) fn match_spans(t: &str, col: usize, len: usize) -> Vec<Span<'static>>
     ]
 }
 
-pub(crate) fn scm_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, sr: &SRow, hot: bool) {
+pub(crate) fn scm_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, sr: &ScmRow, hot: bool) {
     let ic = icons();
     let g = crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2;
     match sr {
-        SRow::Gap => {}
-        SRow::MergeHead(n) => {
+        ScmRow::Gap => {}
+        ScmRow::MergeHead(n) => {
             let chev = if app.scm_folded[0] { ic.chev_right } else { ic.chev_down };
             row(f, r, bg, vec![Span::styled(format!(" {chev}{}Merge Changes", sp(g)), Style::new().fg(P.sidebar_fg).bold())]);
             let mut spans = vec![Span::styled(format!("{} ", ic.add), Style::new().fg(P.icon_fg))];
@@ -515,7 +515,7 @@ pub(crate) fn scm_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, sr: &SRo
             let x0 = right(f, r, spans);
             app.ui.scm_btns.push((Rect::new(x0, r.y, 1, 1), ScmAct::StageMerge));
         }
-        SRow::Head(sec, n) => {
+        ScmRow::Head(sec, n) => {
             let label = if *sec == Section::Staged { "Staged Changes" } else { "Changes" };
             let chev = if app.scm_folded[usize::from(*sec != Section::Staged) + 1] { ic.chev_right } else { ic.chev_down };
             row(f, r, bg, vec![Span::styled(format!(" {chev}{}{label}", sp(g)), Style::new().fg(P.sidebar_fg).bold())]);
@@ -534,7 +534,7 @@ pub(crate) fn scm_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, sr: &SRo
                 app.ui.scm_btns.push((Rect::new(x0 + 2 * k as u16, r.y, 1, 1), a));
             }
         }
-        SRow::File(i) => {
+        ScmRow::File(i) => {
             let file = app.scm_files[*i].clone();
             let dir = file.path.rsplit_once('/').map_or("", |(d, _)| d).to_string();
             let letter = file.letter;

@@ -108,7 +108,7 @@ const ALERTS: [(&str, &str, &str, Color); 5] = [
     ("CAUTION", "Caution", "⊘", Color::Rgb(0xf8, 0x51, 0x49)),
 ];
 
-struct R<'a> {
+struct Renderer<'a> {
     lk: Look,
     width: usize,
     out: Vec<Line<'static>>,
@@ -116,7 +116,7 @@ struct R<'a> {
     env: Pics<'a>,
 }
 
-impl R<'_> {
+impl Renderer<'_> {
     /// GitHub's margin between blocks: one blank row.
     fn gap(&mut self) {
         if self.out.last().is_some_and(|l| l.width() > 0) {
@@ -191,7 +191,7 @@ impl R<'_> {
 }
 
 pub fn render_doc(src: &[String], width: usize, link: Color, env: Pics) -> Rendered {
-    let mut r = R { lk: look(link), width: width.max(20), out: Vec::new(), pics: Vec::new(), env };
+    let mut r = Renderer { lk: look(link), width: width.max(20), out: Vec::new(), pics: Vec::new(), env };
     let mut cur: Option<Para> = None;
     // Ordered lists' next numbers, by depth; the last block a list item.
     let mut numbers: Vec<Option<usize>> = Vec::new();
@@ -446,14 +446,14 @@ fn aligned(mut l: Line<'static>, align: Align, width: usize) -> Line<'static> {
 /// A block of HTML, as GitHub shows the tags READMEs use: paragraphs and headings
 /// (aligned), pictures, line breaks, `<details>` open under its summary, lists; the
 /// inline tags inside them; anything else as its text.
-fn html(r: &mut R, block: &str) {
+fn html(r: &mut Renderer, block: &str) {
     // The paragraph being gathered (as inline Markdown-with-HTML), its alignment, its
     // heading level, its lead.
     let mut text = String::new();
     let mut aligns: Vec<Align> = Vec::new();
     let mut level = 0usize;
     let mut lead = String::new();
-    fn flush(r: &mut R, text: &mut String, aligns: &[Align], level: usize, lead: &mut String) {
+    fn flush(r: &mut Renderer, text: &mut String, aligns: &[Align], level: usize, lead: &mut String) {
         // HTML's white space: any run of it is one space.
         let t = text.split_whitespace().collect::<Vec<_>>().join(" ").trim_end_matches("<br>").to_string();
         text.clear();

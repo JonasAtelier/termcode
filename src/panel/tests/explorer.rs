@@ -451,7 +451,7 @@ fn dragging_an_explorer_item_onto_a_folder_moves_it_once_confirmed() {
     let text = app.prompt.as_ref().map(|p| p.text.join(" ")).unwrap_or_default();
     assert!(text.contains("move 'notes.md' into 'docs'"), "{text}");
     assert!(root.join("notes.md").exists(), "nothing moves before it is confirmed");
-    app.run_prompt(PAct::Move(vec!["notes.md".into()], "docs".into()));
+    app.run_prompt(PromptAction::Move(vec!["notes.md".into()], "docs".into()));
     assert!(root.join("docs/notes.md").exists() && !root.join("notes.md").exists());
     assert!(app.groups[0].tabs.iter().any(|tb| tb.key == "file:docs/notes.md"), "the open editor follows");
     assert_eq!(app.tree.get(app.sel[0]).map(|n| n.path.as_str()), Some("docs/notes.md"), "shown and selected");

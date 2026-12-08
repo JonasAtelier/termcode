@@ -154,7 +154,7 @@ impl App {
         if matches!(self.docs.get(&pk.key), Some(Doc::Text(b)) if b.dirty()) {
             self.prompt = Some(Prompt {
                 text: vec!["Save the file and stage this change?".into(), "Staging works on the file as saved.".into()],
-                buttons: vec![("Save & Stage".into(), PAct::Git(crate::scm::GitAct::SaveStage(pk.key))), ("Cancel".into(), PAct::Cancel)],
+                buttons: vec![("Save & Stage".into(), PromptAction::Git(crate::scm::GitAct::SaveStage(pk.key))), ("Cancel".into(), PromptAction::Cancel)],
                 sel: 1,
             });
             return Ok(());
@@ -323,8 +323,8 @@ impl App {
         self.prompt = Some(Prompt {
             text,
             buttons: vec![
-                ("Restore".into(), PAct::RestoreBackup(key.to_string(), file.clone())),
-                ("Discard Backup".into(), PAct::DiscardBackup(file)),
+                ("Restore".into(), PromptAction::RestoreBackup(key.to_string(), file.clone())),
+                ("Discard Backup".into(), PromptAction::DiscardBackup(file)),
             ],
             sel: 0,
         });

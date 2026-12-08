@@ -142,7 +142,7 @@ fn changes_list(app: &mut App, f: &mut Frame, list: Rect) {
             break;
         }
         let rr = Rect::new(list.x, list.y + k as u16 * step, list.width, 1);
-        let bg = if matches!(rows[i], SRow::Gap) { P.sidebar_bg } else { list_bg(i == app.sel[s], focused, hover == Some(i)) };
+        let bg = if matches!(rows[i], ScmRow::Gap) { P.sidebar_bg } else { list_bg(i == app.sel[s], focused, hover == Some(i)) };
         fill(f, rr, bg);
         let hot = i == app.sel[s] || hover == Some(i);
         scm_row(app, f, inset(rr, lay.sidebar_padding), bg, &rows[i], hot);
@@ -180,8 +180,8 @@ fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
     let gw = px.map(|_| {
         let g = &app.gitui.graph;
         rows.iter().skip(off).take(h).filter_map(|r| match *r {
-            GRow::Commit(ci) | GRow::File(ci, _) => Some(g.rows[ci].cells.len()),
-            GRow::More => None,
+            GraphItem::Commit(ci) | GraphItem::File(ci, _) => Some(g.rows[ci].cells.len()),
+            GraphItem::More => None,
         }).max().unwrap_or(0).min(maxg)
     }).filter(|&w| w > 0);
     let mut bgs: Vec<Color> = Vec::new();
@@ -195,13 +195,13 @@ fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
         let ir = inset(rr, pad);
         app.gitui.hits.areas.push((rr, Hit::Graph(k)));
         match *gr {
-            GRow::Commit(ci) => commit_row(app, f, ir, bg, ci, hot, &pal, gw),
-            GRow::File(ci, j) => {
+            GraphItem::Commit(ci) => commit_row(app, f, ir, bg, ci, hot, &pal, gw),
+            GraphItem::File(ci, j) => {
                 let indent = gw.unwrap_or_else(|| app.gitui.graph.rows[ci].cells.len().min(ir.width as usize / 2)) + 3;
                 let Some(fc) = app.gitui.graph.open.as_ref().and_then(|o| o.1.as_ref()).and_then(|v| v.get(j)).cloned() else { continue };
                 file_row(app, f, ir, bg, indent, &fc);
             }
-            GRow::More => {
+            GraphItem::More => {
                 let t = if app.gitui.graph.loading { "Loading…".to_string() } else { format!("{}View more", sp(1)) };
                 row(f, ir, bg, vec![Span::raw(" ".repeat(3)), Span::styled(t, Style::new().fg(P.focus_border))]);
             }
@@ -209,15 +209,15 @@ fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
     }
     if let (Some(cell), Some(w)) = (px, gw) {
         // The rows above "View more": commits, and their files with the lanes passing them.
-        let shown: Vec<GRow> = rows.iter().skip(off).take(h).copied().take_while(|r| !matches!(r, GRow::More)).collect();
+        let shown: Vec<GraphItem> = rows.iter().skip(off).take(h).copied().take_while(|r| !matches!(r, GraphItem::More)).collect();
         let g = &app.gitui.graph;
         let head = |ci: usize| g.commits[ci].refs.iter().any(|x| matches!(x, RefLabel::Current(_) | RefLabel::Head));
         let paint: Vec<crate::git::graph::Paint> = shown
             .iter()
             .map(|r| match *r {
-                GRow::Commit(ci) => crate::git::graph::Paint::Commit(&g.rows[ci], head(ci)),
-                GRow::File(ci, _) => crate::git::graph::Paint::Through(crate::git::graph::through(&g.rows[ci])),
-                GRow::More => crate::git::graph::Paint::Blank,
+                GraphItem::Commit(ci) => crate::git::graph::Paint::Commit(&g.rows[ci], head(ci)),
+                GraphItem::File(ci, _) => crate::git::graph::Paint::Through(crate::git::graph::through(&g.rows[ci])),
+                GraphItem::More => crate::git::graph::Paint::Blank,
             })
             .collect();
         let img = crate::git::graph::pixels(&paint, w, (u32::from(cell.0), u32::from(cell.1)), &|k| crate::ui::graphics::pixel(pal.lane(k)));
@@ -234,7 +234,7 @@ fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
 /// A commit's row: its graph (or, `gw`, room for the graph's picture that wide), its
 /// subject and author, its branch and tag badges.
 #[allow(clippy::too_many_arguments)]
-fn commit_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, ci: usize, hot: bool, pal: &Pal, gw: Option<usize>) {
+fn commit_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, ci: usize, hot: bool, pal: &ScmColors, gw: Option<usize>) {
     let g = &app.gitui.graph;
     let c = &g.commits[ci];
     let head = c.refs.iter().any(|x| matches!(x, RefLabel::Current(_) | RefLabel::Head));
@@ -481,7 +481,7 @@ pub fn draw_popups(app: &mut App, f: &mut Frame, area: Rect) {
 
 /// The card's text: who and when, the whole message (wrapped when drawn), the stats; and
 /// whether its buttons go under it (once the commit is in).
-fn card_lines(c: &Card, pal: &Pal, w: usize) -> (Vec<Line<'static>>, bool) {
+fn card_lines(c: &Card, pal: &ScmColors, w: usize) -> (Vec<Line<'static>>, bool) {
     let st = |c: Color| Style::new().fg(c);
     let h = match &c.hover {
         None => return (vec![Line::styled("Loading…", st(P.dim))], false),

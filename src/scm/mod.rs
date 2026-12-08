@@ -15,7 +15,7 @@ use crate::git::{self, ScmFile, Section};
 use crate::git::ops::{Commit, FileChange, FileCommit, Hover, Page, RefLabel, PAGE};
 use crate::git::graph::{GraphRow, Lanes};
 use crate::nav;
-use crate::panel::{base, App, DiffDoc, Doc, Focus, SRow, ScrollTarget, Side};
+use crate::panel::{base, App, DiffDoc, Doc, Focus, ScmRow, ScrollTarget, Side};
 use crate::theme::{git_color, icons, Rgba, P};
 use crate::ui::{fill, fit, fit_pair, inset, popup_block, right, room_before, row, scm_row, scrollbar, sp, width};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -48,7 +48,7 @@ pub struct List {
 
 /// GRAPH pane rows.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum GRow {
+pub enum GraphItem {
     Commit(usize),
     /// File `j` of the expanded commit `i`.
     File(usize, usize),
@@ -177,7 +177,7 @@ impl Hits {
     }
 }
 
-/// Confirmable git actions, run from the app's prompt (`PAct::Git`).
+/// Confirmable git actions, run from the app's prompt (`PromptAction::Git`).
 #[derive(Clone, Debug)]
 pub enum GitAct {
     /// Nothing was staged: stage every change, then commit (and push).
@@ -536,7 +536,7 @@ fn refs_tick(app: &mut App) -> bool {
 // ---------------------------------------------------------------- colours
 
 /// Source Control colours: the theme's, else VS Code's dark registry defaults.
-pub struct Pal {
+pub struct ScmColors {
     pub lanes: [Color; 5],
     pub ref_local: Color,
     pub ref_remote: Color,
@@ -545,7 +545,7 @@ pub struct Pal {
     pub deleted: Color,
 }
 
-impl Pal {
+impl ScmColors {
     pub fn lane(&self, k: usize) -> Color {
         match k {
             crate::git::graph::CURRENT => self.ref_local,
@@ -556,12 +556,12 @@ impl Pal {
     }
 }
 
-pub fn pal(app: &App) -> Pal {
+pub fn pal(app: &App) -> ScmColors {
     let empty = serde_json::Map::new();
     let t = app.settings.theme.json["colors"].as_object().unwrap_or(&empty);
     let get = |k: &str, d: &str, bg: Color| crate::theme::lookup(t, k).or_else(|| Rgba::parse(d)).map_or(P.sidebar_fg, |c| c.over(bg));
     let s = P.sidebar_bg;
-    Pal {
+    ScmColors {
         lanes: [
             get("scmGraph.foreground1", "#FFB000", s),
             get("scmGraph.foreground2", "#DC267F", s),
@@ -599,7 +599,7 @@ fn info_icon() -> &'static str {
 }
 
 /// Ref badges within `budget` cells; the rest becomes `+N`.
-pub fn badges(refs: &[RefLabel], pal: &Pal, budget: usize) -> Vec<Span<'static>> {
+pub fn badges(refs: &[RefLabel], pal: &ScmColors, budget: usize) -> Vec<Span<'static>> {
     // HEAD's own ref first, as in VS Code: when they collapse it stays, the rest become +N.
     let mut refs: Vec<&RefLabel> = refs.iter().collect();
     refs.sort_by_key(|r| !matches!(r, RefLabel::Current(_) | RefLabel::Head));
@@ -1032,18 +1032,18 @@ pub fn change_at_mark(rows: &[diff::Row], scroll: usize, track: u16, y: u16, nea
 
 // ---------------------------------------------------------------- rows and actions
 
-pub fn graph_rows(g: &Graph) -> Vec<GRow> {
+pub fn graph_rows(g: &Graph) -> Vec<GraphItem> {
     let mut v = Vec::with_capacity(g.commits.len() + 1);
     for i in 0..g.commits.len() {
-        v.push(GRow::Commit(i));
+        v.push(GraphItem::Commit(i));
         if let Some((o, Some(files))) = &g.open {
             if *o == i {
-                v.extend((0..files.len()).map(|j| GRow::File(i, j)));
+                v.extend((0..files.len()).map(|j| GraphItem::File(i, j)));
             }
         }
     }
     if g.more {
-        v.push(GRow::More);
+        v.push(GraphItem::More);
     }
     v
 }
@@ -1052,8 +1052,8 @@ pub fn graph_rows(g: &Graph) -> Vec<GRow> {
 /// a file opens its diff, "View more" loads the next page.
 pub fn activate_graph(app: &mut App, i: usize, pin: bool) {
     match graph_rows(&app.gitui.graph).get(i).copied() {
-        Some(GRow::Commit(ci)) => toggle_commit(app, ci),
-        Some(GRow::File(ci, j)) => {
+        Some(GraphItem::Commit(ci)) => toggle_commit(app, ci),
+        Some(GraphItem::File(ci, j)) => {
             let g = &app.gitui.graph;
             let c = &g.commits[ci];
             let f = g.open.as_ref().and_then(|o| o.1.as_ref()).and_then(|fs| fs.get(j)).cloned();
@@ -1062,7 +1062,7 @@ pub fn activate_graph(app: &mut App, i: usize, pin: bool) {
                 open_commit_diff(app, &h, &s, f, !pin);
             }
         }
-        Some(GRow::More) => load_graph(app, false),
+        Some(GraphItem::More) => load_graph(app, false),
         None => {}
     }
 }
@@ -1431,19 +1431,19 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
         KeyCode::Left | KeyCode::Right => {
             let rows = graph_rows(&gu.graph);
             let ci = match rows.get(sel) {
-                Some(GRow::Commit(ci)) | Some(GRow::File(ci, _)) => *ci,
+                Some(GraphItem::Commit(ci)) | Some(GraphItem::File(ci, _)) => *ci,
                 _ => return true,
             };
             let open = gu.graph.open.as_ref().is_some_and(|o| o.0 == ci);
             if open == (k.code == KeyCode::Left) {
-                if let Some(at) = rows.iter().position(|r| *r == GRow::Commit(ci)) {
+                if let Some(at) = rows.iter().position(|r| *r == GraphItem::Commit(ci)) {
                     gu.graph.list.sel = at;
                 }
                 toggle_commit(app, ci);
             }
         }
         KeyCode::Char('i') => {
-            if let Some(GRow::Commit(ci)) = graph_rows(&gu.graph).get(sel) {
+            if let Some(GraphItem::Commit(ci)) = graph_rows(&gu.graph).get(sel) {
                 let hash = gu.graph.commits[*ci].hash.clone();
                 open_card(app, hash, row_rect);
             }
@@ -1463,7 +1463,7 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
     true
 }
 
-/// `PAct::Git` from the app's prompt.
+/// `PromptAction::Git` from the app's prompt.
 pub fn run_act(app: &mut App, a: GitAct) {
     match a {
         GitAct::StageAllCommit { push } => commit::run_commit(app, push, true),
@@ -1516,7 +1516,7 @@ mod tests {
     #[test]
     fn badges_fit_their_budget() {
         let refs = [RefLabel::Current("main".into()), RefLabel::Remote("origin/main".into()), RefLabel::Tag("v1".into())];
-        let p = Pal {
+        let p = ScmColors {
             lanes: [Color::Reset; 5],
             ref_local: Color::Blue,
             ref_remote: Color::Magenta,
