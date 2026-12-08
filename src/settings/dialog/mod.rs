@@ -2068,5 +2068,4 @@ pub fn refresh(path: &std::path::Path) -> Result<std::path::PathBuf, String> {
 }
 
 #[cfg(test)]
-#[path = "dialog_tests.rs"]
 mod tests;
