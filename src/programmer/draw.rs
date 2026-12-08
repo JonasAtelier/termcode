@@ -663,7 +663,7 @@ pub(super) fn page_ob(app: &mut App, f: &mut Frame, r: Rect) {
     app.prog.main_off = app.prog.main_off.min(most);
     let off = app.prog.main_off;
     if lines.len() > view {
-        crate::ui::scrollbar(app, f, Rect::new(c.right(), c.y, 1, c.height), crate::panel::ScrollTarget::Prog, lines.len(), view, off, most);
+        crate::ui::scrollbar(app, f, Rect::new(c.right(), c.y, 1, c.height), crate::panel::ScrollTarget::Prog, crate::decor::ScrollGeo::new(lines.len(), view, off));
     }
     f.render_widget(Paragraph::new(lines.into_iter().skip(off).collect::<Vec<_>>()), c);
 }
@@ -780,7 +780,7 @@ pub(super) fn draw_grid(app: &mut App, f: &mut Frame, a: Rect) {
         row(f, Rect::new(a.x, a.y + 1 + k as u16, a.width.saturating_sub(1), 1), bg, spans);
     }
     if rows > h {
-        crate::ui::scrollbar(app, f, Rect::new(a.right().saturating_sub(1), a.y + 1, 1, h as u16), crate::panel::ScrollTarget::Prog, rows, h, off, rows - h);
+        crate::ui::scrollbar(app, f, Rect::new(a.right().saturating_sub(1), a.y + 1, 1, h as u16), crate::panel::ScrollTarget::Prog, crate::decor::ScrollGeo::new(rows, h, off));
     }
 }
 

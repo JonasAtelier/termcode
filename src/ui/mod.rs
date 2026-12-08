@@ -3,7 +3,7 @@
 //! Every clickable area is recorded in `app.ui` from the rect actually drawn,
 //! so mouse targets stay exact in both densities.
 
-use crate::decor::{self, Guides, Hunk, Mark, Paint, Rainbow};
+use crate::decor::{self, Guides, Hunk, Mark, Paint, Rainbow, ScrollGeo};
 use crate::minimap::{self, Mini};
 use crate::diff::Kind;
 use crate::editor::{self, Buffer, View};
@@ -635,9 +635,9 @@ fn activity_badge(f: &mut Frame, bar: Rect, item: Rect, (ix, iy): (u16, u16), n:
 }
 
 fn horizontal_scrollbar(track: Rect, total: usize, page: usize, off: usize) -> ScrollHit {
-    let max_off = total.saturating_sub(page);
-    let slider = decor::slider(track.width, total, page, off, max_off);
-    ScrollHit { track, target: ScrollTarget::EditorHorizontal(0), slider, max_off, page }
+    let g = ScrollGeo::new(total, page, off);
+    let slider = decor::slider(track.width, g);
+    ScrollHit { track, target: ScrollTarget::EditorHorizontal(0), slider, max_off: g.max_off, page }
 }
 
 /// Right-aligned spans inside a row.

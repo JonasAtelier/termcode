@@ -134,10 +134,11 @@ fn diff_tabs_scroll_like_the_editor() {
     let sb = *app.ui.scrollbars.iter().find(|s| s.target == ScrollTarget::Editor(0)).unwrap();
     let (th, text) = (sb.track.height, app.ui.groups[0].text);
     assert_eq!(sb.track.right(), text.right(), "the right edge");
-    assert_eq!((sb.slider, sb.max_off, sb.page), (decor::slider(th, n + th as usize - 1, th as usize, 0, n - 1), n - 1, th as usize));
+    let geo = decor::ScrollGeo { total: n + th as usize - 1, view: th as usize, off: 0, max_off: n - 1 };
+    assert_eq!((sb.slider, sb.max_off, sb.page), (decor::slider(th, geo), n - 1, th as usize));
     // The overview ruler: removed in the left half, inserted in the right, both split;
     // each where the slider is when its row shows (scrolled to the top here).
-    let row_of = |i: usize| sb.track.y + decor::mark_row(th, n + th as usize - 1, th as usize, i, 0, n - 1);
+    let row_of = |i: usize| sb.track.y + decor::mark_row(th, geo, i);
     let buf = t.backend().buffer();
     let ic = crate::theme::icons();
     let first = |k: diff::Kind| rows.iter().position(|r| r.kind == k).unwrap();
@@ -581,7 +582,8 @@ fn a_click_on_or_beside_a_change_mark_on_the_diffs_scrollbar_goes_to_that_change
     let h = app.ui.groups[0].text.height as usize;
     let view = |app: &App| app.groups[0].tabs[app.groups[0].active].view.clone();
     // Where the five inserted lines' mark is (below the slider: the view is at the top).
-    let mark = crate::decor::mark_row(sb.track.height, rows.len() + sb.track.height as usize - 1, sb.track.height as usize, ins, 0, rows.len() - 1);
+    let geo = crate::decor::ScrollGeo::past_end(rows.len(), sb.track.height as usize, 0);
+    let mark = crate::decor::mark_row(sb.track.height, geo, ins);
     assert!(mark > sb.slider.0 + sb.slider.1 + 2, "off the slider");
     let click = |app: &mut App, y: u16| {
         mouse(app, MouseEventKind::Down(MouseButton::Left), sb.track.x, sb.track.y + y);

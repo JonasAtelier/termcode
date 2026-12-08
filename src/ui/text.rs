@@ -315,8 +315,8 @@ pub(super) fn text_editor(
     }
     let n = b.lines.len();
     let total = v.row_of(n - 1) + 1;
-    let max_off = total.saturating_sub(1);
-    let s = decor::slider(track.height, total + h.saturating_sub(1), h, v.row_of(v.scroll), max_off);
+    let geo = ScrollGeo::past_end(total, h, v.row_of(v.scroll));
+    let s = decor::slider(track.height, geo);
     let under: Vec<Color> = if crate::ui::pixels::cell().is_some() { track.positions().map(|p| f.buffer_mut()[p].bg).collect() } else { Vec::new() };
     paint_slider(f, track, s, d.slider);
     // The marks again for the pixels: (editor row, lane, colour).
@@ -325,7 +325,7 @@ pub(super) fn text_editor(
     if d.ruler {
         let th = track.height as usize;
         // Where the slider is when that line shows (the slider counts a page past the end).
-        let row_of = |line: usize| usize::from(decor::mark_row(track.height, total + h.saturating_sub(1), h, v.row_of(line), v.row_of(v.scroll), max_off)).min(th - 1);
+        let row_of = |line: usize| usize::from(decor::mark_row(track.height, geo, v.row_of(line))).min(th - 1);
         let mut lanes: Vec<Option<(u8, &str, Color)>> = vec![None; th];
         let mut put = |r: usize, prio: u8, g: &'static str, c: Color| {
             if lanes[r].is_none_or(|(p, _, _)| p <= prio) {
@@ -358,8 +358,8 @@ pub(super) fn text_editor(
             }
         }
     }
-    crate::ui::kit::ruler_px(f, track, (total + h.saturating_sub(1), h, v.row_of(v.scroll), max_off), d.slider, &px, under);
-    out.sb = Some(ScrollHit { track, target: ScrollTarget::Editor(0), slider: s, max_off, page: h.max(1) });
+    crate::ui::kit::ruler_px(f, track, geo, d.slider, &px, under);
+    out.sb = Some(ScrollHit { track, target: ScrollTarget::Editor(0), slider: s, max_off: geo.max_off, page: h.max(1) });
     out
 }
 

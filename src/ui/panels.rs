@@ -255,7 +255,8 @@ pub(super) fn markdown_preview(app: &mut App, f: &mut Frame, g: usize, rel: &str
     gh.preview_rows = n;
     if n > h {
         let track = Rect::new(body.right().saturating_sub(1), body.y, 1, body.height);
-        scrollbar(app, f, track, ScrollTarget::Editor(g), n, h, off, max);
+        let geo = ScrollGeo::new(n, h, off);
+        scrollbar(app, f, track, ScrollTarget::Editor(g), geo);
     }
 }
 

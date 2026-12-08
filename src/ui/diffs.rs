@@ -235,7 +235,8 @@ pub(crate) fn diff_view(
     if h == 0 {
         return (None, out_mini, Some(texts), hsb, out_img);
     }
-    let s = decor::slider(track.height, n + h - 1, h, v.scroll, n.saturating_sub(1));
+    let g = ScrollGeo::past_end(n, h, v.scroll);
+    let s = decor::slider(track.height, g);
     let under: Vec<Color> = if crate::ui::pixels::cell().is_some() { track.positions().map(|p| f.buffer_mut()[p].bg).collect() } else { Vec::new() };
     paint_slider(f, track, s, slider);
     diff_overview(f, &d.rows, v, track);
@@ -247,8 +248,8 @@ pub(crate) fn diff_view(
     if v.want_x.is_some() {
         marks.push((v.cursor.line, 2, crate::ui::pixels::opaque(P.cursor)));
     }
-    crate::ui::kit::ruler_px(f, track, (n + h - 1, h, v.scroll, n.saturating_sub(1)), slider, &marks, under);
-    (Some(ScrollHit { track, target: ScrollTarget::Editor(0), slider: s, max_off: n.saturating_sub(1), page: h }), out_mini, Some(texts), hsb, out_img)
+    crate::ui::kit::ruler_px(f, track, g, slider, &marks, under);
+    (Some(ScrollHit { track, target: ScrollTarget::Editor(0), slider: s, max_off: g.max_off, page: h }), out_mini, Some(texts), hsb, out_img)
 }
 
 /// A stable word span without diff work on the render path. Multiple edits on
@@ -293,7 +294,7 @@ pub(super) fn diff_overview(f: &mut Frame, rows: &[crate::diff::Row], v: &View, 
         return;
     }
     // Where the slider is when that row shows, as `diff_view` sizes it.
-    let row_of = |i: usize| usize::from(decor::mark_row(track.height, n + th - 1, th, i, v.scroll, n.saturating_sub(1))).min(th - 1);
+    let row_of = |i: usize| usize::from(decor::mark_row(track.height, ScrollGeo::past_end(n, th, v.scroll), i)).min(th - 1);
     let mut lanes = vec![(false, false); th];
     for (i, r) in rows.iter().enumerate() {
         let (del, ins) = row_sides(r);

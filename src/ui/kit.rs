@@ -387,28 +387,30 @@ pub(crate) fn card(f: &mut Frame, r: Rect, title: &str, border: Color) -> Rect {
 /// A scrollbar's look only, on `track` (where the view scrolls itself some other way).
 pub(crate) fn slider(f: &mut Frame, track: Rect, total: usize, view: usize, off: usize) {
     if total > view && !track.is_empty() {
-        let s = decor::slider(track.height, total, view, off, total - view);
-        draw_slider(f, track, s, (total, view, off, total - view), if hot(track) { P.slider_hover } else { P.slider });
+        draw_slider(f, track, ScrollGeo::new(total, view, off), if hot(track) { P.slider_hover } else { P.slider });
     }
 }
 
-/// A scrollbar's slider: `s` (its cells), or where pictures show a rounded one placed to
-/// the pixel (`total`, `view`, `off`, `max_off` say where).
-pub(crate) fn draw_slider(f: &mut Frame, track: Rect, s: (u16, u16), geo: (usize, usize, usize, usize), c: Rgba) {
-    let Some((start, len, ch)) = slider_px(track, geo) else {
+/// A scrollbar's slider where `g` puts it: in its cells (returned), or where pictures show
+/// a rounded one placed to the pixel.
+pub(crate) fn draw_slider(f: &mut Frame, track: Rect, g: ScrollGeo, c: Rgba) -> (u16, u16) {
+    let s = decor::slider(track.height, g);
+    let Some((start, len, ch)) = slider_px(track, g) else {
         paint_slider(f, track, s, c);
-        return;
+        return s;
     };
     let (c0, c1) = ((start / ch).floor() as u16, ((start + len) / ch).ceil().min(f32::from(track.height)) as u16);
     let cells = Rect::new(track.x, track.y + c0, 1, c1.saturating_sub(c0)).intersection(f.area());
     let under: Vec<Color> = cells.positions().map(|p| f.buffer_mut()[p].bg).collect();
     paint_slider(f, track, (c0, c1.saturating_sub(c0)), c);
     super::pixels::ask(f, cells, super::pixels::Shape::Slider { start: start - f32::from(c0) * ch, len, color: c, top: track.y }, under);
+    s
 }
 
 /// A vertical track's slider in pixels where shapes go out in pixels: its top, its length
 /// (one cell at least), the cell's height.
-fn slider_px(track: Rect, (total, view, off, max_off): (usize, usize, usize, usize)) -> Option<(f32, f32, f32)> {
+fn slider_px(track: Rect, g: ScrollGeo) -> Option<(f32, f32, f32)> {
+    let (total, view, off, max_off) = (g.total, g.view, g.off, g.max_off);
     let (_, ch) = super::pixels::cell().filter(|_| track.width == 1 && track.height > 1)?;
     let ch = f32::from(ch);
     let span = f32::from(track.height) * ch;
@@ -422,9 +424,9 @@ fn slider_px(track: Rect, (total, view, off, max_off): (usize, usize, usize, usi
 /// (content row, lane: 0 left, 1 right, 2 across; colour) over it, under the slider where
 /// their rows show, else where they fall in the whole. `under`: the track's backgrounds
 /// before the slider was painted.
-pub(crate) fn ruler_px(f: &mut Frame, track: Rect, geo: (usize, usize, usize, usize), c: Rgba, marks: &[(usize, u8, Rgba)], under: Vec<Color>) {
-    let Some((start, len, ch)) = slider_px(track, geo) else { return };
-    let (total, view, off, max_off) = geo;
+pub(crate) fn ruler_px(f: &mut Frame, track: Rect, g: ScrollGeo, c: Rgba, marks: &[(usize, u8, Rgba)], under: Vec<Color>) {
+    let Some((start, len, ch)) = slider_px(track, g) else { return };
+    let (total, view, off, max_off) = (g.total, g.view, g.off, g.max_off);
     let off = off.min(max_off);
     let span = f32::from(track.height) * ch;
     let row_h = (span / total.max(1) as f32).max(2.0);
@@ -507,11 +509,9 @@ pub(crate) fn sash(f: &mut Frame, r: Rect, hot: bool, border: Color, bg: Color) 
 
 
 /// A slim scrollbar slider over `track`, composited over what is drawn there.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn scrollbar(app: &mut App, f: &mut Frame, track: Rect, target: ScrollTarget, total: usize, view: usize, off: usize, max_off: usize) {
-    let s = decor::slider(track.height, total, view, off, max_off);
-    draw_slider(f, track, s, (total, view, off, max_off), slider_color(app, track, target));
-    app.ui.scrollbars.push(ScrollHit { track, target, slider: s, max_off, page: view.max(1) });
+pub(crate) fn scrollbar(app: &mut App, f: &mut Frame, track: Rect, target: ScrollTarget, g: ScrollGeo) {
+    let s = draw_slider(f, track, g, slider_color(app, track, target));
+    app.ui.scrollbars.push(ScrollHit { track, target, slider: s, max_off: g.max_off, page: g.view.max(1) });
 }
 
 pub(crate) fn slider_color(app: &App, track: Rect, target: ScrollTarget) -> Rgba {

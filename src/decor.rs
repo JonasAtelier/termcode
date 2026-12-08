@@ -311,9 +311,40 @@ pub fn walk_back(depth: impl Fn(usize) -> Option<usize>, i: usize, k: usize) -> 
     (depth(a)? == k).then_some(a)
 }
 
-/// Scrollbar slider (first row, rows) on a `track` of rows, for a viewport of
-/// `view` rows at `off` (0..=max_off) over `total` rows of content.
-pub fn slider(track: u16, total: usize, view: usize, off: usize, max_off: usize) -> (u16, u16) {
+/// A scrolled viewport: `view` rows at `off` (0..=max_off) over `total` rows of content.
+#[derive(Clone, Copy)]
+pub struct ScrollGeo {
+    pub total: usize,
+    pub view: usize,
+    pub off: usize,
+    pub max_off: usize,
+}
+
+impl ScrollGeo {
+    /// Scrolls until the last row is at the bottom.
+    pub fn new(total: usize, view: usize, off: usize) -> Self {
+        ScrollGeo {
+            total,
+            view,
+            off,
+            max_off: total.saturating_sub(view),
+        }
+    }
+
+    /// The editor's: scrolls a page past the end, until the last of `rows` is at the top.
+    pub fn past_end(rows: usize, view: usize, off: usize) -> Self {
+        ScrollGeo {
+            total: rows + view.saturating_sub(1),
+            view,
+            off,
+            max_off: rows.saturating_sub(1),
+        }
+    }
+}
+
+/// Scrollbar slider (first row, rows) on a `track` of rows.
+pub fn slider(track: u16, g: ScrollGeo) -> (u16, u16) {
+    let (total, view, off, max_off) = (g.total, g.view, g.off, g.max_off);
     if track == 0 {
         return (0, 0);
     }
@@ -329,8 +360,9 @@ pub fn slider(track: u16, total: usize, view: usize, off: usize, max_off: usize)
 /// The track row for content row `at` (an overview-ruler mark) with the view at `off`:
 /// under the slider exactly when that row is on screen (its place among the rows shown),
 /// else where it falls in the whole, above or below the slider as it is.
-pub fn mark_row(track: u16, total: usize, view: usize, at: usize, off: usize, max_off: usize) -> u16 {
-    let (top, len) = slider(track, total, view, off, max_off);
+pub fn mark_row(track: u16, g: ScrollGeo, at: usize) -> u16 {
+    let (top, len) = slider(track, g);
+    let (total, view, off, max_off) = (g.total, g.view, g.off, g.max_off);
     let (top, len, last) = (top as usize, len as usize, track.saturating_sub(1) as usize);
     let off = off.min(max_off);
     let r = if (off..off + view).contains(&at) {
@@ -423,12 +455,12 @@ mod tests {
     #[test]
     fn a_ruler_mark_is_under_the_slider_whenever_its_row_shows() {
         for (track, n, view) in [(43u16, 602usize, 43usize), (40, 5000, 38), (30, 45, 30), (12, 3, 12)] {
-            let (total, max_off) = (n + view - 1, n - 1);
-            for off in 0..=max_off {
-                let (top, len) = slider(track, total, view, off, max_off);
+            for off in 0..n {
+                let g = ScrollGeo::past_end(n, view, off);
+                let (top, len) = slider(track, g);
                 let mut last = 0;
                 for at in 0..n {
-                    let m = mark_row(track, total, view, at, off, max_off);
+                    let m = mark_row(track, g, at);
                     let shown = (off..off + view).contains(&at);
                     // Off screen: outside the slider, where there is room for it.
                     let room = if at < off { top > 0 } else { top + len < track };
@@ -555,11 +587,11 @@ mod tests {
 
     #[test]
     fn slider_geometry_and_hits() {
-        assert_eq!(slider(10, 100, 10, 0, 90), (0, 1));
-        assert_eq!(slider(10, 100, 10, 90, 90), (9, 1));
-        assert_eq!(slider(10, 20, 10, 5, 10), (3, 5));
-        assert_eq!(slider(10, 5, 10, 0, 0), (0, 10), "nothing to scroll: full track");
-        let s = slider(10, 20, 10, 5, 10);
+        assert_eq!(slider(10, ScrollGeo::new(100, 10, 0)), (0, 1));
+        assert_eq!(slider(10, ScrollGeo::new(100, 10, 90)), (9, 1));
+        assert_eq!(slider(10, ScrollGeo::new(20, 10, 5)), (3, 5));
+        assert_eq!(slider(10, ScrollGeo::new(5, 10, 0)), (0, 10), "nothing to scroll: full track");
+        let s = slider(10, ScrollGeo::new(20, 10, 5));
         assert_eq!(track_hit(0, s), TrackHit::PageUp);
         assert_eq!(track_hit(4, s), TrackHit::Slider(1));
         assert_eq!(track_hit(8, s), TrackHit::PageDown);

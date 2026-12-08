@@ -165,7 +165,8 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
     sticky_rows(app, f, list, lay.pad, lay.s.list_gap, &[], &search_rows);
     if n > h && h > 0 {
         let track = Rect::new(list.right() - 1, list.y, 1, list.height);
-        scrollbar(app, f, track, ScrollTarget::Side, n, h, app.off[s], n - h);
+        let geo = ScrollGeo::new(n, h, app.off[s]);
+        scrollbar(app, f, track, ScrollTarget::Side, geo);
     }
     if !timeline.is_empty() {
         let inner = crate::blocks::card(st, f, timeline, P.sidebar_bg, false);

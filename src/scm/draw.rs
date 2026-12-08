@@ -151,7 +151,8 @@ fn changes_list(app: &mut App, f: &mut Frame, list: Rect) {
     crate::ui::sticky_rows(app, f, list, lay.sidebar_padding, lay.list_gap, &rows, &[]);
     if n > h && h > 0 {
         let track = Rect::new(list.right() - 1, list.y, 1, list.height);
-        scrollbar(app, f, track, ScrollTarget::Side, n, h, app.off[s], n - h);
+        let geo = ScrollGeo::new(n, h, app.off[s]);
+        scrollbar(app, f, track, ScrollTarget::Side, geo);
     }
 }
 
@@ -227,7 +228,8 @@ fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
     }
     if scroll {
         let track = Rect::new(list.right() - 1, list.y, 1, list.height);
-        scrollbar(app, f, track, ScrollTarget::Git(0), n, h, off, n - h);
+        let geo = ScrollGeo::new(n, h, off);
+        scrollbar(app, f, track, ScrollTarget::Git(0), geo);
     }
 }
 
@@ -388,7 +390,8 @@ pub fn draw_refs(app: &mut App, f: &mut Frame, r: Rect) {
     }
     if scroll {
         let track = Rect::new(list.right() - 1, list.y, 1, list.height);
-        scrollbar(app, f, track, ScrollTarget::Git(2), n, h, off, n - h);
+        let geo = ScrollGeo::new(n, h, off);
+        scrollbar(app, f, track, ScrollTarget::Git(2), geo);
     }
 }
 
@@ -466,7 +469,8 @@ pub fn draw_timeline(app: &mut App, f: &mut Frame, r: Rect) {
     }
     if scroll {
         let track = Rect::new(list.right() - 1, list.y, 1, list.height);
-        scrollbar(app, f, track, ScrollTarget::Git(1), n, h, off, n - h);
+        let geo = ScrollGeo::new(n, h, off);
+        scrollbar(app, f, track, ScrollTarget::Git(1), geo);
     }
 }
 
@@ -577,7 +581,7 @@ fn draw_card(app: &mut App, f: &mut Frame, area: Rect) {
     }
     let (scroll, max_scroll) = (c.scroll, c.max_scroll);
     if max_scroll > 0 && text.height > 0 {
-        crate::ui::scrollbar(app, f, Rect::new(r.right() - 1, text.y, 1, text.height), ScrollTarget::Card, total, text.height as usize, scroll, max_scroll);
+        crate::ui::scrollbar(app, f, Rect::new(r.right() - 1, text.y, 1, text.height), ScrollTarget::Card, ScrollGeo { total, view: text.height as usize, off: scroll, max_off: max_scroll });
     }
     let c = app.gitui.card.as_ref().expect("drawn above");
     (app.gitui.hits.card, app.gitui.hits.card_text) = (r, text);

@@ -752,7 +752,7 @@ pub(super) fn list(app: &mut App, f: &mut Frame, r: Rect, pane: usize, focused: 
     }
     if all.len() > h {
         let track = Rect::new(r.right().saturating_sub(1), r.y, 1, r.height);
-        crate::ui::scrollbar(app, f, track, crate::panel::ScrollTarget::Gh(pane), all.len(), h, off, all.len() - h);
+        crate::ui::scrollbar(app, f, track, crate::panel::ScrollTarget::Gh(pane), crate::decor::ScrollGeo::new(all.len(), h, off));
     }
 }
 

@@ -10,6 +10,7 @@
 
 use crate::ui::kit::Look;
 use commit::CommitDlg;
+use crate::decor::ScrollGeo;
 use crate::diff;
 use crate::git::{self, ScmFile, Section};
 use crate::git::ops::{Commit, FileChange, FileCommit, Hover, Page, RefLabel, PAGE};
@@ -1009,7 +1010,7 @@ pub fn change_at_mark(rows: &[diff::Row], scroll: usize, track: u16, y: u16, nea
     if n == 0 || th == 0 {
         return None;
     }
-    let row_of = |i: usize| crate::decor::mark_row(track, n + th - 1, th, i, scroll, n - 1).min(track - 1);
+    let row_of = |i: usize| crate::decor::mark_row(track, ScrollGeo::past_end(n, th, scroll), i).min(track - 1);
     let mut best: Option<(u16, usize)> = None;
     let mut i = 0;
     while i < n {

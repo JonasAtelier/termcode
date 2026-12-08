@@ -200,7 +200,7 @@ pub(super) fn quick(app: &mut App, f: &mut Frame, area: Rect, lay: Lay) {
         // compact: over the rows' last column.
         let x = if lay.comfy { list.right() + u16::from(lay.s.popup_padding.0 >= 2) } else { list.right() - 1 };
         let track = Rect::new(x, list.y, 1, list.height);
-        let s = decor::slider(track.height, n, lh, off, n - lh);
+        let g = ScrollGeo::new(n, lh, off);
         let c = if drag == Some(ScrollTarget::Quick) {
             P.slider_active
         } else if hover.is_some_and(|p| track.contains(p)) {
@@ -208,8 +208,8 @@ pub(super) fn quick(app: &mut App, f: &mut Frame, area: Rect, lay: Lay) {
         } else {
             P.slider
         };
-        kit::draw_slider(f, track, s, (n, lh, off, n - lh), c);
-        app.ui.scrollbars.push(ScrollHit { track, target: ScrollTarget::Quick, slider: s, max_off: n - lh, page: lh });
+        let s = kit::draw_slider(f, track, g, c);
+        app.ui.scrollbars.push(ScrollHit { track, target: ScrollTarget::Quick, slider: s, max_off: g.max_off, page: lh });
     }
 }
 

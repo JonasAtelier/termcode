@@ -647,7 +647,7 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, rel: &str, body: 
     gh.preview_rows = n;
     if n > h {
         let track = Rect::new(body.right().saturating_sub(1), area.y, 1, area.height);
-        crate::ui::scrollbar(app, f, track, crate::panel::ScrollTarget::Editor(g), n, h, off, max);
+        crate::ui::scrollbar(app, f, track, crate::panel::ScrollTarget::Editor(g), crate::decor::ScrollGeo::new(n, h, off));
     }
 }
 

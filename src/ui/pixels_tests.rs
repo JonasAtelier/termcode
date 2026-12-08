@@ -187,7 +187,7 @@ fn a_scrollbars_marks_go_out_in_its_picture_over_the_whole_track() {
     t.draw(|f| {
         begin(Some((8, 16)));
         let track = Rect::new(3, 0, 1, 6);
-        crate::ui::kit::ruler_px(f, track, (100, 20, 0, 80), Rgba(200, 200, 200, 102), &[(0, 0, red), (90, 1, red)], vec![Color::Rgb(30, 30, 30); 6]);
+        crate::ui::kit::ruler_px(f, track, crate::decor::ScrollGeo::new(100, 20, 0), Rgba(200, 200, 200, 102), &[(0, 0, red), (90, 1, red)], vec![Color::Rgb(30, 30, 30); 6]);
         place(&mut app, f);
         out = Some(f.buffer_mut().clone());
     })
