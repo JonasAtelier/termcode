@@ -40,8 +40,6 @@ mod md5;
 mod media;
 mod stl;
 mod logview;
-mod pager;
-mod gitedit;
 mod patch;
 mod size;
 mod mdpreview;
@@ -49,8 +47,6 @@ mod thumb;
 mod theme;
 mod ui;
 // Source Control UI: the CHANGES / GRAPH view, Timeline, hover card, commit dialog.
-mod commitdlg;
-mod gitcmds;
 mod scm;
 
 use serde_json::Value;
@@ -182,8 +178,8 @@ fn main() -> ExitCode {
         Cmd::Mcp(args) => mcp::run(&args),
         Cmd::Ext(args) => ext::cli(&args),
         Cmd::Font(args) => font::cli(&args),
-        Cmd::Pager(args) => pager::run(&args),
-        Cmd::GitEditor(args) => gitedit::run(&args),
+        Cmd::Pager(args) => git::pager::run(&args),
+        Cmd::GitEditor(args) => git::edit::run(&args),
         Cmd::Headless { path, stdio } => {
             let cwd = env::current_dir().map_err(|e| e.to_string())?;
             let (root, _) = target(path.as_deref(), &cwd)?;

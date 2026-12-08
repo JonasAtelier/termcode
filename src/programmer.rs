@@ -10,7 +10,7 @@ mod draw;
 
 pub use draw::{draw_log, draw_page, draw_side, main_off, panel_tabs, set_main_off};
 use draw::*;
-use crate::gitcmds::{Input, Item, Pick};
+use crate::git::actions::{Input, Item, Pick};
 use crate::panel::{App, Focus, PAct, Prompt};
 use crate::theme::{icons, P};
 use crate::ui::kit::{self, Look};
@@ -915,7 +915,7 @@ fn pick_tty(app: &mut App) {
         app.msg = "No serial port: plug the board in".into();
         return;
     }
-    crate::gitcmds::open_picker(app, "Serial port", items, None);
+    crate::git::actions::open_picker(app, "Serial port", items, None);
 }
 
 /// The tool's output, as the jobs run (tick).
@@ -1168,7 +1168,7 @@ fn ask(app: &mut App, field: Field) {
             None => return,
         },
     };
-    crate::gitcmds::open_picker(app, &title, Vec::new(), Some(Input::Prog(field)));
+    crate::git::actions::open_picker(app, &title, Vec::new(), Some(Input::Prog(field)));
 }
 
 fn home() -> PathBuf {
@@ -1338,7 +1338,7 @@ fn browse(app: &mut App, dir: Option<PathBuf>) {
     // The chosen file, else the first file, is selected.
     let sel = items.iter().position(|i| matches!(&i.pick, Pick::Prog(Browse::File(p)) if Some(p) == chosen.as_ref())).unwrap_or(if items.len() > first_file { first_file } else { 0 });
     app.prog.browsed = Some(dir.clone());
-    crate::gitcmds::open_picker(app, &format!("{}: {}", want.title(), tilde(&dir)), items, None);
+    crate::git::actions::open_picker(app, &format!("{}: {}", want.title(), tilde(&dir)), items, None);
     if let Some(p) = app.gitui.cmds.picker.as_mut() {
         p.sel = sel;
     }
@@ -1788,10 +1788,10 @@ mod tests {
         press(&mut app, &mut t, "Browse…");
         let labels = |app: &App| app.gitui.cmds.picker.as_ref().unwrap().items.iter().map(|i| i.label.clone()).collect::<Vec<_>>();
         assert_eq!(labels(&app), ["Type a path…", ".. (up)", "build/", "tool/"], "folders to go into");
-        crate::gitcmds::pick(&mut app, 2);
+        crate::git::actions::pick(&mut app, 2);
         assert_eq!(labels(&app), ["Type a path…", ".. (up)", "The workspace", "fw.bin"]);
         assert_eq!(app.gitui.cmds.picker.as_ref().unwrap().sel, 3, "the first file ready for Enter");
-        crate::gitcmds::pick(&mut app, 3);
+        crate::git::actions::pick(&mut app, 3);
         assert_eq!(app.prog.file.as_deref(), Some(dir.join("build/fw.bin").as_path()));
         let s = screen(&mut app, &mut t);
         assert!(s.contains("fw.bin") && s.contains("Command") && s.contains("$ STM32_Programmer_CLI -c port=SWD mode=NORMAL -d") && s.contains(" -v") && s.contains("-rst"), "the command it runs\n{s}");

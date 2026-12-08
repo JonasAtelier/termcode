@@ -175,7 +175,7 @@ impl Term {
             .env("TERM_PROGRAM", "termcode")
             .env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"))
             .env(crate::api::ENV, crate::api::path().map(|p| p.as_os_str()).unwrap_or_default())
-            // The assist keys' (pager.rs): git's pager here for the commands turned on.
+            // The assist keys' (git/pager.rs): git's pager here for the commands turned on.
             .envs(env.iter().cloned())
             .stdin(slave.try_clone()?)
             .stdout(slave.try_clone()?)
@@ -682,7 +682,7 @@ impl App {
         // The panel's size is known at its first frame; until then, a fair guess.
         let (ed, term) = (self.ui.editor_area, self.ui.term);
         let (rows, cols) = if term.is_empty() { (self.term_h.unwrap_or(ed.height / 3).saturating_sub(2), ed.width.saturating_sub(2).max(20)) } else { (term.height, term.width) };
-        let assist = std::env::current_exe().map(|exe| crate::pager::git_env(std::env::var("GIT_CONFIG_COUNT").ok().as_deref(), &exe, &self.settings.git_assisted_commands())).unwrap_or_default();
+        let assist = std::env::current_exe().map(|exe| crate::git::pager::git_env(std::env::var("GIT_CONFIG_COUNT").ok().as_deref(), &exe, &self.settings.git_assisted_commands())).unwrap_or_default();
         match Term::spawn(&shell(), &self.root, rows, cols, &assist) {
             Ok(t) => {
                 self.terms.push(t);
@@ -1165,7 +1165,7 @@ mod tests {
 
     #[test]
     fn its_shell_hands_git_commit_and_rebase_to_termcode_unless_git_editor_is_set() {
-        let env = crate::pager::git_env(None, Path::new("/t/termcode"), &["commit", "rebase"]);
+        let env = crate::git::pager::git_env(None, Path::new("/t/termcode"), &["commit", "rebase"]);
         let mut t = Term::spawn("/bin/sh", &std::env::temp_dir(), 10, 200, &env).unwrap();
         t.send(b"unset GIT_EDITOR GIT_SEQUENCE_EDITOR; echo \"e=$(git var GIT_EDITOR)\"; echo \"s=$(git var GIT_SEQUENCE_EDITOR)\"; echo \"g=$(GIT_EDITOR=vim git var GIT_EDITOR)\"\r");
         let want = ["e='/t/termcode' git-editor --command commit", "s='/t/termcode' git-editor --command rebase", "g=vim"];

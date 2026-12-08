@@ -521,7 +521,7 @@ pub fn run_cmd(app: &mut App, c: GitCmd) {
         },
         GitCmd::ApplyStash | GitCmd::PopStash | GitCmd::DropStash => stash_picker(app, c),
         GitCmd::UndoLastCommit => run_op(app, Op::Undo(false)),
-        GitCmd::CommitAmend => crate::commitdlg::open_amend(app),
+        GitCmd::CommitAmend => crate::scm::commit::open_amend(app),
         GitCmd::AbortMerge => confirm(app, vec!["Abort the merge?".into(), "Conflict resolutions made so far are lost.".into()], "Abort Merge", Op::MergeAbort, true),
         GitCmd::AbortRebase => confirm(app, vec!["Abort the rebase?".into(), "Conflict resolutions made so far are lost.".into()], "Abort Rebase", Op::RebaseAbort, true),
         GitCmd::ContinueRebase => run_op(app, Op::RebaseContinue),
@@ -1599,7 +1599,7 @@ mod tests {
         let mut app = app(&t, &r);
         let mut tm = term();
         settle(&mut app);
-        // scm::tick is what the loop runs: the hover timer, then gitcmds::tick (blame).
+        // scm::tick is what the loop runs: the hover timer, then actions::tick (blame).
         let ok = |app: &mut App| {
             crate::scm::tick(app);
             settle(app);

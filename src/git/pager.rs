@@ -931,7 +931,7 @@ pub fn git_env(count: Option<&str>, exe: &std::path::Path, commands: &[&str]) ->
     let quoted = format!("'{}'", exe.replace('\'', r"'\''"));
     let mut env = vec![("GIT_CONFIG_COUNT".to_string(), (n + commands.len()).to_string())];
     for (k, c) in commands.iter().enumerate() {
-        // commit and rebase: git's editors (gitedit.rs); the others, its pager.
+        // commit and rebase: git's editors (git/edit.rs); the others, its pager.
         let (key, value) = match *c {
             "commit" => ("core.editor".to_string(), format!("{quoted} git-editor --command commit")),
             "rebase" => ("sequence.editor".to_string(), format!("{quoted} git-editor --command rebase")),
@@ -1195,7 +1195,7 @@ mod tests {
         let env = git_env(Some("2"), std::path::Path::new("/t"), &["log"]);
         assert_eq!((env[0].1.as_str(), env[1].0.as_str()), ("3", "GIT_CONFIG_KEY_2"), "after the two already set");
         assert!(git_env(None, std::path::Path::new("/t"), &[]).is_empty(), "all off: git as in any terminal");
-        // commit and rebase: git's editors, not a pager (gitedit.rs).
+        // commit and rebase: git's editors, not a pager (git/edit.rs).
         let env = git_env(None, std::path::Path::new("/t"), &["log", "commit", "rebase"]);
         assert_eq!((env[3].1.as_str(), env[4].1.as_str()), ("core.editor", "'/t' git-editor --command commit"));
         assert_eq!((env[5].1.as_str(), env[6].1.as_str()), ("sequence.editor", "'/t' git-editor --command rebase"));

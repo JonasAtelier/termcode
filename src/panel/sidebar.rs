@@ -104,7 +104,7 @@ impl App {
 
     /// "Add commit": the git-gui style commit dialog.
     pub fn commit(&mut self) {
-        crate::commitdlg::open(self);
+        crate::scm::commit::open(self);
     }
 
     // ---- sidebar ------------------------------------------------------------------------

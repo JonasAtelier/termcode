@@ -807,11 +807,11 @@ pub fn tick(app: &mut App) -> bool {
                 let title = format!("{who}: {text}");
                 match items {
                     Some(items) => {
-                        let rows = items.iter().enumerate().map(|(i, (label, detail))| crate::gitcmds::Item { label: label.clone(), detail: detail.clone(), pick: crate::gitcmds::Pick::Api(*n, i) }).collect();
-                        crate::gitcmds::open_picker(app, &title, rows, None);
+                        let rows = items.iter().enumerate().map(|(i, (label, detail))| crate::git::actions::Item { label: label.clone(), detail: detail.clone(), pick: crate::git::actions::Pick::Api(*n, i) }).collect();
+                        crate::git::actions::open_picker(app, &title, rows, None);
                     }
                     None => {
-                        crate::gitcmds::open_picker(app, &title, Vec::new(), Some(crate::gitcmds::Input::Api(*n)));
+                        crate::git::actions::open_picker(app, &title, Vec::new(), Some(crate::git::actions::Input::Api(*n)));
                         if let Some(p) = app.gitui.cmds.picker.as_mut() {
                             p.query = value.clone();
                         }

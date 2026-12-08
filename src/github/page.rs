@@ -1153,7 +1153,7 @@ pub(super) fn branches_came(app: &mut App, repo: String, b: Result<Vec<String>, 
     let current = page.branch_name();
     let default = page.dirs.get("").and_then(|d| d.as_ref().ok()).map(|d| d.default_branch.clone()).unwrap_or_default();
     app.msg.clear();
-    let mut items: Vec<crate::gitcmds::Item> = names
+    let mut items: Vec<crate::git::actions::Item> = names
         .into_iter()
         .map(|n| {
             let detail = match (n == current, n == default) {
@@ -1162,11 +1162,11 @@ pub(super) fn branches_came(app: &mut App, repo: String, b: Result<Vec<String>, 
                 (false, true) => "default",
                 _ => "",
             };
-            crate::gitcmds::Item { label: n.clone(), detail: detail.into(), pick: crate::gitcmds::Pick::GitHubBranch(repo.clone(), n) }
+            crate::git::actions::Item { label: n.clone(), detail: detail.into(), pick: crate::git::actions::Pick::GitHubBranch(repo.clone(), n) }
         })
         .collect();
     items.sort_by_key(|i| i.label != current);
-    crate::gitcmds::open_picker(app, &format!("Switch the branch of {repo}"), items, None);
+    crate::git::actions::open_picker(app, &format!("Switch the branch of {repo}"), items, None);
 }
 
 /// Branch `name` shown: everything fetched again from it, its main page first; the folders

@@ -180,8 +180,8 @@ pub struct Settings {
     pub auto_reveal: bool,
     /// `termcode.restoreSession`: the groups, tabs and sidebar of the last session.
     pub restore_session: bool,
-    /// Terminal pane assist keys, git: its pager a window over termcode (pager.rs), its
-    /// editor the Commit popup (gitedit.rs).
+    /// Terminal pane assist keys, git: its pager a window over termcode (git/pager.rs), its
+    /// editor the Commit popup (git/edit.rs).
     pub assist_git: bool,
     /// The git commands (of GIT_ASSIST) turned off one by one: git's own pager or editor for those.
     pub assist_git_off: Vec<String>,
@@ -199,7 +199,7 @@ pub struct ThemeData {
 }
 
 /// The git commands whose pager the terminal's assist key can be, then the two whose editor
-/// it can be (commit: core.editor, rebase: sequence.editor; gitedit.rs): each its own
+/// it can be (commit: core.editor, rebase: sequence.editor; git/edit.rs): each its own
 /// setting (termcode.assist.git.<command>), all on by default.
 pub const GIT_ASSIST: &[&str] = &["log", "diff", "show", "blame", "branch", "tag", "grep", "reflog", "stash", "commit", "rebase"];
 

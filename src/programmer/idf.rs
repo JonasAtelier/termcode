@@ -189,7 +189,7 @@ pub(super) fn key(app: &mut App, k: KeyEvent) -> bool {
 pub(super) fn pick_target(app: &mut App) {
     let now = app.prog.idf.target.clone();
     let items = TARGETS.iter().map(|t| Item { label: t.to_string(), detail: if now.as_deref() == Some(*t) { "now".into() } else { String::new() }, pick: Pick::Prog(Browse::Target(t.to_string())) }).collect();
-    crate::gitcmds::open_picker(app, "Target chip (set-target starts the configuration over)", items, None);
+    crate::git::actions::open_picker(app, "Target chip (set-target starts the configuration over)", items, None);
 }
 
 pub(super) fn draw_side(app: &mut App, f: &mut Frame, area: Rect, card_r: Rect, focused: bool) {

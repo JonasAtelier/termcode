@@ -779,7 +779,7 @@ fn timeline_follows_the_active_file() {
 }
 
 /// Where the dialog drew button `b`.
-fn btn(app: &App, b: commitdlg::Btn) -> (u16, u16) {
+fn btn(app: &App, b: commit::Btn) -> (u16, u16) {
     let r = app.gitui.dlg.as_ref().unwrap().hits.btns.iter().find(|x| x.1 == b).unwrap().0;
     (r.x + 1, r.y)
 }
@@ -801,7 +801,7 @@ fn commit_dialog_empty_nothing_staged_signoff_draft_and_amend() {
     }
     assert!(s.contains("a.txt (Working Tree)"), "diff of the selected file: {s}");
     // An empty message is refused.
-    let b = btn(&app, commitdlg::Btn::Commit);
+    let b = btn(&app, commit::Btn::Commit);
     click(&mut app, b);
     assert_eq!(app.gitui.dlg.as_ref().unwrap().note, "Please supply a commit message.");
     // Sign Off adds the trailer once.
@@ -822,7 +822,7 @@ fn commit_dialog_empty_nothing_staged_signoff_draft_and_amend() {
     app.commit();
     // Nothing staged: offer to stage everything; Yes commits all of it.
     screen(&mut app, &mut tm);
-    let b = btn(&app, commitdlg::Btn::Commit);
+    let b = btn(&app, commit::Btn::Commit);
     click(&mut app, b);
     let p = app.prompt.as_ref().expect("stage-all prompt");
     assert!(p.text[0].contains("no staged changes") && p.buttons[p.sel].0 == "Cancel", "Cancel by default: {:?}", p.text);

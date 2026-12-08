@@ -855,7 +855,7 @@ pub enum Cmd {
     /// The active tab again in a new group: to the right, or (true) below.
     Split(bool),
     Nav(crate::navui::Act),
-    Git(crate::gitcmds::GitCmd),
+    Git(crate::git::actions::GitCmd),
     GotoLine,
     GotoSymbol,
     ToggleComment,
@@ -959,7 +959,7 @@ const MAX_RECENT: usize = 10;
 
 /// Every palette command: the app's, then the Git ones.
 pub fn all_commands() -> impl Iterator<Item = (&'static str, Cmd)> {
-    COMMANDS.iter().map(|c| (c.0, c.1)).chain(crate::gitcmds::GIT_COMMANDS.iter().map(|(l, g)| (*l, Cmd::Git(*g))))
+    COMMANDS.iter().map(|c| (c.0, c.1)).chain(crate::git::actions::GIT_COMMANDS.iter().map(|(l, g)| (*l, Cmd::Git(*g))))
 }
 
 /// Commands matching `q`, best tier first, palette order within a tier.
@@ -1343,7 +1343,7 @@ pub struct App {
     /// A dragged item resting on this closed folder opens it at this time.
     pub tree_spring: Option<(String, Instant)>,
     /// git's pager window (`git log` in a terminal), over everything while open.
-    pub pager: Option<crate::pager::Pager>,
+    pub pager: Option<crate::git::pager::Pager>,
     /// A moving picture's next frame is due (set while one shows, each frame).
     pub anim_due: Option<Instant>,
     /// A paste running on its thread.
@@ -2567,7 +2567,7 @@ impl App {
             Cmd::QuickOpen => self.open_quick(),
             Cmd::Save => self.save_active(),
             Cmd::Nav(a) => crate::navui::command(self, a),
-            Cmd::Git(g) => crate::gitcmds::run_cmd(self, g),
+            Cmd::Git(g) => crate::git::actions::run_cmd(self, g),
             Cmd::GotoLine => self.open_goto(":"),
             Cmd::GotoSymbol => self.open_goto("@"),
             Cmd::ToggleComment => self.toggle_comment(),

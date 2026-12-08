@@ -2,13 +2,13 @@
 //! term.rs sets core.editor and sequence.editor for its shells (pager::git_env) to `termcode
 //! git-editor --command commit|rebase`. git hands it a commit's message file (COMMIT_EDITMSG,
 //! MERGE_MSG) or rebase's todo; it asks this termcode (`git.edit`) for the Commit popup as
-//! git's editor (commitdlg), waits, writes back what the popup gave and ends. Cancel aborts
+//! git's editor (scm::commit), waits, writes back what the popup gave and ends. Cancel aborts
 //! the commit or the rebase. Other files (a tag's message, a hunk to edit), or no termcode:
 //! the editor git would run without termcode.
 
-use crate::commitdlg::Edit;
+use crate::scm::commit::Edit;
 use crate::panel::App;
-use crate::pager::own_git;
+use crate::git::pager::own_git;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -158,7 +158,7 @@ pub fn edit(app: &mut App, p: &Value) -> Result<Value, String> {
     let pid = p["pid"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
     let allow_empty = p["allow_empty"] == true;
     let e = Edit { id, pid, kind, title: s("title"), branch: s("branch"), repo: s("repo"), notes: lines("notes"), diff: lines("diff"), signoff: s("signoff"), allow_empty };
-    crate::commitdlg::open_editor(app, e, &s("message"));
+    crate::scm::commit::open_editor(app, e, &s("message"));
     Ok(json!({"id": id, "open": true}))
 }
 
@@ -186,13 +186,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let theirs = todo && (std::env::var_os("GIT_EDITOR").is_some_and(|v| !v.is_empty()) || own_git(&["config", "--get", "sequence.editor"], &get, None).is_some_and(|v| !v.is_empty()));
     let sock = std::env::var_os(crate::api::ENV).filter(|s| !s.is_empty()).map(std::path::PathBuf::from);
     let (Some(_), Some(sock), false) = (kind, sock, theirs) else { return fallback(&file, todo) };
-    let git = crate::pager::git_args();
+    let git = crate::git::pager::git_args();
     let Some((message, notes, diff)) = prepare(&file, todo, &git, &get, None) else { return fallback(&file, todo) };
-    let (branch, repo) = crate::pager::where_git_runs();
+    let (branch, repo) = crate::git::pager::where_git_runs();
     let signoff = if todo { String::new() } else { crate::git::ops::signoff_trailer(Path::new(".")).unwrap_or_default() };
     let mut open = json!({
         "kind": if todo { "todo" } else { "commit" },
-        "title": crate::pager::git_command(),
+        "title": crate::git::pager::git_command(),
         "branch": branch,
         "repo": repo,
         "message": message,
@@ -387,13 +387,13 @@ mod tests {
         assert_eq!(open(&mut app, "todo"), json!({"open": false, "busy": true}), "one at a time");
         assert_eq!(edit(&mut app, &json!({"id": id})).unwrap(), json!({"open": true}));
         // Commit: the message, told once.
-        crate::commitdlg::key(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL));
+        crate::scm::commit::key(&mut app, KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL));
         assert!(app.gitui.dlg.is_none());
         assert_eq!(edit(&mut app, &json!({"id": id})).unwrap(), json!({"done": true, "text": "fix it"}));
         assert_eq!(edit(&mut app, &json!({"id": id})).unwrap(), json!({"open": false}), "told once");
         // Esc: cancelled.
         let id = open(&mut app, "todo")["id"].as_u64().unwrap();
-        crate::commitdlg::key(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        crate::scm::commit::key(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert_eq!(edit(&mut app, &json!({"id": id})).unwrap(), json!({"done": true, "cancel": true}));
         // A window whose git is gone gives way to the next.
         let id = open(&mut app, "commit")["id"].as_u64().unwrap();
@@ -402,7 +402,7 @@ mod tests {
         assert!(r["open"] == true && r["id"].as_u64() != Some(id), "{r}");
         // The pager's window, or the user's own Commit dialog, keeps it waiting.
         app.gitui.dlg = None;
-        crate::pager::feed(&mut app, &json!({"title": "git log", "text": ""})).unwrap();
+        crate::git::pager::feed(&mut app, &json!({"title": "git log", "text": ""})).unwrap();
         assert_eq!(open(&mut app, "commit")["busy"], true, "the pager's window");
         app.pager = None;
         // That key off (since its terminal started): the user's editor.
@@ -488,11 +488,11 @@ mod tests {
                 _ => None,
             }
         };
-        let own = |get: &dyn Fn(&str) -> Option<String>| crate::pager::own_git(&["config", "--get", "sequence.editor"], get, Some(&dir));
+        let own = |get: &dyn Fn(&str) -> Option<String>| crate::git::pager::own_git(&["config", "--get", "sequence.editor"], get, Some(&dir));
         assert_eq!(own(&env("other")).as_deref(), Some("other"), "an entry before termcode's counts");
         assert_eq!(own(&env("'/t/termcode' git-editor --command commit")).as_deref(), Some("myseq"), "from termcode's first on, none");
         if std::env::var_os("GIT_SEQUENCE_EDITOR").is_none() {
-            let var = crate::pager::own_git(&["var", "GIT_SEQUENCE_EDITOR"], &env("'/t/termcode' git-editor --command commit"), Some(&dir));
+            let var = crate::git::pager::own_git(&["var", "GIT_SEQUENCE_EDITOR"], &env("'/t/termcode' git-editor --command commit"), Some(&dir));
             assert_eq!(var.as_deref(), Some("myseq"), "the editor git runs without termcode");
         }
         std::fs::remove_dir_all(&dir).unwrap();

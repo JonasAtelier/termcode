@@ -420,7 +420,7 @@ fn draw_frame(app: &mut App, f: &mut Frame) {
         prompt(app, f, area, lay);
     }
     crate::settingsui::draw(app, f);
-    crate::pager::draw(app, f);
+    crate::git::pager::draw(app, f);
 }
 
 fn title_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
@@ -481,7 +481,7 @@ fn status_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
     let edge = sp(lay.s.status_padding);
     let sep = sp(lay.s.status_gap);
     // Branch, sync / Publish Branch or the running git op (clickable).
-    let lx = crate::gitcmds::status_left(app, f, r, lay.s.status_padding, lay.s.status_gap);
+    let lx = crate::git::actions::status_left(app, f, r, lay.s.status_padding, lay.s.status_gap);
     let gap = lay.s.status_gap;
     let mut items = Vec::new();
     if let Some(Doc::Text(b)) = app.groups.get(app.ag).and_then(|g| g.tabs.get(g.active)).and_then(|t| app.docs.get(&t.key)) {
@@ -538,7 +538,7 @@ fn status_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
     }
     // Blame left of them; the message in what is left, cut once with "…" and `gap` cells
     // before what follows it.
-    let end = crate::gitcmds::status_blame(app, f, Rect::new(lx, r.y, rx.saturating_sub(lx), 1), gap);
+    let end = crate::git::actions::status_blame(app, f, Rect::new(lx, r.y, rx.saturating_sub(lx), 1), gap);
     let room = end.saturating_sub(lx + 2 * gap) as usize;
     // Under 8 cells a cut message is noise ("op…"): it goes.
     let left = vec![Span::styled(sep.clone(), st), Span::styled(if room < 8 { String::new() } else { fit(&app.msg, room) }, st)];
@@ -1765,7 +1765,7 @@ fn group(app: &mut App, f: &mut Frame, g: usize, area: Rect, lay: Lay, border_y:
     }
     put_hit(app, g, gh);
     // Conflict colours and actions, blame ghost text.
-    crate::gitcmds::editor_overlay(app, f, g);
+    crate::git::actions::editor_overlay(app, f, g);
     if focused_group && app.find.is_some() {
         let text = app.ui.groups[g].text;
         find_widget(app, f, text, lay);

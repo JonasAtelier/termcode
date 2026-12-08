@@ -22,7 +22,7 @@ impl App {
             _ => {}
         }
         if self.pager.is_some() {
-            return crate::pager::mouse(self, m);
+            return crate::git::pager::mouse(self, m);
         }
         if self.settings_dlg.is_some() {
             return crate::settingsui::mouse(self, m);
@@ -979,7 +979,7 @@ impl App {
     /// True when handled, including at an edge, so Shift+wheel never turns vertical.
     pub(super) fn hwheel(&mut self, p: Position, d: isize) -> bool {
         if self.prompt.is_some() || self.quick.is_some() || self.gitui.cmds.picker.is_some() { return false; }
-        if self.gitui.dlg.is_some() { return crate::commitdlg::hwheel(self, p, d); }
+        if self.gitui.dlg.is_some() { return crate::scm::commit::hwheel(self, p, d); }
         let bar_group = self.ui.scrollbars.iter().find_map(|s| match s.target {
             ScrollTarget::EditorHorizontal(g) if s.track.contains(p) => Some(g),
             _ => None,

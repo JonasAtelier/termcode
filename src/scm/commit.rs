@@ -5,7 +5,7 @@
 //! [Commit & Push] [Cancel]. The draft survives Cancel, Esc and restarts.
 //! The splitters between the panes drag (VS Code's sashes); their positions
 //! are kept as ratios in layout.json, and a double click resets one.
-//! As git's editor (`git commit` or `git rebase -i` in termcode's terminal; gitedit.rs)
+//! As git's editor (`git commit` or `git rebase -i` in termcode's terminal; git/edit.rs)
 //! it edits git's message or todo only, git's notes and diff above it in place of the
 //! lists, and its Commit or Cancel goes back to the waiting git.
 
@@ -13,7 +13,7 @@ use crate::ui::kit::Look;
 use crate::diff;
 use crate::editor::{self, Buffer, Pos, View};
 use crate::git::{self, ScmFile, Section};
-use crate::gitedit::Kind;
+use crate::git::edit::Kind;
 use crate::git::ops::CommitOpts;
 use crate::panel::{App, DiffDoc, PAct, Prompt};
 use crate::scm::{GitAct, Msg as ScmMsg};
@@ -209,7 +209,7 @@ pub struct CommitDlg {
     pub msg_drag: bool,
     /// A mouse selection in the diff is being dragged.
     pub diff_drag: bool,
-    /// The dialog as git's editor (`git commit` typed in the terminal; gitedit.rs).
+    /// The dialog as git's editor (`git commit` typed in the terminal; git/edit.rs).
     pub edit: Option<Edit>,
 }
 
@@ -279,7 +279,7 @@ pub fn open(app: &mut App) {
     show_diff(app);
 }
 
-/// As git's editor (gitedit.rs): `message` to edit beside git's notes, in any repository;
+/// As git's editor (git/edit.rs): `message` to edit beside git's notes, in any repository;
 /// git waits for Commit (or Start Rebase) or Cancel.
 pub fn open_editor(app: &mut App, e: Edit, message: &str) {
     app.gitui.card = None;
@@ -735,10 +735,10 @@ pub fn key(app: &mut App, k: KeyEvent) {
 /// Alt+P/R/E/S/F/D in rebase's todo: pick, reword, edit, squash, fixup or drop on the
 /// caret's (or the selection's) lines that are a commit's.
 fn set_verbs(b: &mut Buffer, v: &mut View, key: char) {
-    let Some(verb) = crate::gitedit::VERBS.into_iter().find(|w| w.starts_with(key.to_ascii_lowercase())) else { return };
+    let Some(verb) = crate::git::edit::VERBS.into_iter().find(|w| w.starts_with(key.to_ascii_lowercase())) else { return };
     let (a, e) = v.selection().map_or((v.cursor.line, v.cursor.line), |(a, e)| (a.line, e.line));
     for i in a..=e.min(b.lines.len() - 1) {
-        let Some(line) = crate::gitedit::set_verb(&b.lines[i], verb) else { continue };
+        let Some(line) = crate::git::edit::set_verb(&b.lines[i], verb) else { continue };
         b.move_to(v, Pos::new(i, 0), false);
         b.move_to(v, Pos::new(i, b.lines[i].len()), true);
         b.insert(v, &line);

@@ -9,7 +9,7 @@ impl App {
         self.activity_lit = false;
         // git's pager window (`git log` in the terminal) takes every key while it is open.
         if self.pager.is_some() {
-            return crate::pager::key(self, k);
+            return crate::git::pager::key(self, k);
         }
         if self.settings_dlg.is_some() {
             return crate::settingsui::key(self, k);
@@ -35,10 +35,10 @@ impl App {
             return self.quick_key(k);
         }
         if self.gitui.dlg.is_some() {
-            return crate::commitdlg::key(self, k);
+            return crate::scm::commit::key(self, k);
         }
         if self.gitui.cmds.picker.is_some() {
-            return crate::gitcmds::picker_key(self, k);
+            return crate::git::actions::picker_key(self, k);
         }
         // Ctrl+C with text selected in a commit card copies it.
         if k.modifiers == KeyModifiers::CONTROL && k.code == KeyCode::Char('c') {
@@ -816,10 +816,10 @@ impl App {
             return r.paste(text);
         }
         if self.gitui.dlg.is_some() {
-            return crate::commitdlg::paste(self, text);
+            return crate::scm::commit::paste(self, text);
         }
         if self.gitui.cmds.picker.is_some() {
-            return crate::gitcmds::picker_paste(self, text);
+            return crate::git::actions::picker_paste(self, text);
         }
         if crate::ext::paste(self, text) {
             return;

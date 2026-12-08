@@ -1,6 +1,7 @@
 //! Source Control view, VS Code style: the CHANGES pane (an "Add commit"
 //! button over Merge Changes, Staged Changes and Changes) above the GRAPH
-//! pane, the Explorer's TIMELINE pane, and the commit hover card. Git work runs
+//! pane, the Explorer's TIMELINE pane, the commit hover card, and the commit
+//! message dialog (`commit`). Git work runs
 //! on threads; `drain` folds the results in on the UI thread.
 //!
 //! The CHANGES list reuses the sidebar's list state (`sel`/`off` of
@@ -8,7 +9,7 @@
 //! generic ones. GRAPH and TIMELINE keep their own state here.
 
 use crate::ui::kit::Look;
-use crate::commitdlg::{self, CommitDlg};
+use commit::CommitDlg;
 use crate::diff;
 use crate::git::{self, ScmFile, Section};
 use crate::git::ops::{Commit, FileChange, FileCommit, Hover, Page, RefLabel, PAGE};
@@ -23,6 +24,8 @@ use ratatui::widgets::Clear;
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use unicode_width::UnicodeWidthStr;
+
+pub mod commit;
 
 /// Cells a commit subject keeps before its ref badges collapse into `+N` (and before a
 /// TIMELINE time shortens to "1h").
@@ -157,8 +160,8 @@ pub struct Hits {
     pub card: Rect,
     /// The card's text (no buttons, no border).
     pub card_text: Rect,
-    /// `gitcmds`: status bar items, picker rows, notification, conflict actions.
-    pub cmds: Vec<(Rect, crate::gitcmds::Hit)>,
+    /// `git::actions`: status bar items, picker rows, notification, conflict actions.
+    pub cmds: Vec<(Rect, crate::git::actions::Hit)>,
     pub picker: Rect,
     pub toast: Rect,
 }
@@ -176,7 +179,7 @@ pub enum GitAct {
     /// Nothing was staged: stage every change, then commit (and push).
     StageAllCommit { push: bool },
     /// A confirmed operation (sync, rebase, aborts, drops, force delete...).
-    Run(crate::gitcmds::Op),
+    Run(crate::git::actions::Op),
     /// Sync, and stop asking (`git.confirmSync: false`).
     SyncAlways,
     /// The peek's Stage on an unsaved buffer: save this document, then stage.
@@ -195,8 +198,8 @@ pub enum Msg {
     /// Open the diff of `path` (or the first file) in a commit: hash, short, files, path.
     Open(String, String, Result<Vec<FileChange>, String>, Option<String>),
     Timeline(u64, String, usize, Result<Page<FileCommit>, String>),
-    Dlg(commitdlg::Msg),
-    Cmd(crate::gitcmds::Msg),
+    Dlg(commit::Msg),
+    Cmd(crate::git::actions::Msg),
     /// A job panicked: only the jobs count comes back.
     Lost,
     /// A job of the index writer finished (its message inside).
@@ -239,10 +242,10 @@ pub struct GitUi {
     hover: Option<(String, Rect, Instant)>,
     pub dlg: Option<CommitDlg>,
     /// The commit dialog's dragged splitters (layout.json `commit_dialog`).
-    pub dlg_split: commitdlg::Ratios,
-    /// The commit message draft, also kept on disk (`commitdlg`).
+    pub dlg_split: commit::Ratios,
+    /// The commit message draft, also kept on disk (`commit`).
     pub draft: Option<String>,
-    /// The dialog's answer as git's editor, until its `termcode git-editor` asks (gitedit.rs):
+    /// The dialog's answer as git's editor, until its `termcode git-editor` asks (git/edit.rs):
     /// its id, the text (None: cancelled).
     pub edit_done: Option<(u64, Option<String>)>,
     /// GRAPH header (or its sash) pressed at this row; whether it was dragged since (a
@@ -250,8 +253,8 @@ pub struct GitUi {
     /// distance below the CHANGES list's end.
     drag: Option<(u16, bool, u16)>,
     pub hits: Hits,
-    /// Running op, pickers, sync state, blame, notification (`gitcmds`).
-    pub cmds: crate::gitcmds::State,
+    /// Running op, pickers, sync state, blame, notification (`git::actions`).
+    pub cmds: crate::git::actions::State,
     /// This panel's Git Output: every git call of its jobs and its UI.
     pub log: git::ops::OutputLog,
     /// The index writer: one thread runs every write job in order (see `write`).
@@ -291,7 +294,7 @@ impl GitUi {
             edit_done: None,
             drag: None,
             hits: Hits::default(),
-            cmds: crate::gitcmds::State::default(),
+            cmds: crate::git::actions::State::default(),
             log: git::ops::OutputLog::default(),
             writer: None,
             current: Default::default(),
@@ -319,7 +322,7 @@ impl GitUi {
         if let Some(v) = s["split"].as_u64() {
             self.split = Some(v.clamp(1, 500) as u16);
         }
-        for (k, r) in commitdlg::SASHES.iter().zip(self.dlg_split.iter_mut()) {
+        for (k, r) in commit::SASHES.iter().zip(self.dlg_split.iter_mut()) {
             if let Some(f) = s["commit_dialog"][k.name()].as_f64().filter(|f| (0.0..=1.0).contains(f)) {
                 *r = Some(f);
             }
@@ -340,7 +343,7 @@ impl GitUi {
             v["timeline_height"] = h.into();
         }
         let dlg: serde_json::Map<String, serde_json::Value> =
-            commitdlg::SASHES.iter().zip(self.dlg_split).filter_map(|(k, r)| Some((k.name().to_string(), r?.into()))).collect();
+            commit::SASHES.iter().zip(self.dlg_split).filter_map(|(k, r)| Some((k.name().to_string(), r?.into()))).collect();
         if !dlg.is_empty() {
             v["commit_dialog"] = dlg.into();
         }
@@ -727,7 +730,7 @@ pub fn on_refresh(app: &mut App) {
         load_timeline(app, true);
     }
     if app.gitui.dlg.is_some() {
-        commitdlg::relist(app);
+        commit::relist(app);
     }
 }
 
@@ -858,8 +861,8 @@ pub fn drain(app: &mut App) -> bool {
                     Err(e) => app.msg = e,
                 }
             }
-            Msg::Dlg(m) => commitdlg::drain(app, m),
-            Msg::Cmd(m) => crate::gitcmds::drain(app, m),
+            Msg::Dlg(m) => commit::drain(app, m),
+            Msg::Cmd(m) => crate::git::actions::drain(app, m),
             Msg::Lost => app.msg = "a background git job failed".into(),
             Msg::Written(_) => {}
             Msg::Wrote(r, reload) => {
@@ -882,7 +885,7 @@ pub fn drain(app: &mut App) -> bool {
         app.request_quit();
         changed = true;
     }
-    changed | crate::gitcmds::sync_output(app)
+    changed | crate::git::actions::sync_output(app)
 }
 
 /// After the UI is gone: let queued and running writes finish (their pipes stay open
@@ -1092,7 +1095,7 @@ pub fn open_card(app: &mut App, hash: String, anchor: Rect) {
 /// The resting-pointer timer fired: open the card; or the pointer stayed off a card for
 /// CARD_GRACE: close it. True when either did.
 pub fn tick(app: &mut App) -> bool {
-    let mut changed = crate::gitcmds::tick(app) | refs_tick(app);
+    let mut changed = crate::git::actions::tick(app) | refs_tick(app);
     if app.gitui.card.as_ref().and_then(|c| c.left).is_some_and(|t| t.elapsed() >= CARD_GRACE) {
         app.gitui.card = None;
         changed = true;
@@ -1135,10 +1138,10 @@ fn save_layout(app: &App) {
 /// "Add commit" button and scrollbars fall through to the generic handlers.
 pub fn click(app: &mut App, p: Position, double: bool) -> bool {
     if app.gitui.dlg.is_some() {
-        commitdlg::click(app, p, double);
+        commit::click(app, p, double);
         return true;
     }
-    if crate::gitcmds::click(app, p) {
+    if crate::git::actions::click(app, p) {
         return true;
     }
     // A press in the card's text: a selection starts (a double-click: the word).
@@ -1254,7 +1257,7 @@ fn between(st: crate::blocks::BlockStyle) -> u16 {
 
 /// Dragging a sidebar splitter resizes its panes. True while that drag is on.
 pub fn drag(app: &mut App, p: Position) -> bool {
-    if commitdlg::drag(app, p) {
+    if commit::drag(app, p) {
         return true;
     }
     let t = app.gitui.hits.card_text;
@@ -1291,7 +1294,7 @@ pub fn drag(app: &mut App, p: Position) -> bool {
 
 /// Releasing the GRAPH header: a click (no drag) collapses or expands it.
 pub fn release(app: &mut App) -> bool {
-    if commitdlg::release(app) {
+    if commit::release(app) {
         return true;
     }
     if app.gitui.card.as_mut().is_some_and(|c| std::mem::take(&mut c.selecting)) {
@@ -1312,7 +1315,7 @@ pub fn release(app: &mut App) -> bool {
 /// Wheel over GRAPH or TIMELINE (or the dialog). True when handled.
 pub fn wheel(app: &mut App, p: Position, d: isize) -> bool {
     if app.gitui.dlg.is_some() {
-        commitdlg::wheel(app, p, d);
+        commit::wheel(app, p, d);
         return true;
     }
     if let Some(c) = app.gitui.card.as_mut().filter(|_| app.gitui.hits.card.contains(p)) {
@@ -1459,9 +1462,9 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
 /// `PAct::Git` from the app's prompt.
 pub fn run_act(app: &mut App, a: GitAct) {
     match a {
-        GitAct::StageAllCommit { push } => commitdlg::run_commit(app, push, true),
-        GitAct::Run(op) => crate::gitcmds::run_op(app, op),
-        GitAct::SyncAlways => crate::gitcmds::sync_always(app),
+        GitAct::StageAllCommit { push } => commit::run_commit(app, push, true),
+        GitAct::Run(op) => crate::git::actions::run_op(app, op),
+        GitAct::SyncAlways => crate::git::actions::sync_always(app),
         GitAct::QuitWait => {
             app.gitui.quit_when_idle = true;
             app.msg = "Waiting for git to finish, then quitting…".into();
@@ -1951,9 +1954,9 @@ pub fn draw_timeline(app: &mut App, f: &mut Frame, r: Rect) {
 pub fn draw_popups(app: &mut App, f: &mut Frame, area: Rect) {
     draw_card(app, f, area);
     if app.gitui.dlg.is_some() {
-        commitdlg::draw(app, f, area);
+        commit::draw(app, f, area);
     }
-    crate::gitcmds::draw_popups(app, f, area);
+    crate::git::actions::draw_popups(app, f, area);
 }
 
 /// The card's text: who and when, the whole message (wrapped when drawn), the stats; and

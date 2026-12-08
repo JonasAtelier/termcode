@@ -1,7 +1,10 @@
-//! Git for the Source Control view: VS Code's "Staged Changes" / "Changes"
-//! split and the write actions. Every call is argv with `--` before paths.
-//! Nothing under `git` draws: `ops` is the rest of git (history, refs, stash, commit,
-//! remotes, hunks, blame, conflicts), `graph` the History lanes, `trust` repository trust.
+//! Git. `mod.rs` reads status for Source Control (the Staged / Changes
+//! split) and runs the write actions; `ops` does the rest (history, refs,
+//! stash, commit, remotes, hunks, blame, conflicts); `graph` lays out the
+//! History lanes; `trust` decides repository trust. None of these draw.
+//! Their UI: `actions` (runner, Git: commands, pickers), `edit`
+//! (`termcode git-editor`), `pager` (`termcode pager`).
+//! Every git call is argv with `--` before paths.
 
 use crate::parse::StatusEntry;
 use std::collections::HashMap;
@@ -11,8 +14,11 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
+pub mod actions;
+pub mod edit;
 pub mod graph;
 pub mod ops;
+pub mod pager;
 pub mod trust;
 
 const CAP: u64 = 1 << 20;

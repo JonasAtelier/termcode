@@ -163,7 +163,7 @@ impl App {
     }
 
     /// Stage the peek's hunk: the git hunk (index vs the file as git stages it)
-    /// over the same buffer lines, through `gitcmds::stage_hunk`, which refreshes
+    /// over the same buffer lines, through `actions::stage_hunk`, which refreshes
     /// and refetches the gutter base.
     pub(crate) fn stage_peek_hunk(&mut self) -> Result<(), String> {
         let pk = self.peek.clone().ok_or("no change selected")?;

@@ -148,7 +148,7 @@ fn the_status_message_never_runs_into_the_right_items() {
         let mut t = Terminal::new(TestBackend::new(w, 20)).unwrap();
         app.msg = msg.into();
         line = screen(&mut app, &mut t).lines().last().unwrap().to_string();
-        let (r, _) = *app.gitui.hits.cmds.iter().find(|(_, h)| *h == crate::gitcmds::Hit::Branch).unwrap();
+        let (r, _) = *app.gitui.hits.cmds.iter().find(|(_, h)| *h == crate::git::actions::Hit::Branch).unwrap();
         let hit: String = (r.x..r.right()).map(|x| t.backend().buffer()[(x, r.y)].symbol()).collect();
         assert!(hit.contains(&app.branch), "{w}: the branch item and its hit rect: {hit:?} in {line:?}");
         assert!(line.contains("Rust"), "{w}: the language goes last: {line:?}");
@@ -1452,7 +1452,7 @@ fn every_view_and_popup_draws_at_any_size_down_to_one_cell() {
                 draw(&mut app, &format!("side {}", side.idx()));
             }
             app.side = Side::EXPLORER;
-            crate::pager::feed(&mut app, &serde_json::json!({"title": "git log --oneline", "branch": "main", "repo": "anysize", "text": text, "done": true})).unwrap();
+            crate::git::pager::feed(&mut app, &serde_json::json!({"title": "git log --oneline", "branch": "main", "repo": "anysize", "text": text, "done": true})).unwrap();
             draw(&mut app, "the git window");
             app.pager = None;
             app.prefix_armed = true;
@@ -1925,7 +1925,7 @@ fn the_pointer_lights_inactive_tabs_status_items_and_buttons() {
     app.hover = Some(Position::new(active.x + 1, active.y));
     screen(&mut app, &mut t);
     assert_eq!(bg(&t, active), P.tab_active_bg, "the active tab stays as it is");
-    let branch = app.gitui.hits.cmds.iter().find(|(_, h)| matches!(h, crate::gitcmds::Hit::Branch)).unwrap().0;
+    let branch = app.gitui.hits.cmds.iter().find(|(_, h)| matches!(h, crate::git::actions::Hit::Branch)).unwrap().0;
     app.hover = Some(Position::new(branch.x, branch.y));
     screen(&mut app, &mut t);
     assert_eq!(bg(&t, branch), P.status_hover);
@@ -4840,10 +4840,10 @@ fn buttons_badges_and_the_search_field_are_pills() {
     screen(&mut app, &mut t);
     assert_eq!(cell_of(&t, "1 results in 1 files", 0).1, inp.y + 1 + app.settings.spacing.section_gap);
     // The commit dialog's buttons, on the dialog's background.
-    crate::commitdlg::open(&mut app);
+    crate::scm::commit::open(&mut app);
     screen(&mut app, &mut t);
     let btns = app.gitui.dlg.as_ref().unwrap().hits.btns.clone();
-    let (commit, _) = *btns.iter().find(|(_, b)| *b == crate::commitdlg::Btn::Commit).unwrap();
+    let (commit, _) = *btns.iter().find(|(_, b)| *b == crate::scm::commit::Btn::Commit).unwrap();
     let (l, r) = ends(&t, commit);
     assert_eq!((l.symbol(), r.symbol(), l.fg, l.bg), ("\u{e0b6}", "\u{e0b4}", P.button_bg, P.widget_bg), "Commit");
     app.gitui.dlg = None;
@@ -8168,7 +8168,7 @@ fn screenshots() {
     key(&mut app, KeyCode::Down, KeyModifiers::NONE);
     snap(&mut app, &mut t, "settings-layout.png");
     app.settings_dlg = None;
-    crate::commitdlg::open(&mut app);
+    crate::scm::commit::open(&mut app);
     wait_idle(&mut app);
     snap(&mut app, &mut t, "commit.png");
     app.gitui.dlg = None;
@@ -8194,12 +8194,12 @@ fn no_caret_shows_through_a_dialog_unless_the_dialog_takes_typing() {
     t.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
     assert!(!t.backend().cursor_visible(), "Settings over the editor: no caret from behind it");
     app.settings_dlg = None;
-    crate::commitdlg::open(&mut app);
+    crate::scm::commit::open(&mut app);
     wait_idle(&mut app);
-    app.gitui.dlg.as_mut().unwrap().focus = crate::commitdlg::Pane::Unstaged;
+    app.gitui.dlg.as_mut().unwrap().focus = crate::scm::commit::Pane::Unstaged;
     t.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
     assert!(!t.backend().cursor_visible(), "nor over the Commit dialog while its lists have the keys");
-    app.gitui.dlg.as_mut().unwrap().focus = crate::commitdlg::Pane::Message;
+    app.gitui.dlg.as_mut().unwrap().focus = crate::scm::commit::Pane::Message;
     t.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
     assert!(t.backend().cursor_visible(), "the message's caret");
     app.gitui.dlg = None;
@@ -8463,7 +8463,7 @@ fn search_quick_open_a_git_input_and_the_terminals_find_move_their_caret() {
     caret_edit(&mut app);
     assert_eq!(app.quick.as_ref().unwrap().query, "zyaxb", "Quick Open");
     key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
-    crate::gitcmds::run_cmd(&mut app, crate::gitcmds::GitCmd::CreateBranch);
+    crate::git::actions::run_cmd(&mut app, crate::git::actions::GitCmd::CreateBranch);
     caret_edit(&mut app);
     assert_eq!(app.gitui.cmds.picker.as_ref().unwrap().query, "zyaxb", "a git input box (ui.input's, ui.pick's)");
     key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
