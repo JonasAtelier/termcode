@@ -10,8 +10,9 @@ use image::RgbaImage;
 use ratatui::buffer::Cell;
 use ratatui::prelude::*;
 use std::cell::RefCell;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Shape {
     /// A filled run's left or right end (`right`), rounded: `fill` over `under`.
     Cap { right: bool, fill: Color, under: Color },
@@ -31,6 +32,9 @@ pub(crate) enum Shape {
     Frame { sides: u8, line: Color, fill: Color, tee: bool },
     /// A Nerd Font icon in `color`, `size` of the picture's height, centred.
     Icon { glyph: char, color: Color, size: f32 },
+    /// A kit button, whole (`button`): its body rounded in `fill` with room above and
+    /// below, `label` in the terminal's font in `fg`; `held`: pressed, a pixel lower.
+    Button { label: String, fill: Color, fg: Color, held: bool },
 }
 
 struct Ask {
@@ -109,15 +113,106 @@ pub(crate) fn ask_ticks(f: &mut Frame, at: Rect, shape: Shape, under: Vec<Color>
     ASKS.with_borrow_mut(|a| a.push(Ask { at, shape, cells, under, ticks }));
 }
 
-/// The font with the Nerd Font icons (any patched font has them all), once.
+/// The font with the Nerd Font icons (any patched font has them all): the terminal's own
+/// where it is one (one such font in memory, not two: each is ~50 MB parsed), else
+/// fontconfig's, once.
 fn icon_font() -> Option<&'static fontdue::Font> {
     static FONT: std::sync::OnceLock<Option<fontdue::Font>> = std::sync::OnceLock::new();
+    text_font().filter(|f| f.lookup_glyph_index('\u{ea60}') != 0).or_else(|| FONT.get_or_init(fc_icon_font).as_ref())
+}
+
+/// fontconfig's font with the Nerd Font icons.
+fn fc_icon_font() -> Option<fontdue::Font> {
+    let o = std::process::Command::new("fc-match").args(["-f", "%{file}", ":charset=ea60"]).stderr(std::process::Stdio::null()).output().ok()?;
+    let bytes = std::fs::read(String::from_utf8_lossy(&o.stdout).trim()).ok()?;
+    fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).ok()
+}
+
+/// The terminal's text: its font, the size its config sets (tenths of a point; the
+/// terminal's default where it sets none), and how it changes the cells' height from the
+/// font's line (a factor, then pixels: `font::cell_height`).
+type Face = (fontdue::Font, Option<u16>, (f32, f32));
+
+/// The terminal's own `Face`: the family its config sets (as Settings › Fonts reads it), else
+/// fontconfig's monospace one (the minimap's), once.
+// ponytail: read once; a font changed in Settings › Fonts reaches buttons at the next start.
+fn text_face() -> Option<&'static Face> {
+    static FONT: std::sync::OnceLock<Option<Face>> = std::sync::OnceLock::new();
     FONT.get_or_init(|| {
-        let o = std::process::Command::new("fc-match").args(["-f", "%{file}", ":charset=ea60"]).stderr(std::process::Stdio::null()).output().ok()?;
-        let bytes = std::fs::read(String::from_utf8_lossy(&o.stdout).trim()).ok()?;
-        fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).ok()
+        use crate::font;
+        let env = |k: &str| std::env::var(k).ok();
+        let cfg = font::detect(&env).ok().and_then(|t| Some((t, font::configs(t, &env).ok()?)));
+        // No size set: the terminal's default (checked against the cells as a set one is).
+        let (family, size, adj) = cfg.map_or((None, None, None), |(t, c)| (font::font(&c, t), Some(font::size(&c, t).unwrap_or(t.default_size())), font::cell_height(&c, t)));
+        let set = family.and_then(|fam| font::parse_mono(&font::fc_mono(), &font::root()).into_iter().find(|m| m.family.eq_ignore_ascii_case(&fam)));
+        let own = set.and_then(|m| Some((font::read(&m.file, font::FONT_CAP).ok()?, m.index)));
+        let (bytes, index) = own.or_else(|| Some((crate::minimap::font_bytes()?, 0)))?;
+        let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings { collection_index: index, ..Default::default() }).ok()?;
+        Some((font, size, adj.unwrap_or((1.0, 0.0))))
     })
     .as_ref()
+}
+
+fn text_font() -> Option<&'static fontdue::Font> {
+    text_face().map(|f| &f.0)
+}
+
+/// The pixel size of `pt` tenths of a point at 96 dpi, at a scale of 1 or 2: the first that
+/// makes the cells `cw`×`ch` as the terminal makes them from the font's advance and line
+/// (`adv`, `line`: at a pixel of size), each rounded, the line then adjusted (`adj`: a
+/// factor, then pixels). None where neither does (another dpi or scale, a zoom).
+fn own_px(pt: u16, (adv, line): (f32, f32), (cw, ch): (u16, u16), (k, add): (f32, f32)) -> Option<f32> {
+    let makes = |px: f32| (adv * px).round() == f32::from(cw) && ((line * px).round() * k + add).round() == f32::from(ch);
+    [1.0, 2.0].into_iter().map(|s| f32::from(pt) / 10.0 * 96.0 / 72.0 * s).find(|&px| makes(px))
+}
+
+/// The terminal's text size in `face`, in cells `cell` pixels: its configured size where that
+/// makes these cells, else a line the cell's height (its adjustment taken off), a character
+/// no wider than the cell.
+fn text_px((font, pt, (k, add)): &Face, (cw, ch): (u16, u16)) -> f32 {
+    let adv = font.metrics('M', 1.0).advance_width.max(0.1);
+    let line = font.horizontal_line_metrics(1.0).map_or(1.0, |l| l.new_line_size).max(0.1);
+    pt.and_then(|pt| own_px(pt, (adv, line), (cw, ch), (*k, *add))).unwrap_or_else(|| ((f32::from(ch) - add) / k.max(0.1) / line).min(f32::from(cw) / adv))
+}
+
+/// `label` in `font` fits a button `w` cells wide: every character in the font, a cell kept
+/// each side (a character a cell, as the terminal sets them).
+fn fits(font: &fontdue::Font, label: &str, w: u16) -> bool {
+    label.chars().all(|c| font.lookup_glyph_index(c) != 0) && label.width() <= usize::from(w.saturating_sub(2))
+}
+
+/// A button's room above and below in a cell `ch` high whose text's line is `line` high:
+/// half what the cell has beyond the line (adjust-cell-height's), 1 px at least, ch/8 at most.
+fn margin(ch: f32, line: f32) -> f32 {
+    ((ch - line) / 2.0).round().min((ch / 8.0).round()).max(1.0)
+}
+
+/// `margin` for a button's label in the terminal's font, in cells `cell` pixels.
+fn button_margin(cell: (u16, u16)) -> f32 {
+    let ch = f32::from(cell.1);
+    let line = text_face().and_then(|f| f.0.horizontal_line_metrics(text_px(f, cell)));
+    margin(ch, line.map_or(ch, |l| l.new_line_size))
+}
+
+/// A kit button filling `at` (one row) as one picture: `label` in `st`'s colours, `held`
+/// down. None where it stays the kit's cells: no pictures, no font, a colour that is not
+/// RGB, a character the font lacks, a label wider than the button.
+pub(crate) fn button(at: Rect, label: &str, st: Style, held: bool) -> Option<Shape> {
+    cell().filter(|_| at.height == 1)?;
+    let (Some(fill @ Color::Rgb(..)), Some(fg @ Color::Rgb(..))) = (st.bg, st.fg) else { return None };
+    fits(text_font()?, label, at.width).then(|| Shape::Button { label: label.into(), fill, fg, held })
+}
+
+/// `ask` for spans the caller draws later at `at` (a tool button inside a line of text):
+/// the cells they make there, so `place` finds them (and leaves them where they went
+/// elsewhere or were drawn over).
+pub(crate) fn ask_spans(at: Rect, shape: Shape, spans: &[Span<'_>], under: Vec<Color>) {
+    if cell().is_none() || at.is_empty() {
+        return;
+    }
+    let mut b = Buffer::empty(at);
+    Line::from(spans.to_vec()).render(at, &mut b);
+    ASKS.with_borrow_mut(|a| a.push(Ask { at, shape, cells: b.content, under, ticks: Vec::new() }));
 }
 
 /// Whether `c` can go out as a picture: the icon font has it (fc-match finds some font
@@ -272,11 +367,12 @@ pub(crate) fn place(app: &mut App, f: &mut Frame) {
     asks.extend(found(f));
     for a in asks {
         let buf = f.buffer_mut();
-        if !a.at.positions().zip(&a.cells).all(|(p, c)| buf[p] == *c) {
+        // (Spans' cells, `ask_spans`, are not cut to the frame.)
+        if a.at.intersection(buf.area) != a.at || !a.at.positions().zip(&a.cells).all(|(p, c)| buf[p] == *c) {
             continue;
         }
         let (w, h) = (u32::from(a.at.width) * u32::from(cw), u32::from(a.at.height) * u32::from(ch));
-        let make = || paint(a.shape, w, h, (cw, ch));
+        let make = || paint(a.shape.clone(), w, h, (cw, ch));
         let id_seq = match a.shape {
             // A slider moves with every scroll: one picture a scrollbar, swapped.
             // (by its track: two lists can share a column).
@@ -312,8 +408,10 @@ pub(crate) fn place(app: &mut App, f: &mut Frame) {
 /// `shape` in a `w`×`h` picture of cells `cell` pixels, anti-aliased, clear around it.
 pub(crate) fn paint(shape: Shape, w: u32, h: u32, (cw, ch): (u16, u16)) -> RgbaImage {
     if let Shape::Icon { glyph, color, size } = shape {
-        return icon_image(glyph, color, w, h, size);
+        return icon_image(icon_font(), glyph, color, w, h, size);
     }
+    let cell = (cw, ch);
+    let bm = if matches!(shape, Shape::Button { .. }) { button_margin(cell) } else { 0.0 };
     let (cw, ch) = (f32::from(cw), f32::from(ch));
     let mut img = RgbaImage::new(w, h);
     let rgb = |c: Color| match c {
@@ -422,6 +520,12 @@ pub(crate) fn paint(shape: Shape, w: u32, h: u32, (cw, ch): (u16, u16)) -> RgbaI
                     let mix = |i: usize| ((f32::from(l[i]) * (outer - inner) + f32::from(f[i]) * inner) / outer.max(1e-6)).round() as u8;
                     ([mix(0), mix(1), mix(2), 255], outer)
                 }
+                Shape::Button { fill, held, .. } => {
+                    // Room above and below (`margin`); held, the body a pixel lower.
+                    let (m, dy) = (bm, f32::from(u8::from(held)));
+                    let r = ((h as f32 - 2.0 * m) * 0.36).min(cw);
+                    (rgb(fill), rbox(fx, fy, (0.0, m + dy, w as f32, h as f32 - m + dy), r))
+                }
                 Shape::Icon { .. } => unreachable!("drawn by icon_image"),
             };
             if a > 0.0 {
@@ -429,13 +533,48 @@ pub(crate) fn paint(shape: Shape, w: u32, h: u32, (cw, ch): (u16, u16)) -> RgbaI
             }
         }
     }
+    if let (Shape::Button { label, fg, held, .. }, Some(face)) = (&shape, text_face()) {
+        draw_label(&mut img, face, label, *fg, *held, cell);
+    }
     img
 }
 
-/// `glyph` in `color`, as big as fits `size` × `h` high (and `w` wide), centred.
-fn icon_image(glyph: char, color: Color, w: u32, h: u32, size: f32) -> RgbaImage {
+/// `label` in `face` at the terminal's text size (`text_px`) over `img` (a button's body) in
+/// `fg`, set as the terminal sets text: a character a cell (two a wide one), each centred in
+/// its cells; the whole centred to the pixel, on the terminal's baseline (its line's middle
+/// on the picture's); `held`, a pixel lower.
+fn draw_label(img: &mut RgbaImage, face: &Face, label: &str, fg: Color, held: bool, cell: (u16, u16)) {
+    let (font, px, cw) = (&face.0, text_px(face, cell), f32::from(cell.0));
+    let Some(lm) = font.horizontal_line_metrics(px) else { return };
+    let Rgba(r, g, b, _) = opaque(fg);
+    let (w, h) = (img.width(), img.height());
+    let mut pen = ((w as f32 - cw * label.width() as f32) / 2.0).round();
+    let base = ((h as f32 - (lm.ascent - lm.descent)) / 2.0 + lm.ascent).round() as i64 + i64::from(held);
+    for c in label.chars() {
+        let room = cw * c.width().unwrap_or(0) as f32;
+        let (m, cover) = font.rasterize(c, px);
+        let (x0, y0) = ((pen + (room - m.advance_width) / 2.0).round() as i64 + i64::from(m.xmin), base - i64::from(m.ymin) - m.height as i64);
+        for (i, &a) in cover.iter().enumerate().filter(|(_, a)| **a > 0) {
+            let (x, y) = (x0 + (i % m.width) as i64, y0 + (i / m.width) as i64);
+            if !(0..i64::from(w)).contains(&x) || !(0..i64::from(h)).contains(&y) {
+                continue;
+            }
+            // Over the body (a descender past it, over the clear margin: still read whole).
+            let d = img.get_pixel(x as u32, y as u32).0;
+            let (k, da) = (f32::from(a) / 255.0, f32::from(d[3]) / 255.0);
+            let oa = k + da * (1.0 - k);
+            let mix = |s: u8, d: u8| ((f32::from(s) * k + f32::from(d) * da * (1.0 - k)) / oa.max(1e-6)).round() as u8;
+            img.put_pixel(x as u32, y as u32, image::Rgba([mix(r, d[0]), mix(g, d[1]), mix(b, d[2]), (oa * 255.0).round() as u8]));
+        }
+        pen += room;
+    }
+}
+
+/// `glyph` in `font` (`icon_font`) in `color`, as big as fits `size` × `h` high (and `w`
+/// wide), centred.
+fn icon_image(font: Option<&fontdue::Font>, glyph: char, color: Color, w: u32, h: u32, size: f32) -> RgbaImage {
     let mut img = RgbaImage::new(w, h);
-    let Some(font) = icon_font() else { return img };
+    let Some(font) = font else { return img };
     let Color::Rgb(r, g, b) = color else { return img };
     let m = font.metrics(glyph, 100.0);
     let (bw, bh) = ((w as f32 * 0.95).min(size * h as f32), size * h as f32);
@@ -529,7 +668,7 @@ mod tests {
         let pic = |x: u16, y: u16| b[(x, y)].symbol().contains('\u{10EEEE}');
         assert!(pic(0, 0) && pic(7, 0) && pic(0, 1), "the buttons' ends, in pixels");
         assert_eq!(b[(7, 1)].symbol(), "X", "what is in front stays");
-        assert!(!pic(3, 0), "the label stays text");
+        assert_eq!(pic(3, 0), text_font().is_some(), "the label in the picture where the terminal's font is, else text");
         assert_eq!(b[(0, 0)].bg, Color::Rgb(30, 30, 30), "round the end, the surface behind");
         assert!((0..6).any(|y| pic(19, y)) && !(0..6).all(|y| pic(19, y)), "the slider, in pixels, only where it is");
         // Text the kit drew as spans (a badge), and bars written as text: found in the frame.
@@ -551,6 +690,113 @@ mod tests {
         assert!((4..14).all(|x| pic(x, 1)), "a progress bar of 10 cells");
         assert!((6..30).all(|x| pic(x, 2)), "a memory region's bar of 24 cells");
         assert!(!pic(4, 3) && b[(4, 3)].symbol() == "█", "a short run stays text");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    const MONO: &[u8] = include_bytes!("../../assets/fonts/TermcodeMonoDraft-Regular.ttf");
+
+    #[test]
+    fn a_buttons_picture_has_room_above_and_below_its_label_centred_and_pressed_a_pixel_lower() {
+        let font = fontdue::Font::from_bytes(MONO, fontdue::FontSettings::default()).unwrap();
+        let (fill, fg) = (Color::Rgb(0, 120, 212), Color::Rgb(255, 255, 255));
+        let body = |held| paint(Shape::Button { label: String::new(), fill, fg, held }, 72, 16, (8, 16));
+        let row = |i: &RgbaImage, y| (0..72).map(|x| i.get_pixel(x, y)[3]).max().unwrap();
+        let m = button_margin((8, 16)) as u32;
+        let up = body(false);
+        assert!((0..m).chain(16 - m..16).all(|y| row(&up, y) == 0) && row(&up, m) == 255 && row(&up, 15 - m) == 255, "{m} px clear above and below");
+        assert_eq!(*up.get_pixel(36, 8), image::Rgba([0, 120, 212, 255]));
+        assert!(up.get_pixel(0, m)[3] < 128, "its corners rounded");
+        let down = body(true);
+        assert_eq!((row(&down, m), row(&down, 16 - m)), (0, 255), "held: the body a pixel lower");
+        // The room: half what the cell has past the text's line (adjust-cell-height's), 1 px to ch/8.
+        assert_eq!((margin(22.0, 18.48), margin(18.0, 18.48), margin(40.0, 18.48)), (2.0, 1.0, 5.0));
+        // The label: in its colour (the body has no red), centred to the pixel; held, a pixel lower.
+        let face = (font.clone(), None, (1.0, 0.0));
+        let ink = |img: &RgbaImage| {
+            let px: Vec<(u32, u32)> = img.enumerate_pixels().filter(|(_, _, p)| p[0] > 0).map(|(x, y, _)| (x, y)).collect();
+            let (xs, ys) = (px.iter().map(|p| p.0), px.iter().map(|p| p.1));
+            (px.len(), xs.clone().min().unwrap(), xs.max().unwrap(), ys.clone().min().unwrap(), ys.max().unwrap())
+        };
+        let label = |held| {
+            let mut img = body(held);
+            draw_label(&mut img, &face, "Monitor", fg, held, (8, 16));
+            ink(&img)
+        };
+        let (n, x0, x1, y0, y1) = label(false);
+        assert!(n > 40 && (x0 + x1 + 1).abs_diff(72) <= 4, "drawn, centred: {x0}..{x1}");
+        assert!(y0 >= 2 && y1 < 16, "inside the picture: {y0}..{y1}");
+        assert_eq!(label(true), (n, x0, x1, y0 + 1, y1 + 1));
+        // No picture where it would not read: too narrow, a character the font lacks.
+        assert!(fits(&font, "Monitor", 9) && !fits(&font, "Monitor", 8) && !fits(&font, "Mon\u{10FFFD}", 9));
+        // The terminal's own size where its config's makes these cells: JetBrains Mono's advance
+        // and line a pixel of size, 10.5 pt at 96 dpi (14 px), adjust-cell-height 20%: 8x22.
+        let jbm = (0.6, 1.32);
+        assert_eq!(own_px(105, jbm, (8, 22), (1.2, 0.0)), Some(14.0));
+        // Zoomed out a step (Ctrl+-: 9.5 pt, 8x20): 10.5 pt no longer makes these cells.
+        assert_eq!((own_px(105, jbm, (8, 20), (1.2, 0.0)), own_px(95, jbm, (8, 20), (1.2, 0.0)).map(|p| (p * 100.0).round())), (None, Some(1267.0)));
+        assert_eq!((own_px(105, jbm, (8, 18), (1.0, 0.0)), own_px(105, jbm, (17, 37), (1.0, 0.0)), own_px(105, jbm, (8, 20), (1.0, 2.0))), (Some(14.0), Some(28.0), Some(14.0)));
+        // A size whose characters run past their cells (as 14 px JetBrains Mono's 8.4 in 8)...
+        let (a, l) = (font.metrics('M', 1.0).advance_width, font.horizontal_line_metrics(1.0).unwrap().new_line_size);
+        let pt = (80..200).find(|&t| (0.3..0.5).contains(&(a * f32::from(t) / 7.5).fract())).unwrap();
+        let px = f32::from(pt) / 7.5;
+        let (cw, ch) = ((a * px).round() as u16, ((l * px).round() * 1.2).round() as u16);
+        let face = (font.clone(), Some(pt), (1.2, 0.0));
+        assert_eq!(text_px(&face, (cw, ch)), px, "the configured size");
+        assert_eq!(text_px(&face, (cw, ch - 2)), (f32::from(ch - 2) / 1.2 / l).min(f32::from(cw) / a), "zoomed: from the cells, their adjustment taken off");
+        // ...set a character a cell, as the terminal sets them: seven Ms span six cells and one M.
+        let mut img = RgbaImage::new(9 * u32::from(cw), u32::from(ch));
+        draw_label(&mut img, &face, "MMMMMMM", fg, false, (cw, ch));
+        let (_, x0, x1, ..) = ink(&img);
+        let m = font.rasterize('M', px).0;
+        assert_eq!(x1 - x0 + 1, 6 * u32::from(cw) + m.width as u32, "a cell each, not the glyph's advance");
+    }
+
+    #[test]
+    fn a_kit_button_goes_out_whole_from_its_cells_or_its_spans_else_stays_as_it_was() {
+        use crate::ui::kit::{self, Look};
+        let d = std::env::temp_dir().join(format!("termcode-pixels-button-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let mut app = App::new(d.clone(), None);
+        app.media.kitty_for_tests();
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(24, 5)).unwrap();
+        let mut out = None;
+        let under = Color::Rgb(30, 30, 30);
+        SHOTS.set(Some(Vec::new()));
+        t.draw(|f| {
+            begin(Some((8, 16)));
+            crate::ui::fill(f, f.area(), under);
+            kit::button(f, Rect::new(0, 0, 10, 1), "Off", Look::Off, under, false);
+            // As an extension's row draws its tool button (ext/process.rs): spans in a paragraph.
+            let r = Rect::new(2, 1, kit::tool_w("Monitor"), 1);
+            let mut spans = vec![Span::raw("ab")];
+            spans.extend(kit::button_spans("Monitor", Look::Primary, r, under));
+            f.render_widget(ratatui::widgets::Paragraph::new(Line::from(spans)).style(Style::new().fg(Color::Rgb(200, 200, 200)).bg(under)), Rect::new(0, 1, 24, 1));
+            // Cut short at the row's end; drawn over after.
+            let cut = Rect::new(20, 2, 4, 1);
+            f.render_widget(Line::from(kit::button_spans("Monitor", Look::Danger, cut, under)), cut);
+            let over = Rect::new(0, 3, kit::tool_w("Monitor"), 1);
+            f.render_widget(Line::from(kit::button_spans("Monitor", Look::Primary, over, under)), over);
+            f.buffer_mut()[(4, 3)].set_symbol("X");
+            // The keyboard's choice.
+            kit::button(f, Rect::new(0, 4, 10, 1), "Lit", Look::Primary, under, true);
+            place(&mut app, f);
+            out = Some(f.buffer_mut().clone());
+        })
+        .unwrap();
+        let shots = SHOTS.take().unwrap();
+        let b = out.unwrap();
+        let pic = |x: u16, y: u16| b[(x, y)].symbol().contains('\u{10EEEE}');
+        if text_font().is_some() {
+            assert!((0..10).all(|x| pic(x, 0)), "a greyed button, whole");
+            assert!((2..11).all(|x| pic(x, 1)) && !pic(1, 1) && !pic(11, 1), "a tool button in a line of text, whole");
+            let lit = &shots.iter().find(|s| s.0 == Rect::new(0, 4, 10, 1)).unwrap().1;
+            let Rgba(r, g, b, _) = opaque(crate::theme::P.button_hover);
+            assert_eq!(*lit.get_pixel(4, 8), image::Rgba([r, g, b, 255]), "the keyboard's choice, lit");
+        } else {
+            assert!(!pic(4, 0) && !pic(5, 1), "no font: the label stays text");
+        }
+        assert!(pic(20, 2) && b[(21, 2)].symbol() == "M", "cut short: its cap only, its label text");
+        assert!(pic(0, 3) && pic(8, 3) && b[(4, 3)].symbol() == "X" && b[(3, 3)].symbol() == "n", "drawn over: its caps only");
         std::fs::remove_dir_all(&d).unwrap();
     }
 
@@ -677,9 +923,24 @@ mod tests {
             assert_eq!(b[(0, 0)].symbol(), glyph);
         } else {
             assert!(pic(0) && pic(1), "the icon's two cells, in pixels");
-            let img = icon_image(glyph.chars().next().unwrap(), Color::Rgb(200, 200, 200), 16, 16, 0.9);
+            let img = icon_image(icon_font(), glyph.chars().next().unwrap(), Color::Rgb(200, 200, 200), 16, 16, 0.9);
             let rows: Vec<u32> = (0..16).filter(|&y| (0..16).any(|x| img.get_pixel(x, y)[3] > 0)).collect();
             assert!(rows.len() >= 12, "as tall as asked: {rows:?}");
+            // From the terminal's own Nerd Font (a Mono one's icons are smaller in its cells),
+            // the same size as from fontconfig's.
+            let ink = |font, c| {
+                let img = icon_image(font, c, Color::Rgb(200, 200, 200), 32, 32, 0.9);
+                let on: Vec<(u32, u32)> = img.enumerate_pixels().filter(|p| p.2[3] > 0).map(|p| (p.0, p.1)).collect();
+                let span = |v: Vec<u32>| v.iter().max().unwrap() - v.iter().min().unwrap();
+                (span(on.iter().map(|p| p.0).collect()), span(on.iter().map(|p| p.1).collect()))
+            };
+            let fc = fc_icon_font();
+            for c in [glyph.chars().next().unwrap(), '\u{ea60}', '\u{e5ff}', '\u{f07b}', '\u{f013}'] {
+                if let Some(fc) = fc.as_ref().filter(|f| f.lookup_glyph_index(c) != 0 && has_icon(c)) {
+                    let (a, b) = (ink(icon_font(), c), ink(Some(fc), c));
+                    assert!(a.0.abs_diff(b.0) <= 1 && a.1.abs_diff(b.1) <= 1, "{c:?}: {a:?} against {b:?}");
+                }
+            }
         }
         std::fs::remove_dir_all(&d).unwrap();
     }

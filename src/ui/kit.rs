@@ -114,11 +114,17 @@ pub(crate) fn tool_w(label: &str) -> u16 {
 /// A tool button inside a line of text (an extension's row, a tooltip): its spans on
 /// `under`, `r` where they land (`tool_w` wide). Lit and noted as `button`.
 pub(crate) fn button_spans(label: &str, look: Look, r: Rect, under: Color) -> Vec<Span<'static>> {
-    let st = style(look, look != Look::Off && hot(r), look != Look::Off && held(r));
+    let down = look != Look::Off && held(r);
+    let st = style(look, look != Look::Off && hot(r), down);
     if look != Look::Off {
         note(r);
     }
-    pill(label.to_string(), st, under)
+    let spans = pill(label.to_string(), st, under);
+    // Where pictures show and the spans land whole at `r`: one picture, as `button`'s.
+    if let Some(s) = super::pixels::button(r, label, st, down).filter(|_| r.width == tool_w(label)) {
+        super::pixels::ask_spans(r, s, &spans, vec![under; usize::from(r.width)]);
+    }
+    spans
 }
 
 /// A button filling `r`: its label centred, lit under the pointer or while `lit` (the
@@ -129,13 +135,18 @@ pub(crate) fn button(f: &mut Frame, r: Rect, label: &str, look: Look, under: Col
     if r.is_empty() {
         return;
     }
-    let st = style(look, look != Look::Off && (lit || hot(r)), look != Look::Off && held(r));
+    let down = look != Look::Off && held(r);
+    let st = style(look, look != Look::Off && (lit || hot(r)), down);
     let bg = st.bg.unwrap_or(P.button_bg);
     fill(f, r, bg);
     let t = fit(label, r.width.saturating_sub(2) as usize);
     let x = r.x + r.width.saturating_sub(t.width() as u16) / 2;
-    f.render_widget(Span::styled(t, st), Rect::new(x, r.y, r.right() - x, 1));
+    f.render_widget(Span::styled(t.clone(), st), Rect::new(x, r.y, r.right() - x, 1));
     round_ends(f, r, bg, under);
+    // Where pictures show: the whole button one picture, its label in the terminal's font.
+    if let Some(s) = super::pixels::button(r, &t, st, down) {
+        super::pixels::ask(f, r, s, vec![under; usize::from(r.width)]);
+    }
     if look != Look::Off {
         note(r);
     }

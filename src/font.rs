@@ -856,6 +856,38 @@ pub(crate) fn size(cfgs: &[(PathBuf, String)], term: Term) -> Option<u16> {
     line_of(&texts, term.size_key(), false).and_then(|(_, _, v)| tenths(v))
 }
 
+/// How `cfgs` (a terminal's configs, in its order) change its cells' height from the font's
+/// line (Ghostty's `adjust-cell-height`, kitty's `modify_font cell_height`): a factor, then
+/// pixels. None where they do not, or not readably.
+pub(crate) fn cell_height(cfgs: &[(PathBuf, String)], term: Term) -> Option<(f32, f32)> {
+    let texts: Vec<&str> = cfgs.iter().map(|c| c.1.as_str()).collect();
+    let v = match term {
+        Term::Ghostty => line_of(&texts, "adjust-cell-height", false).map(|(_, _, v)| v),
+        Term::Kitty => texts.iter().flat_map(|t| t.lines()).filter_map(|l| value(l, "modify_font")?.strip_prefix("cell_height ")).next_back(),
+    };
+    cell_adj(term, v?)
+}
+
+/// A cell height adjustment as `term`'s config writes it: Ghostty's `20%` (20% more) or `2`
+/// (2 px more); kitty's `110%` (of the height), `2px`, or `2` and `2pt` (points, at 96 dpi).
+// ponytail: kitty's forms from its docs as remembered, not tried (no kitty here); one read
+// wrong only makes buttons' labels take their size from the cells instead.
+fn cell_adj(term: Term, v: &str) -> Option<(f32, f32)> {
+    let num = |s: &str| s.trim().parse::<f32>().ok().filter(|n| n.is_finite());
+    let v = v.trim();
+    if let Some(p) = v.strip_suffix('%') {
+        return Some(((if term == Term::Ghostty { 100.0 } else { 0.0 } + num(p)?) / 100.0, 0.0));
+    }
+    match term {
+        // Whole pixels only, as Ghostty reads it (it refuses "2.5").
+        Term::Ghostty => Some((1.0, v.parse::<i32>().ok()? as f32)),
+        Term::Kitty => match v.strip_suffix("px") {
+            Some(px) => Some((1.0, num(px)?)),
+            None => Some((1.0, num(v.strip_suffix("pt").unwrap_or(v))? * 96.0 / 72.0)),
+        },
+    }
+}
+
 /// What `changes` changes: each file (by its index in the configs) with its new text, and
 /// each line with its file, the line it replaces (none: added at the end) and itself.
 pub(crate) type Changes = (Vec<(usize, String)>, Vec<(usize, Option<String>, String)>);
@@ -1064,6 +1096,19 @@ mod tests {
     /// `edit` as `set` makes it for the font alone: `text` with its font line set to `family`.
     fn edit(text: &str, term: Term, family: &str) -> (String, Option<String>) {
         put(text, font_line(&[text], term).map(|l| l.1), &term.line(family))
+    }
+
+    #[test]
+    fn a_cell_heights_adjustment_reads_as_each_terminal_writes_it() {
+        let cfg = |t: &str| vec![(PathBuf::from("c"), t.to_string())];
+        let g = cfg("font-size = 10.5\nadjust-cell-height = 10%\nadjust-cell-height = 20%\n");
+        assert_eq!(cell_height(&g, Term::Ghostty), Some((1.2, 0.0)), "the last one");
+        assert_eq!(cell_height(&cfg("adjust-cell-height = 2\nadjust-cell-height =\n"), Term::Ghostty), None, "an empty one resets it");
+        assert_eq!((cell_adj(Term::Ghostty, "-3"), cell_adj(Term::Ghostty, "2.5")), (Some((1.0, -3.0)), None), "whole pixels, as Ghostty takes them");
+        let k = cfg("modify_font underline_position 2\nmodify_font cell_height 110%\n");
+        assert_eq!(cell_height(&k, Term::Kitty), Some((1.1, 0.0)), "of the height, the cell_height one");
+        assert_eq!([cell_adj(Term::Kitty, "2px"), cell_adj(Term::Kitty, "3pt"), cell_adj(Term::Kitty, "3")], [Some((1.0, 2.0)), Some((1.0, 4.0)), Some((1.0, 4.0))]);
+        assert_eq!([cell_height(&cfg("font-size = 12\n"), Term::Ghostty), cell_adj(Term::Ghostty, "x%")], [None, None]);
     }
 
     #[test]

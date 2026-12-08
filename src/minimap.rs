@@ -305,7 +305,7 @@ pub fn glyphs(scale: u8) -> Option<&'static Glyphs> {
 }
 
 /// The monospace font fontconfig picks (else the common ones; macOS has no fontconfig).
-fn font_bytes() -> Option<Vec<u8>> {
+pub(crate) fn font_bytes() -> Option<Vec<u8>> {
     let picked = std::process::Command::new("fc-match").args(["-f", "%{file}", "monospace"]).stderr(std::process::Stdio::null()).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     picked
         .into_iter()

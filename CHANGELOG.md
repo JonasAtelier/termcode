@@ -6,6 +6,15 @@ Versions follow [Semantic Versioning](https://semver.org): before 1.0, a new MIN
 version (0.2.0) adds features or changes settings or keys, and a new PATCH version
 (0.1.1) only fixes bugs.
 
+## [Unreleased]
+
+### Changed
+
+- In Ghostty and kitty a button is one picture: a rounded body with a little room above
+  and below (buttons in rows one under another no longer touch), its label in your
+  terminal's own font; pressed, it sinks a pixel. An extension's tool buttons (Serial's
+  Monitor) too. In other terminals buttons look as before.
+
 ## [2.0.0] - 2026-12-02
 
 ### Added
