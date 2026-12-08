@@ -155,7 +155,7 @@ pub(super) fn ready(app: &mut App, f: &mut Frame, area: Rect, focused: bool) {
     let pic = Rect::new(area.x, area.y, 4.min(area.width), 2.min(area.height));
     let drew = match (&app.gh.avatar, crate::theme::ascii()) {
         (Some((login, img)), false) if *login == d.login => {
-            let g = app.gh.graphics.get_or_insert_with(crate::settingsgraphics::Graphics::new);
+            let g = app.gh.graphics.get_or_insert_with(crate::ui::graphics::Graphics::new);
             g.picture(f, pic, img, P.sidebar_bg, P.icon_fg)
         }
         _ => false,
@@ -408,14 +408,14 @@ pub(super) fn activity(app: &mut App, f: &mut Frame, r: Rect, d: &Data) -> Rect 
 
 /// Pixels for the graphs (Kitty graphics, not ASCII): a cell's size; None for text.
 pub(super) fn pixels(app: &mut App) -> Option<(u16, u16)> {
-    let g = app.gh.graphics.get_or_insert_with(crate::settingsgraphics::Graphics::new);
+    let g = app.gh.graphics.get_or_insert_with(crate::ui::graphics::Graphics::new);
     (g.pixel_controls() && !crate::theme::ascii()).then(|| g.cell())
 }
 
 /// The graph as pixels: each day a square (rounded off at its corners) `pitch` px apart at
 /// its (column, row), a gap round it, on `bg`.
 pub fn grid_image(w: u32, h: u32, pitch: u32, days: &[(u32, u32, Color)], bg: Color) -> RgbaImage {
-    use crate::settingsgraphics::pixel;
+    use crate::ui::graphics::pixel;
     let gap = (pitch / 5).max(1);
     let side = pitch.saturating_sub(gap).max(1);
     let mut img = RgbaImage::from_pixel(w, h, pixel(bg));

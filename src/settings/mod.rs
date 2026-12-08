@@ -9,6 +9,9 @@ use serde_json::{Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub mod dialog;
+pub mod fonts;
+
 /// The id the embedded cpptools theme has in VS Code.
 pub const EMBEDDED_ID: &str = "Visual Studio Dark - C++";
 
@@ -918,13 +921,13 @@ fn token_rules(cust: Option<&Value>, names: &[String]) -> Vec<Value> {
     out
 }
 
-/// Creates the settings file from the commented template (`settingsui::template`) when it
+/// Creates the settings file from the commented template (`dialog::template`) when it
 /// is missing: a new user starts with every option listed, each at its default.
 pub fn create(path: &Path) -> std::io::Result<()> {
     use std::io::Write;
     fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
     match fs::OpenOptions::new().write(true).create_new(true).open(path) {
-        Ok(mut f) => f.write_all(crate::settingsui::template().as_bytes()),
+        Ok(mut f) => f.write_all(crate::settings::dialog::template().as_bytes()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
         Err(e) => Err(e),
     }

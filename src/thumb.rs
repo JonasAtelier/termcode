@@ -75,7 +75,7 @@ pub fn card(app: &mut App, f: &mut Frame, path: &Path, anchor: Rect, beside: boo
         let buf = f.buffer_mut();
         for y in 0..pic.height {
             for x in 0..pic.width {
-                let (sym, fg) = crate::settingsgraphics::placeholder(id, y, x);
+                let (sym, fg) = crate::ui::graphics::placeholder(id, y, x);
                 buf[(pic.x + x, pic.y + y)].set_symbol(&sym).set_fg(fg);
             }
         }
@@ -84,7 +84,7 @@ pub fn card(app: &mut App, f: &mut Frame, path: &Path, anchor: Rect, beside: boo
             let sym = format!("{seq}{}", c.symbol());
             c.set_symbol(&sym);
         }
-        crate::settingsgraphics::mark_drawn(pic);
+        crate::ui::graphics::mark_drawn(pic);
     } else if let Some(lines) = crate::mdpreview::half_blocks(path, cols, rows) {
         f.render_widget(Paragraph::new(lines), pic);
     }

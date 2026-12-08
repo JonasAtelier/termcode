@@ -1491,7 +1491,7 @@ pub struct App {
     pub upgrade: Upgrade,
     pub ui: Hits,
     pub settings: Settings,
-    pub settings_dlg: Option<crate::settingsui::Dialog>,
+    pub settings_dlg: Option<crate::settings::dialog::Dialog>,
     /// settings.json; None in tests unless set.
     pub settings_file: Option<PathBuf>,
     /// mtimes of settings.json (and VS Code's, when followed) at the last load.
@@ -2519,7 +2519,7 @@ impl App {
             }
             Cmd::Fold | Cmd::Unfold | Cmd::FoldAll | Cmd::UnfoldAll => self.fold_command(c, None),
             Cmd::OpenSettings => self.open_settings(),
-            Cmd::SettingsPanel => crate::settingsui::open(self),
+            Cmd::SettingsPanel => crate::settings::dialog::open(self),
             Cmd::ToggleRainbow => {
                 self.rainbow_on = !self.rainbow_on;
                 self.msg = format!("indent rainbow {}", on_off(self.rainbow_on));
@@ -2600,7 +2600,7 @@ impl App {
             }
             Cmd::RefreshSettings => {
                 let path = crate::settings::path();
-                match crate::settingsui::refresh(&path) {
+                match crate::settings::dialog::refresh(&path) {
                     Ok(backup) => {
                         self.settings_stamp = None;
                         self.check_settings();

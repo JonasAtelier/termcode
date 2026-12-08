@@ -7,7 +7,7 @@
 //! the file's bytes as a hexdump instead, a PDF also as its text (pdftotext). An STL file
 //! is a 3D model (stl.rs), drawn shaded off the UI thread: the arrows and a drag turn it,
 //! the wheel zooms. Pictures go out by the Kitty graphics protocol where the terminal has
-//! it, as half-blocks elsewhere (settingsgraphics).
+//! it, as half-blocks elsewhere (ui::graphics).
 
 use crate::panel::{App, Doc, Drag, Focus, ScrollTarget};
 use crate::symbols::Symbol;
@@ -207,7 +207,7 @@ struct View {
 
 pub struct State {
     views: HashMap<String, View>,
-    gfx: Option<crate::settingsgraphics::Graphics>,
+    gfx: Option<crate::ui::graphics::Graphics>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     hits: Vec<(Rect, Hit)>,
@@ -244,13 +244,13 @@ impl State {
     /// A Kitty terminal with 8×16 px cells, for tests.
     #[cfg(test)]
     pub fn kitty_for_tests(&mut self) {
-        self.gfx = Some(crate::settingsgraphics::Graphics::kitty());
+        self.gfx = Some(crate::ui::graphics::Graphics::kitty());
     }
 
     /// A Kitty terminal with `cell`-px cells (Ghostty's 8×22), for tests.
     #[cfg(test)]
     pub fn kitty_cells_for_tests(&mut self, cell: (u16, u16)) {
-        let mut g = crate::settingsgraphics::Graphics::kitty();
+        let mut g = crate::ui::graphics::Graphics::kitty();
         g.set_cell_for_tests(cell);
         self.gfx = Some(g);
     }
@@ -840,7 +840,7 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
     // A PDF keeps the last column for its scrollbar.
     let sb_w = u16::from(kind == Kind::Pdf);
     let area = Rect::new(body.x, body.y + 1, body.width - sb_w, body.height - 1);
-    let gfx = app.media.gfx.get_or_insert_with(crate::settingsgraphics::Graphics::new);
+    let gfx = app.media.gfx.get_or_insert_with(crate::ui::graphics::Graphics::new);
     gfx.refresh_size();
     let cell = gfx.cell();
     let (pw, ph) = (u32::from(area.width) * u32::from(cell.0), u32::from(area.height) * u32::from(cell.1));
@@ -931,7 +931,7 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
     }
     let room = x.saturating_sub(bar.x + 1) as usize;
     f.render_widget(Line::from(Span::styled(format!(" {}", fit(&what, room)), Style::new().fg(P.widget_fg))), Rect::new(bar.x, bar.y, (room + 1) as u16, 1));
-    let bg = crate::settingsgraphics::pixel(P.editor_bg);
+    let bg = crate::ui::graphics::pixel(P.editor_bg);
     let slot = 10 + g % 4;
     match (kind, units, sizes) {
         (Kind::Image, Some(u), _) => {
@@ -949,7 +949,7 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
             let v = app.media.views.get(key).expect("started");
             if let Some(sel) = v.sel {
                 let (a, b) = ordered(sel);
-                let tint = crate::settingsgraphics::pixel(P.focus_border);
+                let tint = crate::ui::graphics::pixel(P.focus_border);
                 for p in a.0..=b.0 {
                     let words = v.words.get(&p).and_then(|w| w.as_ref().ok()).map_or(&[][..], Vec::as_slice);
                     let (lo, hi) = (if p == a.0 { a.1 } else { 0 }, if p == b.0 { b.1 } else { usize::MAX });
@@ -1097,7 +1097,7 @@ fn draw_tiles(app: &mut App, f: &mut Frame, area: Rect, (key, path): (&str, &Pat
                 continue;
             }
             let Some(&(id, _)) = v.tiles.get(&(dx / tw, dy / th)) else { continue };
-            let (sym, fg) = crate::settingsgraphics::placeholder(id, ((dy % th) / ch) as u16, ((dx % tw) / cw) as u16);
+            let (sym, fg) = crate::ui::graphics::placeholder(id, ((dy % th) / ch) as u16, ((dx % tw) / cw) as u16);
             buf[(area.x + x, area.y + y)].set_symbol(&sym).set_fg(fg);
         }
     }
@@ -1107,13 +1107,13 @@ fn draw_tiles(app: &mut App, f: &mut Frame, area: Rect, (key, path): (&str, &Pat
         let sym = format!("{seq}{}", c.symbol());
         c.set_symbol(&sym);
     }
-    crate::settingsgraphics::mark_drawn(area);
+    crate::ui::graphics::mark_drawn(area);
 }
 
 /// A cell's size in pixels where pictures go to the terminal as Kitty images; None
 /// elsewhere (their stand-ins are drawn in cells).
 pub fn pixel_cell(app: &mut App) -> Option<(u16, u16)> {
-    let gfx = app.media.gfx.get_or_insert_with(crate::settingsgraphics::Graphics::new);
+    let gfx = app.media.gfx.get_or_insert_with(crate::ui::graphics::Graphics::new);
     gfx.refresh_size();
     gfx.tiles().then(|| gfx.cell())
 }
@@ -1138,7 +1138,7 @@ pub fn show_pixels(app: &mut App, f: &mut Frame, slot: &str, area: Rect, img: &R
     let buf = f.buffer_mut();
     for y in 0..area.height {
         for x in 0..area.width {
-            let (sym, fg) = crate::settingsgraphics::placeholder(id, y, x);
+            let (sym, fg) = crate::ui::graphics::placeholder(id, y, x);
             buf[(area.x + x, area.y + y)].set_symbol(&sym).set_fg(fg).set_bg(row_bg(y));
         }
     }
@@ -1147,12 +1147,12 @@ pub fn show_pixels(app: &mut App, f: &mut Frame, slot: &str, area: Rect, img: &R
         let sym = format!("{seq}{}", c.symbol());
         c.set_symbol(&sym);
     }
-    crate::settingsgraphics::mark_drawn(area);
+    crate::ui::graphics::mark_drawn(area);
 }
 
 /// A cell's size in pixels (pictures are sized by it).
 pub fn cell(app: &mut App) -> (u16, u16) {
-    let gfx = app.media.gfx.get_or_insert_with(crate::settingsgraphics::Graphics::new);
+    let gfx = app.media.gfx.get_or_insert_with(crate::ui::graphics::Graphics::new);
     gfx.refresh_size();
     gfx.cell()
 }
@@ -1207,7 +1207,7 @@ pub fn flush(app: &mut App, f: &mut Frame) {
     let c = &mut f.buffer_mut()[(area.x, area.y)];
     let sym = format!("{seq}{}", c.symbol());
     c.set_symbol(&sym);
-    crate::settingsgraphics::mark_drawn(Rect::new(area.x, area.y, 1, 1));
+    crate::ui::graphics::mark_drawn(Rect::new(area.x, area.y, 1, 1));
 }
 
 /// `make(w, h)` drawn into `area` (a graphics slot), remade only when `key` changes.
@@ -1441,7 +1441,7 @@ fn match_words(t: &FindText, (a, e): (crate::editor::Pos, crate::editor::Pos)) -
 fn find_hits(app: &App, g: usize, key: &str) -> Vec<Lit> {
     let (Some(f), Some(v)) = (app.find.as_ref(), app.media.views.get(key)) else { return Vec::new() };
     let Some(t) = v.find.as_ref().filter(|t| g == app.ag && f.of() == (key, t.ver)) else { return Vec::new() };
-    let (cur, other) = (crate::settingsgraphics::pixel(P.find_match), crate::settingsgraphics::pixel(P.find_other));
+    let (cur, other) = (crate::ui::graphics::pixel(P.find_match), crate::ui::graphics::pixel(P.find_other));
     let mut out = Vec::new();
     for (n, m) in f.matches.iter().enumerate() {
         let tint = if f.cur == Some(n) { cur } else { other };
@@ -1831,7 +1831,7 @@ mod app_tests {
         screen(&mut app, &mut t);
         let geo = app.media.views[key].geo.unwrap();
         let cell = |t: &Terminal<TestBackend>, x: u16, y: u16| t.backend().buffer()[(x, y)].bg;
-        let bg = crate::settingsgraphics::pixel(P.editor_bg);
+        let bg = crate::ui::graphics::pixel(P.editor_bg);
         let corner = cell(&t, geo.area.x, geo.area.bottom() - 1);
         assert_eq!(corner, ratatui::style::Color::Rgb(bg[0], bg[1], bg[2]), "the background in the corner");
         assert_ne!(cell(&t, geo.area.x + geo.area.width / 2, geo.area.y + geo.area.height / 2), corner, "the model in the middle");
@@ -1982,7 +1982,7 @@ mod app_tests {
         let dir = std::env::temp_dir().join(format!("termcode-media-tiles-{}", std::process::id()));
         let tools = fake_pdf(&dir);
         let mut app = App::new(dir.clone(), None);
-        (app.media.tools, app.media.gfx) = (Some(tools), Some(crate::settingsgraphics::Graphics::kitty()));
+        (app.media.tools, app.media.gfx) = (Some(tools), Some(crate::ui::graphics::Graphics::kitty()));
         let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
         app.open_file(0, "doc.pdf", false);
         (app.focus, app.side_visible) = (Focus::Editor, false);

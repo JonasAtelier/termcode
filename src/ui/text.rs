@@ -491,7 +491,7 @@ pub(super) fn draw_minimap(f: &mut Frame, b: &mut Buffer, v: &View, r: Rect, cfg
 /// so the picture is sent again only as the code or the minimap's stretch changes.
 /// `(cw, ch)`: a cell's pixels.
 pub(super) fn minimap_pixels(b: &mut Buffer, v: &View, r: Rect, cfg: &minimap::Cfg, d: &Deco, slider: Option<Rgba>, (cw, ch): (u16, u16)) -> (Mini, image::RgbaImage, Option<(u16, u16, Color)>) {
-    use crate::settingsgraphics::pixel;
+    use crate::ui::graphics::pixel;
     let n = v.row_of(b.lines.len().saturating_sub(1)) + 1;
     let scroll = v.row_of(v.scroll);
     let view = r.height as usize;

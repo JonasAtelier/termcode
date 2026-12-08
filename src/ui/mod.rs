@@ -47,6 +47,7 @@ mod visual_tests {
 }
 
 mod diffs;
+pub(crate) mod graphics;
 pub(crate) mod kit;
 pub(crate) mod pixels;
 pub(crate) mod panels;
@@ -225,7 +226,7 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     pixels::place(app, f);
     crate::media::flush(app, f);
     app.ui.btns = kit::end();
-    scrub(f.buffer_mut(), &crate::settingsgraphics::take_drawn());
+    scrub(f.buffer_mut(), &crate::ui::graphics::take_drawn());
     // A terminal without 24-bit colour gets the nearest it has (`colors`).
     crate::colors::fit(f.buffer_mut());
 }
@@ -295,7 +296,7 @@ fn draw_frame(app: &mut App, f: &mut Frame) {
     let area = f.area();
     f.render_widget(Block::new().style(Style::new().bg(P.editor_bg).fg(P.editor_fg)), area);
     if area.height < 5 || area.width < 30 {
-        crate::settingsui::draw(app, f);
+        crate::settings::dialog::draw(app, f);
         return;
     }
     // This frame's share of first-time highlighting (a far jump catches up over frames).
@@ -419,7 +420,7 @@ fn draw_frame(app: &mut App, f: &mut Frame) {
     if app.prompt.is_some() {
         prompt(app, f, area, lay);
     }
-    crate::settingsui::draw(app, f);
+    crate::settings::dialog::draw(app, f);
     crate::git::pager::draw(app, f);
 }
 

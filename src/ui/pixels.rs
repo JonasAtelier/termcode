@@ -397,11 +397,11 @@ pub(crate) fn place(app: &mut App, f: &mut Frame) {
         let Some((id, seq)) = id_seq else { continue };
         let buf = f.buffer_mut();
         for (i, p) in a.at.positions().enumerate() {
-            let (sym, fg) = crate::settingsgraphics::placeholder(id, p.y - a.at.y, p.x - a.at.x);
+            let (sym, fg) = crate::ui::graphics::placeholder(id, p.y - a.at.y, p.x - a.at.x);
             let sym = if i == 0 { format!("{seq}{sym}") } else { sym };
             buf[p].set_symbol(&sym).set_fg(fg).set_bg(a.under.get(i).copied().unwrap_or(Color::Reset));
         }
-        crate::settingsgraphics::mark_drawn(a.at);
+        crate::ui::graphics::mark_drawn(a.at);
     }
 }
 

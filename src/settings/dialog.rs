@@ -4,7 +4,7 @@ use crate::ui::kit::Look;
 use crate::panel::{App, Doc, Drag};
 use crate::parse::Chord;
 use crate::settings::{self, Settings};
-use crate::settingsfont::FontPage;
+use crate::settings::fonts::FontPage;
 use crate::theme::{icons, Rgba, P};
 use crate::ui::{fill, popup_block};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -16,7 +16,7 @@ use unicode_width::UnicodeWidthStr;
 const CATEGORIES: &[&str] =
     &["Appearance", "Layout", "Editor", "Minimap", "Indent Rainbow", "Files & Session", "Source Control", "Keys", "API", "Assist Key", "Fonts"];
 
-/// The terminal's font: a page of its own (settingsfont.rs), not settings.json's.
+/// The terminal's font: a page of its own (settings/fonts.rs), not settings.json's.
 const FONTS: usize = 10;
 
 #[derive(Clone, Copy)]
@@ -415,7 +415,7 @@ pub struct Dialog {
     quit_after: bool,
     note: String,
     hits: Hits,
-    graphics: crate::settingsgraphics::Graphics,
+    graphics: crate::ui::graphics::Graphics,
     palette: Option<(Map<String, Value>, Result<crate::theme::Pal, String>)>,
     /// The search box's text: the list shows the settings it finds in every category.
     query: String,
@@ -471,7 +471,7 @@ pub fn open(app: &mut App) {
                 quit_after: false,
                 note: START_NOTE.into(),
                 hits: Hits::default(),
-                graphics: crate::settingsgraphics::Graphics::new(),
+                graphics: crate::ui::graphics::Graphics::new(),
                 palette: None,
                 query: String::new(),
                 query_back: 0,

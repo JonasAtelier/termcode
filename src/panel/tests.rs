@@ -1458,7 +1458,7 @@ fn every_view_and_popup_draws_at_any_size_down_to_one_cell() {
             app.prefix_armed = true;
             draw(&mut app, "the prefix popup");
             app.prefix_armed = false;
-            crate::settingsui::open(&mut app);
+            crate::settings::dialog::open(&mut app);
             draw(&mut app, "settings");
             app.settings_dlg = None;
         }
@@ -8163,7 +8163,7 @@ fn screenshots() {
     app.media.kitty_cells_for_tests((10, 22));
     let mut t = Terminal::new(TestBackend::new(120, 36)).unwrap();
     wait_idle(&mut app);
-    crate::settingsui::open(&mut app);
+    crate::settings::dialog::open(&mut app);
     snap(&mut app, &mut t, "settings.png");
     key(&mut app, KeyCode::Down, KeyModifiers::NONE);
     snap(&mut app, &mut t, "settings-layout.png");
@@ -8190,7 +8190,7 @@ fn no_caret_shows_through_a_dialog_unless_the_dialog_takes_typing() {
     app.focus = Focus::Editor;
     t.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
     assert!(t.backend().cursor_visible(), "the editor's caret");
-    crate::settingsui::open(&mut app);
+    crate::settings::dialog::open(&mut app);
     t.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
     assert!(!t.backend().cursor_visible(), "Settings over the editor: no caret from behind it");
     app.settings_dlg = None;

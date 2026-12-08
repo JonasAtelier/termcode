@@ -5,7 +5,7 @@
 //! Nothing here prints or signals.
 
 use crate::font::{self, Mono, Term};
-use crate::settingsgraphics::{pixel, Graphics};
+use crate::ui::graphics::{pixel, Graphics};
 use crate::theme::{icons, P};
 use crate::ui::kit::{self, Look};
 use crate::ui::{fill, fit, popup_block};
@@ -34,7 +34,7 @@ const SAMPLE: [&str; 4] = [
     "0123456789 !@#$%^&*_+-=~ ;:,.? 'single' `tick`",
 ];
 
-/// The preview's graphics slot (settingsgraphics.rs).
+/// The preview's graphics slot (ui/graphics.rs).
 const SLOT: usize = 14;
 
 /// What the page reads its environment through (the terminal, its config's folder).
@@ -849,7 +849,7 @@ mod tests {
     use ratatui::backend::TestBackend;
     use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 
-    const MONO: &[u8] = include_bytes!("../assets/fonts/TermcodeMonoDraft-Regular.ttf");
+    const MONO: &[u8] = include_bytes!("../../assets/fonts/TermcodeMonoDraft-Regular.ttf");
 
     /// The page's cells as drawn into `w`×`h` with `g`, the dropdown focused (the frame's
     /// own: a picture's first cell carries its escape, which the backend's copy skips past).
@@ -903,7 +903,7 @@ mod tests {
         let (fg, bg) = (Color::Rgb(220, 220, 220), Color::Rgb(30, 30, 30));
         let font = fontdue::Font::from_bytes(MONO, fontdue::FontSettings::default()).unwrap();
         let img = sample(&font, 480, 5 * 16, 16, fg, bg);
-        assert_eq!(*img.get_pixel(0, 0), crate::settingsgraphics::pixel(bg), "the background");
+        assert_eq!(*img.get_pixel(0, 0), crate::ui::graphics::pixel(bg), "the background");
         let inked = |y: std::ops::Range<u32>| y.flat_map(|y| (0..480).map(move |x| (x, y))).filter(|&(x, y)| img.get_pixel(x, y).0[0] > 150).count();
         assert!((0..4).all(|l| inked(8 + l * 16..8 + (l + 1) * 16) > 100), "four lines of text, a line a cell row");
         assert_eq!(inked(0..4) + inked(76..80), 0, "padded above and below");

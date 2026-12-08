@@ -295,7 +295,7 @@ pub(crate) fn md_pictures(app: &mut App, f: &mut Frame, pics: &[crate::mdpreview
         for row in first..last {
             let y = text.y + (row - off) as u16;
             for c in 0..pic.cols.min(text.right().saturating_sub(x0)) {
-                let (sym, fg) = crate::settingsgraphics::placeholder(id, (row - pic.row) as u16, c);
+                let (sym, fg) = crate::ui::graphics::placeholder(id, (row - pic.row) as u16, c);
                 buf[(x0 + c, y)].set_symbol(&sym).set_fg(fg);
             }
         }
@@ -305,6 +305,6 @@ pub(crate) fn md_pictures(app: &mut App, f: &mut Frame, pics: &[crate::mdpreview
             let sym = format!("{seq}{}", c.symbol());
             c.set_symbol(&sym);
         }
-        crate::settingsgraphics::mark_drawn(Rect::new(x0, at.y, pic.cols, (last - first) as u16));
+        crate::ui::graphics::mark_drawn(Rect::new(x0, at.y, pic.cols, (last - first) as u16));
     }
 }

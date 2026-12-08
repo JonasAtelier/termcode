@@ -24,15 +24,12 @@ mod parse;
 mod semantic;
 mod session;
 mod settings;
-mod settingsui;
 mod api;
 mod rpc;
 mod mcp;
 mod ext;
 mod font;
 mod serial;
-mod settingsfont;
-mod settingsgraphics;
 mod programmer;
 mod symbols;
 mod term;
@@ -171,7 +168,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Cmd::DefaultConfig => {
-            print!("{}", settingsui::template());
+            print!("{}", settings::dialog::template());
             Ok(())
         }
         Cmd::Api(args) => api::cli(&args),

@@ -12,7 +12,7 @@ impl App {
             return crate::git::pager::key(self, k);
         }
         if self.settings_dlg.is_some() {
-            return crate::settingsui::key(self, k);
+            return crate::settings::dialog::key(self, k);
         }
         // Esc cancels a close press or an active file/tab drag before other key handling.
         if k.code == KeyCode::Esc && matches!(self.drag, Drag::Close | Drag::ClosePending | Drag::File { active: true, .. } | Drag::Tab { active: true, .. }) {
@@ -100,7 +100,7 @@ impl App {
             return self.request_quit();
         }
         if ctrl && is(',') {
-            return crate::settingsui::open(self);
+            return crate::settings::dialog::open(self);
         }
         if crate::term::toggle_key(&k) {
             return self.toggle_terminal();
@@ -802,7 +802,7 @@ impl App {
             return;
         }
         if self.settings_dlg.is_some() {
-            return crate::settingsui::paste(self, text);
+            return crate::settings::dialog::paste(self, text);
         }
         if self.prompt.is_some() {
             return;

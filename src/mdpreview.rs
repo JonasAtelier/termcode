@@ -1060,7 +1060,7 @@ pub(crate) fn half_blocks(path: &Path, cols: u16, rows: u16) -> Option<Vec<Line<
 /// `img` as half-blocks: `rows` lines `cols` wide, over the editor's background.
 pub(crate) fn half_block_lines(img: &RgbaImage, cols: u16, rows: u16) -> Vec<Line<'static>> {
     let small = imageops::resize(img, u32::from(cols), u32::from(rows) * 2, imageops::FilterType::Triangle);
-    let bg = crate::settingsgraphics::pixel(P.editor_bg);
+    let bg = crate::ui::graphics::pixel(P.editor_bg);
     let over = |p: &Rgba<u8>| {
         let a = u16::from(p[3]);
         let mix = |c: usize| ((u16::from(p[c]) * a + u16::from(bg[c]) * (255 - a)) / 255) as u8;
@@ -1139,7 +1139,7 @@ pub fn pixels(path: &Path, wh: (u32, u32)) -> Option<RgbaImage> {
 /// `img` scaled to `w`×`h` over the editor's background.
 pub(crate) fn pixels_of(img: &RgbaImage, (w, h): (u32, u32)) -> RgbaImage {
     let img = imageops::resize(img, w, h, imageops::FilterType::CatmullRom);
-    let mut canvas = RgbaImage::from_pixel(w, h, crate::settingsgraphics::pixel(P.editor_bg));
+    let mut canvas = RgbaImage::from_pixel(w, h, crate::ui::graphics::pixel(P.editor_bg));
     imageops::overlay(&mut canvas, &img, 0, 0);
     canvas
 }

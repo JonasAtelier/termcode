@@ -394,7 +394,7 @@ pub struct GitHub {
     pub edit: Option<Edit>,
     avatar: Option<(String, RgbaImage)>,
     avatar_asked: Option<String>,
-    graphics: Option<crate::settingsgraphics::Graphics>,
+    graphics: Option<crate::ui::graphics::Graphics>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     pub hits: Hits,
@@ -1619,7 +1619,7 @@ mod tests {
 
     #[test]
     fn the_pixel_graph_draws_a_rounded_square_a_day_with_a_gap() {
-        use crate::settingsgraphics::pixel;
+        use crate::ui::graphics::pixel;
         let (bg, green) = (Color::Rgb(0, 0, 0), Color::Rgb(0, 200, 0));
         // Pitch 10: a 2px gap, squares 8px, from 1px in.
         let img = grid_image(30, 20, 10, &[(1, 0, green), (2, 1, green)], bg);

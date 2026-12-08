@@ -25,7 +25,7 @@ impl App {
             return crate::git::pager::mouse(self, m);
         }
         if self.settings_dlg.is_some() {
-            return crate::settingsui::mouse(self, m);
+            return crate::settings::dialog::mouse(self, m);
         }
         if self.prompt.is_none() && self.quick.is_none() {
             if let Some(redraw) = self.term_mouse(m) {
@@ -218,7 +218,7 @@ impl App {
             return;
         }
         if self.ui.settings_btn.contains(p) {
-            return crate::settingsui::open(self);
+            return crate::settings::dialog::open(self);
         }
         // A Markdown tab's preview and source buttons, on the breadcrumbs' row.
         if let Some(&(_, g, rendered)) = self.ui.md_btns.iter().find(|(r, ..)| r.contains(p)) {

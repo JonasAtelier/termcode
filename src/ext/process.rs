@@ -322,7 +322,7 @@ fn place(app: &mut App, f: &mut Frame) {
         if let Some((id, seq)) = crate::media::kept(app, std::hash::Hasher::finish(&hk), (cols, rows), |(w, h)| Some(resize(w, h))) {
             let buf = f.buffer_mut();
             for x in 0..cols {
-                let (sym, fg) = crate::settingsgraphics::placeholder(id, k, x);
+                let (sym, fg) = crate::ui::graphics::placeholder(id, k, x);
                 buf[(area.x + x, area.y)].set_symbol(&sym).set_fg(fg).set_bg(bg);
             }
             if !seq.is_empty() {
@@ -330,11 +330,11 @@ fn place(app: &mut App, f: &mut Frame) {
                 let sym = format!("{seq}{}", c.symbol());
                 c.set_symbol(&sym);
             }
-            crate::settingsgraphics::mark_drawn(area);
+            crate::ui::graphics::mark_drawn(area);
         } else {
             // Two pixels a cell: the upper as "▀", the lower as its background, over the row's.
             let img = small.entry((pic.key, cols, rows)).or_insert_with(|| resize(u32::from(cols), u32::from(rows) * 2));
-            let under = crate::settingsgraphics::pixel(bg);
+            let under = crate::ui::graphics::pixel(bg);
             let over = |p: &image::Rgba<u8>| {
                 let a = u16::from(p[3]);
                 let mix = |c: usize| ((u16::from(p[c]) * a + u16::from(under[c]) * (255 - a)) / 255) as u8;

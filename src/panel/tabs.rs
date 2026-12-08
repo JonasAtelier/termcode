@@ -389,7 +389,7 @@ impl App {
 
     pub fn request_quit(&mut self) {
         if self.settings_dlg.is_some() {
-            return crate::settingsui::key(self, KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL));
+            return crate::settings::dialog::key(self, KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL));
         }
         // Queued or running git writes (a commit, a stage...) would be lost: ask, Wait first.
         let w = self.gitui.writes();

@@ -1700,7 +1700,7 @@ fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
                 GRow::More => crate::git::graph::Paint::Blank,
             })
             .collect();
-        let img = crate::git::graph::pixels(&paint, w, (u32::from(cell.0), u32::from(cell.1)), &|k| crate::settingsgraphics::pixel(pal.lane(k)));
+        let img = crate::git::graph::pixels(&paint, w, (u32::from(cell.0), u32::from(cell.1)), &|k| crate::ui::graphics::pixel(pal.lane(k)));
         let x = inset(Rect::new(list.x, list.y, list.width, 1), pad).x + 1;
         let area = Rect::new(x, list.y, w as u16, shown.len() as u16);
         crate::media::show_pixels(app, f, "graph", area, &img, &|y| bgs.get(usize::from(y)).copied().unwrap_or(P.sidebar_bg));
