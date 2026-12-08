@@ -1446,7 +1446,7 @@ fn a_map_file_turns_into_its_memory_use_and_an_elf_shows_its_size() {
         let s = screen(&mut app, &mut t);
         assert!(s.contains("tool: size") && s.contains("text ") && s.contains(" · bss "), "{s}");
         let Some(Doc::Text(b)) = app.docs.get_mut("file:tool") else { panic!("a text view") };
-        assert!(b.size_view && !b.symbols().is_empty(), "its parts in the Outline");
+        assert!(b.shows == editor::Shows::Size && !b.symbols().is_empty(), "its parts in the Outline");
     }
     let _ = fs::remove_dir_all(&root);
 }
@@ -1927,7 +1927,7 @@ fn a_binarys_banner_chooses_between_readelf_and_hexdump() {
         let how = if hex { crate::media::As::Hex } else { crate::media::As::Main };
         app.ui.view_btns.iter().find(|(_, h)| *h == how).map(|(r, _)| *r).unwrap()
     };
-    let elf = |app: &App| match app.docs.get("file:t.so") { Some(Doc::Text(b)) => (b.elf, b.binary), _ => panic!() };
+    let elf = |app: &App| match app.docs.get("file:t.so") { Some(Doc::Text(b)) => (b.shows == editor::Shows::Elf, b.shows == editor::Shows::Hex), _ => panic!() };
     let r = btn(&app, true);
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), r.x + 1, r.y);
     assert_eq!(elf(&app), (false, true), "its bytes");

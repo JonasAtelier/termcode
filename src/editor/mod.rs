@@ -202,6 +202,32 @@ struct Group {
     ver_after: u64,
 }
 
+/// What a buffer shows of its file.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Shows {
+    Text,
+    /// Text termcode made (a diff side, a hover): no white space marks in it.
+    Report,
+    /// A binary file as `hexdump -C` shows it.
+    Hex,
+    /// An ELF file as readelf's report.
+    Elf,
+    /// An ELF file as where its bytes go (size.rs).
+    Size,
+    /// A PDF as its text (pdftotext).
+    PdfText,
+    /// A picture, a PDF or a 3D model shown as one (media/mod.rs draws it; no lines read).
+    Media(crate::media::Kind),
+}
+
+impl Shows {
+    /// Built by from_lines (a diff side, a hover, a size report, a PDF's text): no indent
+    /// guides, colour swatches or white space marks.
+    pub fn generated(self) -> bool {
+        matches!(self, Shows::Report | Shows::Size | Shows::PdfText)
+    }
+}
+
 pub struct Buffer {
     pub path: Option<PathBuf>,
     pub lines: Vec<String>,
@@ -211,21 +237,11 @@ pub struct Buffer {
     pub final_newline: bool,
     /// Why this buffer can never be saved (truncated, not UTF-8, binary, …).
     pub readonly: Option<String>,
-    /// Shown as a hexdump.
-    pub binary: bool,
+    pub shows: Shows,
     /// View: Toggle Hexdump's choice (None: a hexdump for binary files and .bin).
     pub hex: Option<bool>,
-    /// An ELF file shown as readelf's report; the file is an ELF one (whichever way shown).
-    pub elf: bool,
+    /// The file is an ELF one (whichever way shown).
     pub elf_file: bool,
-    /// An ELF file shown as where its bytes go (size.rs).
-    pub size_view: bool,
-    /// Text termcode made (a report, a PDF's text): no white space marks in it.
-    pub report: bool,
-    /// A picture, a PDF or a 3D model shown as one (media/mod.rs draws it; no lines read).
-    pub media: Option<crate::media::Kind>,
-    /// A PDF shown as its text (pdftotext).
-    pub pdf_text: bool,
     pub mtime: Option<SystemTime>,
     mode: Option<u32>,
     pub indent: String,
@@ -333,14 +349,9 @@ impl Buffer {
             crlf: false,
             final_newline: true,
             readonly: None,
-            binary: false,
+            shows: Shows::Text,
             hex: None,
-            elf: false,
             elf_file: false,
-            size_view: false,
-            report: false,
-            media: None,
-            pdf_text: false,
             mtime: None,
             mode: None,
             indent: " ".repeat(tab()),
@@ -386,7 +397,7 @@ impl Buffer {
             b.line_ids = fresh_line_ids(b.lines.len()).collect();
         }
         b.readonly = Some(why.into());
-        b.report = true;
+        b.shows = Shows::Report;
         let (ss, p) = (syntaxes(), Path::new(path));
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -400,7 +411,7 @@ impl Buffer {
         let mut b = Buffer::from_lines("size.md", crate::size::elf_report(path, &name)?, "ELF file: where its bytes go");
         b.path = Some(path.to_path_buf());
         b.mtime = fs::metadata(path).and_then(|m| m.modified()).ok();
-        (b.elf_file, b.size_view) = (true, true);
+        (b.elf_file, b.shows) = (true, Shows::Size);
         Some(b)
     }
 
@@ -409,7 +420,7 @@ impl Buffer {
         let mut b = Buffer::from_lines("text.md", lines, "a PDF's text (pdftotext), read-only");
         b.path = Some(path.to_path_buf());
         b.mtime = fs::metadata(path).and_then(|m| m.modified()).ok();
-        b.pdf_text = true;
+        b.shows = Shows::PdfText;
         b
     }
 
@@ -438,7 +449,7 @@ impl Buffer {
         // A picture, a PDF or a 3D model: shown as one (its bytes on asking: View: Toggle
         // Hexdump).
         if let Some(kind) = crate::media::kind(path).filter(|_| hex != Some(true)) {
-            b.media = Some(kind);
+            b.shows = Shows::Media(kind);
             b.readonly = Some(match kind {
                 crate::media::Kind::Image => "a picture, shown as one".into(),
                 crate::media::Kind::Pdf => "a PDF, its pages shown".into(),
@@ -460,7 +471,7 @@ impl Buffer {
                 lines.truncate(MAX_LINES);
                 b.lines = lines;
                 b.line_ids = fresh_line_ids(b.lines.len()).collect();
-                b.elf = true;
+                b.shows = Shows::Elf;
                 b.readonly = Some("ELF file: what readelf says about it".into());
                 b.set_syntax(syntaxes().find_syntax_by_name("Markdown"));
                 return b;
@@ -470,7 +481,7 @@ impl Buffer {
         let nul = buf[..buf.len().min(8192)].contains(&0);
         if hex.unwrap_or(nul || path.extension().is_some_and(|e| e == "bin")) {
             let shown = buf.len().min(MAX_LINES * 16);
-            b.binary = true;
+            b.shows = Shows::Hex;
             b.readonly = Some(if shown < buf.len() {
                 format!("binary file: a hexdump of its first {} MB, cannot be edited", shown / 1_000_000)
             } else {
@@ -583,7 +594,7 @@ impl Buffer {
         if self.derived.symbols.as_ref().is_none_or(|(v, _)| *v != self.version) {
             // readelf's report is Markdown: its parts are the outline.
             // readelf's report, a size report, a PDF's text: Markdown, whatever the file.
-            let path = if self.elf || self.lang == "Markdown" { "report.md" } else { self.path.as_deref().and_then(Path::to_str).unwrap_or("") };
+            let path = if self.shows == Shows::Elf || self.lang == "Markdown" { "report.md" } else { self.path.as_deref().and_then(Path::to_str).unwrap_or("") };
             self.derived.symbols = Some((self.version, crate::symbols::symbols(path, &self.lines).into()));
         }
         self.derived.symbols.as_ref().unwrap().1.clone()

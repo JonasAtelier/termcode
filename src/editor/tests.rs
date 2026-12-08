@@ -825,7 +825,7 @@ fn a_binary_file_or_a_bin_opens_as_a_hexdump() {
     let elf = d.join("prog");
     fs::write(&elf, b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0Hi!\n").unwrap();
     let b = Buffer::open(&elf);
-    assert!(b.binary && b.readonly.as_deref() == Some("binary file: shown as a hexdump, cannot be edited"));
+    assert!(b.shows == Shows::Hex && b.readonly.as_deref() == Some("binary file: shown as a hexdump, cannot be edited"));
     assert_eq!(
         b.lines,
         [
@@ -842,16 +842,25 @@ fn a_binary_file_or_a_bin_opens_as_a_hexdump() {
 }
 
 #[test]
+fn only_what_from_lines_builds_is_generated() {
+    use crate::media::Kind::Pdf;
+    let generated = [Shows::Report, Shows::Size, Shows::PdfText];
+    let own = [Shows::Text, Shows::Hex, Shows::Elf, Shows::Media(Pdf)];
+    assert!(generated.iter().all(|s| s.generated()));
+    assert!(!own.iter().any(|s| s.generated()));
+}
+
+#[test]
 fn an_elf_file_opens_as_readelfs_report_and_toggles_to_its_bytes() {
     if std::process::Command::new("readelf").arg("--version").output().is_err() {
         return; // no binutils here
     }
     let exe = std::env::current_exe().unwrap();
     let b = Buffer::open(&exe);
-    assert!(b.elf && !b.binary && b.readonly.is_some() && b.lines[0].starts_with("# ") && b.syntax_name() == "Markdown", "{:?}", &b.lines[..2]);
+    assert!(b.shows == Shows::Elf && b.readonly.is_some() && b.lines[0].starts_with("# ") && b.syntax_name() == "Markdown", "{:?}", &b.lines[..2]);
     let hex = Buffer::open_as(&exe, Some(true));
-    assert!(hex.binary && !hex.elf && hex.lines[0].starts_with("00000000  7f 45 4c 46"));
-    assert!(Buffer::open_as(&exe, Some(false)).elf, "back to the report");
+    assert!(hex.shows == Shows::Hex && hex.lines[0].starts_with("00000000  7f 45 4c 46"));
+    assert!(Buffer::open_as(&exe, Some(false)).shows == Shows::Elf, "back to the report");
 }
 
 #[test]

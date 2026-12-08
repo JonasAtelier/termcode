@@ -499,7 +499,10 @@ fn active(app: &App) -> Option<(String, PathBuf, Kind)> {
     let g = app.groups.get(app.ag)?;
     let key = g.tabs.get(g.active)?.key.clone();
     match app.docs.get(&key)? {
-        Doc::Text(b) => Some((key, b.path.clone()?, b.media?)),
+        Doc::Text(b) => match b.shows {
+            crate::editor::Shows::Media(kind) => Some((key, b.path.clone()?, kind)),
+            _ => None,
+        },
         Doc::Diff(_) => None,
     }
 }

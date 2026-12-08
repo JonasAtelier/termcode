@@ -1962,7 +1962,7 @@ impl App {
     /// View: Toggle Hexdump: the active file again, as a hexdump or as text.
     fn toggle_hex(&mut self) {
         use crate::media::As;
-        let Some((hex, elf, media)) = self.editor().map(|(b, _)| (b.binary, b.elf_file, b.path.as_deref().and_then(crate::media::kind))) else { return };
+        let Some((hex, elf, media)) = self.editor().map(|(b, _)| (b.shows == editor::Shows::Hex, b.elf_file, b.path.as_deref().and_then(crate::media::kind))) else { return };
         // Back from the hexdump: to the picture, the pages or readelf's report; else text.
         self.show_as(match () {
             _ if !hex => As::Hex,
@@ -1974,12 +1974,12 @@ impl App {
     /// How the active file shows now (the banner's lit button).
     pub(crate) fn shown_as(b: &Buffer) -> crate::media::As {
         use crate::media::As;
-        match () {
-            _ if b.binary => As::Hex,
-            _ if b.size_view => As::Size,
-            _ if b.pdf_text => As::Text,
-            _ if b.media.is_some() || b.elf => As::Main,
-            _ => As::Text,
+        use editor::Shows;
+        match b.shows {
+            Shows::Hex => As::Hex,
+            Shows::Size => As::Size,
+            Shows::Media(_) | Shows::Elf => As::Main,
+            Shows::Text | Shows::Report | Shows::PdfText => As::Text,
         }
     }
 
@@ -2019,7 +2019,7 @@ impl App {
         self.msg = match how {
             As::Hex => "shown as a hexdump".into(),
             As::Text => "shown as text".into(),
-            As::Main if b.elf => "shown as readelf's report".into(),
+            As::Main if b.shows == editor::Shows::Elf => "shown as readelf's report".into(),
             As::Size => "shown as where its bytes go".into(),
             As::Main => "shown as it is".into(),
         };

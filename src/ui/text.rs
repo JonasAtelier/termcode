@@ -25,7 +25,7 @@ pub(super) fn text_editor(
     }
     let ic = icons();
     // A hexdump's offsets number its lines already.
-    let digits = if b.binary { 0 } else { b.lines.len().to_string().len().max(2) as u16 };
+    let digits = if b.shows == Shows::Hex { 0 } else { b.lines.len().to_string().len().max(2) as u16 };
     // Gutter: [pad][number][Git marker][fold button?]text [blank][scrollbar].
     // The chevron follows the Git lane directly; its trailing blank is clickable.
     let (pad, blank) = (d.gap, u16::from(d.comfy));
@@ -66,7 +66,7 @@ pub(super) fn text_editor(
     // editor.bracketPairColorization: depth at each line start (plain text has no brackets).
     let depths = (d.bracket_colors && b.syntax_name() != "Plain Text").then(|| b.bracket_depths());
     // Text termcode made (reports, a PDF's text) aligns with spaces, not indents.
-    let guides = (d.guides && !b.report).then(|| Guides::new(&b.lines, tab));
+    let guides = (d.guides && !b.shows.generated()).then(|| Guides::new(&b.lines, tab));
     let active = guides.as_ref().and_then(|g| g.active(c.line));
     // The peek zone sits before line `before` when that place is on screen.
     let zone = d.peek.as_ref().filter(|p| p.hunk.peek_before() >= v.scroll && p.hunk.peek_before() <= v.scroll + h).map(|p| {
@@ -128,7 +128,7 @@ pub(super) fn text_editor(
             }
         }
         // Colours written in the text, on their own colour (VS Code's colour decorators).
-        let colors = if b.binary || b.elf || b.report { Vec::new() } else { crate::decor::color_literals(line) };
+        let colors = if matches!(b.shows, Shows::Hex | Shows::Elf) || b.shows.generated() { Vec::new() } else { crate::decor::color_literals(line) };
         for &(s, e, c) in &colors {
             overlays.push((s, e, c.over(bg)));
         }
@@ -162,7 +162,7 @@ pub(super) fn text_editor(
         // Display columns of what is drawn over the text: blanks shown, coloured brackets.
         let selected = sel.filter(|(a, e)| a.line <= i && i <= e.line).map(|(a, e)| (if a.line == i { a.col } else { 0 }, if e.line == i { e.col } else { line.len() }));
         // A hexdump's or readelf's columns are spaces, not whitespace to show.
-        let ws_mode = if b.binary || b.elf || b.report { editor::Whitespace::None } else { d.whitespace };
+        let ws_mode = if matches!(b.shows, Shows::Hex | Shows::Elf) || b.shows.generated() { editor::Whitespace::None } else { d.whitespace };
         let mut blanks = editor::whitespace_marks(line, ws_mode, selected).into_iter().peekable();
         let (mut ws, mut paint) = (Vec::new(), Vec::new());
         let mut depth = depths.as_ref().map_or(0, |dp| dp[i]);

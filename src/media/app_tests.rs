@@ -51,7 +51,7 @@ fn a_picture_opens_as_one_zooms_and_shows_its_bytes_on_asking() {
     app.side_visible = false; // the bar whole in 120 columns
     let s = settle(&mut app, &mut t, "red.png · 40×20 · PNG");
     assert!(s.contains(&crate::ui::kit::btn_text("Fit")) && s.contains(&crate::ui::kit::btn_text("1:1")) && s.contains(&crate::ui::kit::btn_text("picture")) && s.contains(&crate::ui::kit::btn_text("hexdump")), "{s}");
-    assert!(matches!(app.docs.get("file:red.png"), Some(Doc::Text(b)) if b.media == Some(Kind::Image) && b.lines.len() == 1), "no lines read");
+    assert!(matches!(app.docs.get("file:red.png"), Some(Doc::Text(b)) if b.shows == crate::editor::Shows::Media(Kind::Image) && b.lines.len() == 1), "no lines read");
     let status = s.lines().last().unwrap_or("");
     assert!(status.contains("Image") && !status.contains("Ln 1"), "{status}");
     // 1: its own pixels (100%); +: larger; 0: fitted again.

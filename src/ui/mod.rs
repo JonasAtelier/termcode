@@ -6,7 +6,7 @@
 use crate::decor::{self, Guides, Hunk, Mark, Paint, Rainbow, ScrollGeo};
 use crate::minimap::{self, Mini};
 use crate::diff::Kind;
-use crate::editor::{self, Buffer, View};
+use crate::editor::{self, Buffer, Shows, View};
 use crate::git::Section;
 use crate::icons::{file_icon, folder_icon};
 use crate::settings::Spacing;
@@ -466,9 +466,9 @@ fn status_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
             s.push_str(&format!(" ({} selected)", sel.chars().count()));
         }
         let indent = if b.indent == "\t" { format!("Tab Size: {}", editor::tab()) } else { format!("Spaces: {}", b.indent.len()) };
-        let enc = if b.binary {
+        let enc = if b.shows == Shows::Hex {
             "Hex".into()
-        } else if b.elf {
+        } else if b.shows == Shows::Elf {
             "ELF".into()
         } else if b.readonly.is_some() {
             format!("{}{}Read-only", icons().lock, spaces(lay.s.icon_gap))
@@ -478,7 +478,7 @@ fn status_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
         let eol = if b.crlf { "CRLF" } else { "LF" };
         items = vec![s, indent, enc, eol.to_string(), b.syntax_name().to_string()];
         // A picture, a PDF's pages or a model: no lines, columns or indent to tell.
-        if let Some(kind) = b.media {
+        if let Shows::Media(kind) = b.shows {
             let what = match kind {
                 crate::media::Kind::Image => "Image",
                 crate::media::Kind::Pdf => "PDF",
@@ -1055,7 +1055,7 @@ fn group_doc(
     let mini_px = if app.toggles.minimap { crate::media::pixel_cell(app) } else { None };
     // A picture, a PDF's pages or a model: media/mod.rs draws the tab (its bar, its buttons).
     if let Some(Doc::Text(b)) = app.docs.get(&key) {
-        if let (Some(kind), Some(path)) = (b.media, b.path.clone()) {
+        if let (Shows::Media(kind), Some(path)) = (b.shows, b.path.clone()) {
             gh.text = body;
             crate::media::draw(app, f, g, &key, &path, kind, body);
             put_hit(app, g, gh);
@@ -1147,7 +1147,7 @@ fn group_doc(
             };
             let out = text_editor(f, b, view, body, focused_group, editor_focus, &deco);
             // A binary (or an ELF) file: how to show it, on the banner's right.
-            if b.readonly.is_some() && (b.binary || b.elf_file || b.hex.is_some() || b.pdf_text) {
+            if b.readonly.is_some() && (matches!(b.shows, Shows::Hex | Shows::PdfText) || b.elf_file || b.hex.is_some()) {
                 let now = App::shown_as(b);
                 let views = b.path.as_deref().map(|p| crate::media::buttons(p, b.elf_file)).unwrap_or_default();
                 let items: Vec<(&str, kit::Look)> = views.iter().map(|&(l, how)| (l, if now == how { kit::Look::Primary } else { kit::Look::Secondary })).collect();

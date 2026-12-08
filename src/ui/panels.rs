@@ -29,7 +29,7 @@ pub(super) fn outline_panel(app: &mut App, f: &mut Frame, r: Rect) {
     let (cursor, folds, key) = (tab.view.cursor, tab.view.fold_ends.clone(), tab.key.clone());
     let Some(Doc::Text(b)) = app.docs.get_mut(&key) else { return note(f, " No outline for this editor.") };
     // A PDF: its table of contents, a heading a chapter at its page.
-    let pdf = b.media == Some(crate::media::Kind::Pdf) && !b.pdf_text;
+    let pdf = b.shows == Shows::Media(crate::media::Kind::Pdf);
     let syms = if pdf { crate::media::toc(&app.media, &key).unwrap_or_default() } else { b.symbols() };
     if syms.is_empty() {
         return note(f, if pdf { " This PDF has no table of contents." } else { " No symbols found in this file." });
