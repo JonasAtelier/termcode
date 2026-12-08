@@ -20,7 +20,7 @@ fn a_diff_minimap_still_highlighting_keeps_the_loop_drawing() {
         assert!(steps < 1000, "never settles");
     }
     crate::editor::set_frame_budget(Some(crate::editor::FRAME_BUDGET));
-    fs::remove_dir_all(&d).unwrap();
+    cleanup(&mut app, &[&d]);
 }
 
 #[test]

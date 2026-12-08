@@ -293,11 +293,12 @@ fn the_github_item_sits_above_settings_and_shows_the_account_in_any_repository()
     app.save_layout();
     let again = App::new(root.clone(), Some(file.clone()));
     assert_eq!(again.gh.chosen.as_deref(), Some("tester/proj"));
+    drop(again); // its own startup git jobs done before the repo goes
     let _ = fs::remove_file(file);
     // Best-effort: the chosen repository's page is still fetching through the fake gh,
     // which logs into `fake`; sweep_test_dirs takes what is left.
     let _ = fs::remove_dir_all(&fake);
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -327,8 +328,7 @@ if [ -n "$n" ]; then printf '['; i=0; while [ $i -lt $n ]; do [ $i -gt 0 ] && pr
     assert_eq!(app.gh.data.as_ref().map(|d| d.repos.len()), Some(207), "{:?}", app.gh.state);
     let log = fs::read_to_string(dir.join("gh.log")).unwrap();
     assert_eq!(log.matches("user/repos").count(), 3, "{log}");
-    fs::remove_dir_all(&dir).unwrap();
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&dir, &root]);
 }
 
 #[test]
@@ -369,8 +369,7 @@ esac
     key(&mut app, KeyCode::Down, KeyModifiers::NONE);
     screen(&mut app, &mut t);
     assert!(first(&t).contains("repo0 "), "{:?}", first(&t));
-    fs::remove_dir_all(&dir).unwrap();
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&dir, &root]);
 }
 
 #[test]
@@ -405,8 +404,7 @@ fn dragging_the_github_divider_follows_the_pointer_and_keeps_the_stats_header() 
     }
     mouse(&mut app, MouseEventKind::Up(MouseButton::Left), sash.x + 5, sash.y);
     assert!(s.contains("Rust") || s.contains("Contributors") || s.contains("█") || s.contains("▪"), "and what fits under it: {s}");
-    fs::remove_dir_all(&fake).unwrap();
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&fake, &root]);
 }
 
 #[test]
@@ -540,7 +538,7 @@ fn a_repository_page_has_a_main_page_a_tree_a_files_code_and_a_branch_to_switch(
     assert!(s.contains("DEV.md") && s.contains(" dev ") && app.gh.pages["tester/proj"].branch.as_deref() == Some("dev"), "{s}");
     let _ = fs::remove_dir_all(&fake);
     let _ = fs::remove_dir_all(&app.gh.pictures);
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -614,5 +612,5 @@ fn a_repository_pages_refresh_fetches_it_again_on_its_branch_and_keeps_the_file_
     let l = log();
     assert!(l.contains("\"dev:DEV.md\""), "{l}");
     let _ = fs::remove_dir_all(&fake);
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }

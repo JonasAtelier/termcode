@@ -465,6 +465,7 @@ fn quitting_never_drops_queued_git_writes() {
     assert!(!app.quit && app.gitui.quit_when_idle);
     wait(&mut app);
     assert!(app.quit, "quit once git was done");
+    drop(app);
     // Quit Anyway: a slow real stage still lands.
     slow_git(&root);
     // slow_git's fsmonitor is a program the repository runs: trusted, as the user would.
@@ -482,6 +483,7 @@ fn quitting_never_drops_queued_git_writes() {
     crate::scm::finish_writes(&mut app, None);
     let staged = Command::new("git").arg("-C").arg(&root).args(["diff", "--cached", "--name-only"]).output().unwrap().stdout;
     assert_eq!(String::from_utf8_lossy(&staged), "new.txt\n", "the write completed");
+    drop(app);
     // HUP/TERM: a short grace, not forever.
     let mut app = App::new(root.clone(), None);
     slow_write(&mut app, 4000);

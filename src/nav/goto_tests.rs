@@ -1,5 +1,5 @@
 use super::*;
-use crate::panel::{base, wait_idle, Side};
+use crate::panel::{base, cleanup, wait_idle, Side};
 use ratatui::crossterm::event::Event;
 use crate::settings::Spacing;
 use ratatui::backend::TestBackend;
@@ -235,7 +235,7 @@ fn an_undrawn_peek_never_keeps_the_loop_awake() {
     draw(&mut app, &mut tiny);
     assert!(!app.hl_pending(), "a peek not drawn cannot catch up: no 2 ms wakeups");
     crate::editor::set_frame_budget(Some(crate::editor::FRAME_BUDGET));
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -491,7 +491,7 @@ fn goto_location_modes_single_peek_and_references() {
             GotoMode::Goto => ("net/a.c", None),
         };
         assert_eq!((file(&app).as_str(), peek), want, "{mode:?}");
-        fs::remove_dir_all(&root).unwrap();
+        cleanup(&mut app, &[&root]);
     }
     assert_eq!(goto_mode(Some(&"gotoAndPeek".into())), GotoMode::GotoAndPeek);
     assert_eq!(goto_mode(Some(&"bogus".into())), GotoMode::Peek);
@@ -619,6 +619,6 @@ fn peek_popup_draws_what_it_hit_tests() {
         draw(&mut app, &mut t);
         click(&mut app, Position::new(0, 0), KeyModifiers::NONE);
         assert!(app.nav.peek.is_none());
-        fs::remove_dir_all(&root).unwrap();
+        cleanup(&mut app, &[&root]);
     }
 }

@@ -2196,6 +2196,15 @@ pub(crate) fn wait_idle(app: &mut App) {
     }
 }
 
+/// Tests: remove `dirs` once `app` is idle, as its background git jobs can still write in the repo.
+#[cfg(test)]
+pub(crate) fn cleanup(app: &mut App, dirs: &[&Path]) {
+    wait_idle(app);
+    for d in dirs {
+        fs::remove_dir_all(d).unwrap();
+    }
+}
+
 /// Tests: the folders earlier test runs left in the temp folder (`termcode-<name>-<pid>`,
 /// their process gone) removed, once per run, at its first panel. A test that never removes
 /// its own (or fails first) so leaves one run's worth at most.

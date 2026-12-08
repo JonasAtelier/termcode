@@ -192,7 +192,7 @@ fn quitting_waits_on_a_program_in_the_terminal_and_a_reload_keeps_it_running() {
     app.request_quit();
     assert!(app.quit && app.prompt.is_none(), "an idle shell: no question");
     app.terms.clear();
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -254,5 +254,5 @@ fn terminals_open_as_tabs_switch_close_and_find_in_the_scrollback() {
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), x.x + 1, x.y);
     assert_eq!((app.terms.len(), app.term_at, app.term_open), (1, 0, true));
     app.terms.clear();
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }

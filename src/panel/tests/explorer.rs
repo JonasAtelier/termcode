@@ -512,7 +512,7 @@ fn explorer_copy_cut_and_paste_number_the_copies() {
     select(&mut app, "src");
     ctrl(&mut app, 'v');
     assert!(root.join("src/.env").exists() && !root.join(".env").exists() && app.tree_clip.is_none());
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -763,7 +763,7 @@ fn explorer_multi_select_moves_copies_and_deletes_together_and_ctrl_z_takes_all_
     assert!(app.tree.iter().any(|n| n.path == "docs/deep"), "docs opened");
     press(&mut app, MouseEventKind::Up(MouseButton::Left), docs, KeyModifiers::NONE);
     let _ = fs::remove_dir_all(&trash);
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -846,7 +846,7 @@ fn esc_stops_a_paste_and_takes_out_what_it_half_copied() {
     app.tree_paste();
     file_settle(&mut app);
     assert_eq!((app.msg.as_str(), fs::read_dir(root.join("src/big")).unwrap().count()), ("pasted big", 2000));
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -885,7 +885,7 @@ fn symlinks_carry_an_arrow_and_their_tooltip_says_where_they_point() {
     let link = s.lines().nth(r.y as usize + 1).unwrap();
     assert!(link.contains("Link → libz.so.1.3 ") && !link.contains(&*root.to_string_lossy()), "as written, no absolute path: {s}");
     assert!(s.lines().nth(r.y as usize + 2).unwrap().contains("MD5  401b30e3b8b5d629635a5c613cdb7919"), "{s}");
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 /// explorer.autoReveal: the active editor's file shows in the Explorer, as the active

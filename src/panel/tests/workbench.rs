@@ -1200,7 +1200,7 @@ fn keybindings_run_palette_commands_turn_keys_off_and_show_in_f1() {
         let e = crate::settings::resolve(&crate::settings::parse_jsonc(bad).unwrap()).unwrap_err();
         assert!(e.contains(why), "{e}");
     }
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -1215,7 +1215,7 @@ fn report_issue_copies_the_setup_and_names_where_to_report() {
         assert!(text.contains(part), "{part}: {text}");
     }
     assert!(!text.contains(&*root.to_string_lossy()) && !text.contains("report-"), "nothing about the files: {text}");
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -1808,7 +1808,7 @@ fn the_status_bar_keeps_to_its_items_lights_them_and_errors_go_to_a_notice() {
     assert!(!screen(&mut app, &mut t).contains("settings.json has an error"), "closed");
     app.settings_err = Some("line 4: trailing garbage".into());
     assert!(screen(&mut app, &mut t).contains("trailing garbage"), "a new error shows again");
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 // ---- Editor group splits: a split halves its group, exactly where its drop preview shows ----
@@ -2224,7 +2224,7 @@ fn a_views_panels_resize_by_their_edges_as_the_code_views_do() {
     drag(&mut app, (d.x, d.y + 5), (d.x + 4, d.y + 5));
     screen(&mut app, &mut t);
     assert_eq!(app.ui.sidebar.width, sw + 4);
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
@@ -2309,7 +2309,7 @@ fn the_activity_bars_icons_in_pixels_sit_in_its_middle() {
         }
         assert!(seen >= 3, "width {width}: the views' icons in pixels ({seen})");
     }
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]

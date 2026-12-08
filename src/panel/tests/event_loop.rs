@@ -18,7 +18,7 @@ fn a_wheel_that_cannot_scroll_asks_for_no_redraw() {
     assert!(!wheel(&mut app, MouseEventKind::ScrollDown, tx.x + 2, tx.y), "editor at its last line");
     let sl = app.ui.side_list;
     assert!(!wheel(&mut app, MouseEventKind::ScrollDown, sl.x + 1, sl.y), "a short list cannot scroll");
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]

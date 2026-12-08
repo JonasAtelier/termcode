@@ -238,7 +238,8 @@ fn a_far_jump_highlights_in_slices_and_settles_to_the_unbudgeted_frame() {
     for (x, y) in (g.top()..g.bottom()).flat_map(|y| (g.left()..g.right()).map(move |x| (x, y))) {
         assert!(ba[(x, y)] == be[(x, y)], "the settled editor differs from the unbudgeted one at {x},{y}");
     }
-    fs::remove_dir_all(&root).unwrap();
+    drop(e);
+    cleanup(&mut a, &[&root]);
 }
 
 #[test]
@@ -945,6 +946,7 @@ fn old_backup_formats_are_found_in_place() {
     let discard = p.buttons[1].1.clone();
     app.run_prompt(discard);
     assert!(!bak.join("scoped.json").exists() && bak.join("legacy.json").exists(), "only the chosen one");
+    drop(app);
     // The next open offers the one left, alone; restoring retires it into ours.
     let mut app = App::new(root.clone(), Some(state.join("layout.json")));
     app.open_file(0, "README.md", false);
@@ -1687,7 +1689,7 @@ fn a_large_files_minimap_never_highlights_the_whole_file() {
     let (b, _) = app.editor().unwrap();
     assert!(b.readonly.is_none() && b.lines.len() == n, "opened whole and editable");
     assert!(b.segs(10).is_some() && b.segs(n - 10).is_none(), "the view coloured, the far end left alone");
-    fs::remove_dir_all(&root).unwrap();
+    cleanup(&mut app, &[&root]);
 }
 
 #[test]
