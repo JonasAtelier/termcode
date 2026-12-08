@@ -138,7 +138,7 @@ impl App {
             Side::EXPLORER => self.tree.len(),
             Side::SEARCH => self.search_rows().len(),
             Side::SCM => self.scm_rows().len(),
-            // Its own list (github.rs, programmer.rs).
+            // Its own list (github/, programmer/).
             Side::View(_) => 0,
         }
     }

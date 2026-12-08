@@ -1,6 +1,6 @@
 //! The Programmer's drawing: its side bar (the features, the target), its page per
 //! feature (Device, Memory, Program, Erase, Option Bytes, Serial), the job card, the
-//! log. Its widgets are the kit's (ui/kit.rs); what they do is in programmer.rs.
+//! log. Its widgets are the kit's (ui/kit.rs); what they do is in mod.rs.
 
 use super::*;
 

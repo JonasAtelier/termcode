@@ -3,7 +3,7 @@
 //! is a driver filling it through one table of ops, `Ops` (DSA's `dsa_switch_ops`).
 //!
 //! In-tree drivers are Rust, built in: the code views (core.rs: Explorer, Search, Source
-//! Control), the Programmer (programmer.rs), GitHub (github/), and the Extensions view
+//! Control), the Programmer (programmer/), GitHub (github/), and the Extensions view
 //! (manager.rs). Out-of-tree drivers are
 //! programs (process.rs), installed with `termcode ext` (install.rs) or the Extensions
 //! view, filling slots with rows over JSON-RPC; one table of ops serves them all.

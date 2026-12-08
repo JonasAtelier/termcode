@@ -188,7 +188,7 @@ it serves (`serial.output`) to `events.watch` clients. termcode's own namespaces
 As in DSA, in-tree and out-of-tree drivers plug into the same subsystem. Every view is a
 driver: Explorer, Search and Source Control (`src/ext/core.rs`, `code: true`: they share
 the code editor area and sit at the top of the activity bar), the Programmer
-(`src/programmer.rs`), GitHub (`src/github/`) and the **+** view (`src/ext/manager.rs`).
+(`src/programmer/`), GitHub (`src/github/`) and the **+** view (`src/ext/manager.rs`).
 Each fills one `ext::Ops` table (`src/ext/mod.rs`, like `dsa_switch_ops`: side bar,
 title, icon, badge, tabs, keys, mouse) and is listed in `ext::DRIVERS`. termcode's frame
 has no special case for any of them; each but the Explorer and **+** can be turned off in
