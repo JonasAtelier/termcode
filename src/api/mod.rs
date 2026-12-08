@@ -28,6 +28,9 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+pub mod mcp;
+pub mod methods;
+
 /// Where a terminal's shell finds its termcode.
 pub const ENV: &str = "TERMCODE_SOCKET";
 /// A request this long at most (a line).
@@ -875,7 +878,7 @@ fn admit(app: &mut App, req: &Value, client: &Client, reply: &Sender<Value>) -> 
 fn watch(app: &mut App, id: Value, topics: Vec<String>, reply: Sender<Value>) {
     let now = snapshot(app);
     let Some(srv) = app.api.as_mut() else { return };
-    let _ = reply.send(envelope(&id, Ok(json!({"watching": if topics.is_empty() { crate::rpc::TOPICS.iter().map(|t| t.to_string()).collect() } else { topics.clone() }}))));
+    let _ = reply.send(envelope(&id, Ok(json!({"watching": if topics.is_empty() { methods::TOPICS.iter().map(|t| t.to_string()).collect() } else { topics.clone() }}))));
     srv.last.get_or_insert(now);
     srv.watchers.push((topics, reply));
 }
@@ -932,7 +935,7 @@ pub fn respond(app: &mut App, req: &Value, client: &Client, allowed: bool) -> Re
     let method = req["method"].as_str().unwrap_or_default();
     // A method an extension serves: its tier as its manifest says.
     let served = crate::ext::api_owner(app, method);
-    let tier = served.map_or_else(|| crate::rpc::tier(method, &req["params"]), |(_, t)| t);
+    let tier = served.map_or_else(|| methods::tier(method, &req["params"]), |(_, t)| t);
     if !allowed {
         match app.api_gate.check(&app.settings.api, client, tier) {
             Some(true) => {}
@@ -974,25 +977,25 @@ pub fn respond(app: &mut App, req: &Value, client: &Client, allowed: bool) -> Re
             Err(e) => Reply::Now(envelope(&id, Err(e))),
         };
     }
-    match crate::rpc::call(app, method, &req["params"]) {
-        Ok(crate::rpc::Out::Now(v)) => Reply::Now(envelope(&id, Ok(v))),
-        Ok(crate::rpc::Out::Screen) => Reply::Later(Box::new(Wait { id, until: std::time::Instant::now() + Duration::from_secs(5), what: Waiting::Screen })),
-        Ok(crate::rpc::Out::Output { term, re, mark, timeout }) => {
+    match methods::call(app, method, &req["params"]) {
+        Ok(methods::Out::Now(v)) => Reply::Now(envelope(&id, Ok(v))),
+        Ok(methods::Out::Screen) => Reply::Later(Box::new(Wait { id, until: std::time::Instant::now() + Duration::from_secs(5), what: Waiting::Screen })),
+        Ok(methods::Out::Output { term, re, mark, timeout }) => {
             Reply::Later(Box::new(Wait { id, until: std::time::Instant::now() + timeout, what: Waiting::Output { term, re, mark, seen: None } }))
         }
-        Ok(crate::rpc::Out::Watch(topics)) => Reply::Watch(id, topics),
-        Ok(crate::rpc::Out::Notify(text)) => {
+        Ok(methods::Out::Watch(topics)) => Reply::Watch(id, topics),
+        Ok(methods::Out::Notify(text)) => {
             let who = client.label.split(" (pid").next().unwrap_or(&client.label).to_string();
             app.msg = format!("{who}: {text}");
             Reply::Now(envelope(&id, Ok(json!({"shown": true}))))
         }
-        Ok(crate::rpc::Out::Input { text, value, items, timeout }) => {
+        Ok(methods::Out::Input { text, value, items, timeout }) => {
             let n = app.api_gate.next_ask;
             app.api_gate.next_ask += 1;
             let who = client.label.split(" (pid").next().unwrap_or(&client.label).to_string();
             Reply::Later(Box::new(Wait { id, until: std::time::Instant::now() + timeout, what: Waiting::Input { n, who, text, value, items, shown: false } }))
         }
-        Ok(crate::rpc::Out::Ask { text, buttons, timeout }) => {
+        Ok(methods::Out::Ask { text, buttons, timeout }) => {
             let n = app.api_gate.next_ask;
             app.api_gate.next_ask += 1;
             let who = client.label.split(" (pid").next().unwrap_or(&client.label).to_string();
@@ -1155,7 +1158,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
             return Ok(());
         }
         CliArgs::Skill => {
-            print!("{}", include_str!("../skills/termcode/SKILL.md"));
+            print!("{}", include_str!("../../skills/termcode/SKILL.md"));
             return Ok(());
         }
         CliArgs::Call { to, rest } => (to, rest),
@@ -1370,18 +1373,18 @@ mod tests {
         let first = next(&mut app);
         assert_eq!(first["result"]["watching"], json!(["buffer.changed", "file.saved"]), "{first}");
         // An edit, then a save: an event each, on the same connection.
-        crate::rpc::call(&mut app, "buffer.edit", &json!({"path": "a.txt", "changes": [{"start": {"line": 1}, "text": "say "}]})).ok();
+        methods::call(&mut app, "buffer.edit", &json!({"path": "a.txt", "changes": [{"start": {"line": 1}, "text": "say "}]})).ok();
         let ev = next(&mut app);
         assert_eq!((ev["method"].as_str(), ev["params"]["topic"].as_str(), ev["params"]["path"].as_str()), (Some("event"), Some("buffer.changed"), Some("a.txt")), "{ev}");
         app.save_doc("file:a.txt").unwrap();
         let ev = next(&mut app);
         assert_eq!(ev["params"]["topic"], "file.saved", "{ev}");
         // An edit on a file not open yet: changed too (not only opened).
-        crate::rpc::call(&mut app, "buffer.edit", &json!({"path": "b.txt", "changes": [{"start": {"line": 1}, "text": "x"}]})).ok();
+        methods::call(&mut app, "buffer.edit", &json!({"path": "b.txt", "changes": [{"start": {"line": 1}, "text": "x"}]})).ok();
         let ev = next(&mut app);
         assert_eq!((ev["params"]["topic"].as_str(), ev["params"]["path"].as_str()), (Some("buffer.changed"), Some("b.txt")), "{ev}");
         // An unknown topic is refused.
-        assert!(crate::rpc::call(&mut app, "events.watch", &json!({"topics": ["nope"]})).is_err());
+        assert!(methods::call(&mut app, "events.watch", &json!({"topics": ["nope"]})).is_err());
         drop(app);
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -1447,13 +1450,13 @@ mod tests {
         }
         assert!(line.contains("\"button\":null"), "{line}");
         // decorate: marks on lines, as problems (underline, hover, scrollbar); clear.
-        let r = crate::rpc::call(&mut app, "ui.decorate", &json!({"path": "a.c", "marks": [{"line": 2, "severity": "warning", "note": "always 0"}]}));
+        let r = methods::call(&mut app, "ui.decorate", &json!({"path": "a.c", "marks": [{"line": 2, "severity": "warning", "note": "always 0"}]}));
         assert!(r.is_ok());
         let marks = app.lints.all("file:a.c");
         assert_eq!(marks.len(), 1);
         assert_eq!((marks[0].0, marks[0].1, marks[0].3, marks[0].4), (1, 4, crate::lint::Sev::Warning, "always 0"), "the line's text, past its indent");
         assert_eq!(app.lints.at("file:a.c", 1, 6).map(|h| h.1[0].1.clone()).as_deref(), Some("always 0"), "its note on hover");
-        assert!(crate::rpc::call(&mut app, "ui.clear", &json!({})).is_ok());
+        assert!(methods::call(&mut app, "ui.clear", &json!({})).is_ok());
         assert!(app.lints.all("file:a.c").is_empty());
         drop(app);
         fs::remove_dir_all(&dir).unwrap();

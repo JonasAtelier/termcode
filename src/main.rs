@@ -25,8 +25,6 @@ mod semantic;
 mod session;
 mod settings;
 mod api;
-mod rpc;
-mod mcp;
 mod ext;
 mod font;
 mod serial;
@@ -172,7 +170,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Cmd::Api(args) => api::cli(&args),
-        Cmd::Mcp(args) => mcp::run(&args),
+        Cmd::Mcp(args) => api::mcp::run(&args),
         Cmd::Ext(args) => ext::cli(&args),
         Cmd::Font(args) => font::cli(&args),
         Cmd::Pager(args) => git::pager::run(&args),

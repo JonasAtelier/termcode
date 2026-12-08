@@ -1,6 +1,6 @@
 # termcode API: design
 
-> Phase 1 is built (src/api.rs the socket and waits, src/rpc.rs the methods; the guide
+> Phase 1 is built (src/api/mod.rs the socket and waits, src/api/methods.rs the methods; the guide
 > for agents is skills/termcode/SKILL.md, the end-to-end check `scripts/api-check.py`).
 > The rest is the plan.
 

@@ -27,7 +27,7 @@ pub enum Kind {
 /// A commit's verbs in rebase's todo (their one-letter forms are their first letters).
 pub(crate) const VERBS: [&str; 6] = ["pick", "reword", "edit", "squash", "fixup", "drop"];
 
-/// One API request holds 64 KB (api.rs): `git.edit`'s, as sent (escaped), stays under this
+/// One API request holds 64 KB (api/mod.rs): `git.edit`'s, as sent (escaped), stays under this
 /// (else the diff goes, then the user's editor takes the file); git's notes and diff are
 /// cut short before.
 const MAX_REQUEST: usize = 60 << 10;

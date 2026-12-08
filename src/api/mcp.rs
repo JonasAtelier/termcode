@@ -131,6 +131,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::methods::METHODS;
 
     #[test]
     fn mcp_options_abbreviate() {
@@ -156,9 +157,9 @@ mod tests {
         // Every tool is a method the API has, or (serial.*) the Serial extension serves; every
         // method a tool but events.watch, pager.feed and git.edit (git's, not an agent's).
         for (m, _) in TOOLS {
-            assert!(crate::rpc::METHODS.contains(m) || m.starts_with("serial."), "{m}");
+            assert!(METHODS.contains(m) || m.starts_with("serial."), "{m}");
         }
-        assert_eq!(TOOLS.iter().filter(|(m, _)| !m.starts_with("serial.")).count(), crate::rpc::METHODS.len() - 3);
+        assert_eq!(TOOLS.iter().filter(|(m, _)| !m.starts_with("serial.")).count(), METHODS.len() - 3);
         assert!(!TOOLS.iter().any(|(m, _)| *m == "pager.feed" || *m == "git.edit"));
         let r = handle(&json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "hello", "arguments": {}}}), &mut call).unwrap();
         assert_eq!(r["result"]["isError"], false);

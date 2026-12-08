@@ -279,7 +279,7 @@ fn page(app: &mut App, f: &mut Frame, r: Rect, key: &str) {
         rows.push(Row::default());
         rows.push(line(vec![text("   ", None), button("Install", "get:xcomm".into())]));
         rows.push(Row::default());
-        rows.push(field("From", crate::rpc::XCOMM.to_string()));
+        rows.push(field("From", crate::api::methods::XCOMM.to_string()));
     } else {
         rows.push(line(vec![text(format!("{id}: not installed"), Some("dim"))]));
     }
@@ -303,7 +303,7 @@ pub(super) fn action(app: &mut App, action: &str) {
         "type" => app.focus = Focus::Side,
         "install" => install(app),
         "get" if id == "xcomm" => {
-            (app.exts.input, app.exts.input_back) = (crate::rpc::XCOMM.to_string(), 0);
+            (app.exts.input, app.exts.input_back) = (crate::api::methods::XCOMM.to_string(), 0);
             install(app);
         }
         "fold" => {
