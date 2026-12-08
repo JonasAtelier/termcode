@@ -4,7 +4,7 @@ use super::*;
 fn narrow_search_controls_and_text_stay_inside_the_input() {
     let root = repo("narrow-alignment");
     let mut app = App::new(root.clone(), None);
-    app.query = "a very long search query".into();
+    app.search.query = "a very long search query".into();
     app.show_side(Side::SEARCH, true);
     for width in [12, 18, 28] {
         for padding in [0, 3, 8] {
@@ -51,27 +51,27 @@ fn reaping_closes_pipes_so_a_child_blocked_on_a_full_pipe_exits() {
 fn searches_queue_behind_abandoned_rg_processes() {
     let root = repo("rgq");
     let mut app = App::new(root.clone(), None);
-    app.query = "needle".into();
+    app.search.query = "needle".into();
     app.live_rg.store(MAX_LIVE_RG, Ordering::SeqCst); // two abandoned rg still running
     app.start_search();
-    assert!(app.search.is_none() && app.queued_search.is_some());
+    assert!(app.search.child.is_none() && app.search.queued.is_some());
     assert!(app.msg.contains("waiting for the previous search"), "{}", app.msg);
     // Esc cancels the queued request.
     app.focus = Focus::SearchInput;
     key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
-    assert!(app.queued_search.is_none() && app.msg == "search cancelled");
+    assert!(app.search.queued.is_none() && app.msg == "search cancelled");
     // The latest submitted request runs, with its query as submitted: text typed
     // afterwards without Enter is not searched.
-    app.query = "fn main".into();
+    app.search.query = "fn main".into();
     app.start_search();
-    app.query = "needle".into(); // typed, not submitted
+    app.search.query = "needle".into(); // typed, not submitted
     app.drain();
-    assert!(app.queued_search.is_some(), "still two live");
+    assert!(app.search.queued.is_some(), "still two live");
     app.live_rg.store(MAX_LIVE_RG - 1, Ordering::SeqCst); // one of them ended
     app.drain();
-    assert!(app.queued_search.is_none() && app.search.is_some());
+    assert!(app.search.queued.is_none() && app.search.child.is_some());
     wait(&mut app);
-    assert!(!app.hits.is_empty() && app.hits.iter().all(|h| h.text.contains("fn main")), "{:?}", app.hits);
+    assert!(!app.search.hits.is_empty() && app.search.hits.iter().all(|h| h.text.contains("fn main")), "{:?}", app.search.hits);
     assert_eq!(app.live_rg.load(Ordering::SeqCst), MAX_LIVE_RG - 1, "finished rg counted out");
     // A cancelled search is counted out once rg ends.
     app.live_rg.store(0, Ordering::SeqCst);
@@ -94,11 +94,11 @@ fn search_streams_and_stops_at_cap() {
     fs::create_dir_all(&tmp).unwrap();
     fs::write(tmp.join("many.txt"), "e\n".repeat(MAX_HITS * 3)).unwrap();
     let mut app = App::new(tmp.clone(), None);
-    app.query = "e".into();
+    app.search.query = "e".into();
     app.start_search();
     wait(&mut app);
-    assert!(app.search.is_none(), "rg still running");
-    assert_eq!(app.hits.len(), MAX_HITS);
+    assert!(app.search.child.is_none(), "rg still running");
+    assert_eq!(app.search.hits.len(), MAX_HITS);
     assert!(app.msg.contains("search stopped"), "{}", app.msg);
     wait_idle(&mut app);
     fs::remove_dir_all(&tmp).unwrap();
@@ -111,7 +111,7 @@ fn arrows_in_search_results_show_each_match_as_they_go() {
     fs::write(root.join("b.txt"), "arrow_token there\n").unwrap();
     let mut app = App::new(root.clone(), None);
     app.show_side(Side::SEARCH, false);
-    app.query = "arrow_token".into();
+    app.search.query = "arrow_token".into();
     app.start_search();
     wait(&mut app);
     (app.sel[1], app.focus) = (0, Focus::Side);
@@ -138,7 +138,7 @@ fn search_file_groups_fold_without_opening_files_or_losing_results() {
     fs::write(root.join("zzz.txt"), "fold_token\n".repeat(2)).unwrap();
     let mut app = App::new(root.clone(), None);
     app.show_side(Side::SEARCH, false);
-    app.query = "fold_token".into();
+    app.search.query = "fold_token".into();
     app.start_search();
     wait(&mut app);
     let mut t = Terminal::new(TestBackend::new(110, 30)).unwrap();
@@ -155,7 +155,7 @@ fn search_file_groups_fold_without_opening_files_or_losing_results() {
     mouse(&mut app, MouseEventKind::Up(MouseButton::Left), x, y);
     assert_eq!(app.search_rows().len(), 4, "the arrow hides only that file's matches");
     assert!(app.groups[0].tabs.is_empty(), "folding must not open the file");
-    assert_eq!(app.hits.len(), 32, "folding keeps all search results");
+    assert_eq!(app.search.hits.len(), 32, "folding keeps all search results");
     assert!(screen(&mut app, &mut t).contains("32 results in 2 files"));
     header(&mut app, &mut t, "aaa.txt");
     key(&mut app, KeyCode::Right, KeyModifiers::NONE);
@@ -189,7 +189,7 @@ fn search_file_groups_fold_without_opening_files_or_losing_results() {
     assert_eq!(app.search_rows().len(), 34);
     header(&mut app, &mut t, "zzz.txt");
     key(&mut app, KeyCode::Left, KeyModifiers::NONE);
-    app.sel[1] = app.search_rows().iter().position(|r| matches!(r, SearchRow::Hit(h) if app.hits[*h].path == "aaa.txt" && app.hits[*h].line == 12)).unwrap();
+    app.sel[1] = app.search_rows().iter().position(|r| matches!(r, SearchRow::Hit(h) if app.search.hits[*h].path == "aaa.txt" && app.search.hits[*h].line == 12)).unwrap();
     key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
     assert_eq!(app.groups[0].tabs[0].view.cursor.line, 11, "result indices still target the correct line after folding another file");
     wait_idle(&mut app);
@@ -212,7 +212,7 @@ fn search_groups_and_scm_sections_stick_too() {
     assert_eq!(app.ui.sticky, [head]);
     assert!(side_line(&t, &app, app.ui.side_list.y).contains("Changes"));
     app.show_side(Side::SEARCH, false);
-    app.query = "needle".into();
+    app.search.query = "needle".into();
     app.start_search();
     wait(&mut app);
     let g = app.search_rows().iter().position(|r| matches!(r, SearchRow::File(p, _) if p == "many.txt")).unwrap();
@@ -233,8 +233,8 @@ fn search_groups_and_scm_sections_stick_too() {
 fn search_groups_and_changes_sections_hold_the_first_visible_row() {
     let root = repo("sweepscm");
     let mut app = App::new(root.clone(), None);
-    app.hits = (0..40).map(|i| SearchHit { path: format!("f{}.c", i / [1, 7, 2, 13][i % 4].max(1)), line: i + 1, col: 1, text: "x".into() }).collect();
-    app.hits.sort_by(|a, b| a.path.cmp(&b.path));
+    app.search.hits = (0..40).map(|i| SearchHit { path: format!("f{}.c", i / [1, 7, 2, 13][i % 4].max(1)), line: i + 1, col: 1, text: "x".into() }).collect();
+    app.search.hits.sort_by(|a, b| a.path.cmp(&b.path));
     app.side = Side::SEARCH;
     let rows = app.search_rows();
     let depth = |j: usize| rows.get(j).map(|r| matches!(r, SearchRow::Hit(_)) as usize);
@@ -267,23 +267,23 @@ fn search_runs_once_typing_pauses_without_enter() {
     key(&mut app, KeyCode::F(4), KeyModifiers::NONE);
     assert_eq!(app.focus, Focus::SearchInput);
     typ(&mut app, "need");
-    assert!(app.search.is_none() && app.hits.is_empty(), "not on every key");
+    assert!(app.search.child.is_none() && app.search.hits.is_empty(), "not on every key");
     typ(&mut app, "le");
-    let due = app.search_due.expect("a search is due");
+    let due = app.search.due.expect("a search is due");
     assert!(due > Instant::now() + SEARCH_DEBOUNCE / 2, "each key pushes it back");
-    app.search_due = Some(Instant::now()); // the pause
+    app.search.due = Some(Instant::now()); // the pause
     let mut dirty = false;
     app.step(&mut t, &mut dirty, |_| Ok(None)).unwrap();
     wait(&mut app);
-    assert!(app.hits.iter().any(|h| h.path == "src/main.rs"), "found without Enter");
+    assert!(app.search.hits.iter().any(|h| h.path == "src/main.rs"), "found without Enter");
     assert_eq!(app.focus, Focus::SearchInput, "still typing");
     // Emptied: the results go.
     for _ in 0..6 {
         key(&mut app, KeyCode::Backspace, KeyModifiers::NONE);
     }
-    app.search_due = Some(Instant::now());
+    app.search.due = Some(Instant::now());
     app.step(&mut t, &mut dirty, |_| Ok(None)).unwrap();
-    assert!(app.hits.is_empty());
+    assert!(app.search.hits.is_empty());
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -297,29 +297,29 @@ fn the_search_query_selects_whole_by_ctrl_a_or_double_click_to_copy_cut_or_repla
     // Ctrl+A, Ctrl+C: the whole query copied, shown selected, still there.
     key(&mut app, KeyCode::Char('a'), KeyModifiers::CONTROL);
     key(&mut app, KeyCode::Char('c'), KeyModifiers::CONTROL);
-    assert_eq!((app.clip.as_str(), app.query.as_str()), ("needle", "needle"));
+    assert_eq!((app.clip.as_str(), app.search.query.as_str()), ("needle", "needle"));
     screen(&mut app, &mut t);
     let inp = app.ui.side_input;
     assert_eq!(t.backend().buffer()[(inp.x + 2, inp.y)].bg, crate::theme::P.selection);
     // Typing replaces it; then it is unselected and typing adds.
     typ(&mut app, "pin");
     typ(&mut app, "e");
-    assert_eq!(app.query, "pine");
+    assert_eq!(app.search.query, "pine");
     // A double-click selects it all; Ctrl+X cuts it.
     screen(&mut app, &mut t);
     for kind in [MouseEventKind::Down(MouseButton::Left), MouseEventKind::Up(MouseButton::Left)].repeat(2) {
         mouse(&mut app, kind, inp.x + 2, inp.y);
     }
     key(&mut app, KeyCode::Char('x'), KeyModifiers::CONTROL);
-    assert_eq!((app.clip.as_str(), app.query.as_str()), ("pine", ""));
+    assert_eq!((app.clip.as_str(), app.search.query.as_str()), ("pine", ""));
     // A paste replaces a selected query; Backspace clears one.
     typ(&mut app, "abc");
     key(&mut app, KeyCode::Char('a'), KeyModifiers::CONTROL);
     app.on_paste("xyz");
-    assert_eq!(app.query, "xyz");
+    assert_eq!(app.search.query, "xyz");
     key(&mut app, KeyCode::Char('a'), KeyModifiers::CONTROL);
     key(&mut app, KeyCode::Backspace, KeyModifiers::NONE);
-    assert_eq!(app.query, "");
+    assert_eq!(app.search.query, "");
     // A single click leaves it unselected.
     typ(&mut app, "q");
     key(&mut app, KeyCode::Char('a'), KeyModifiers::CONTROL);
@@ -327,6 +327,6 @@ fn the_search_query_selects_whole_by_ctrl_a_or_double_click_to_copy_cut_or_repla
     std::thread::sleep(DOUBLE_CLICK);
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), inp.x + 3, inp.y);
     typ(&mut app, "r");
-    assert_eq!(app.query, "qr");
+    assert_eq!(app.search.query, "qr");
     let _ = fs::remove_dir_all(&root);
 }

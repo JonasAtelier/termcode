@@ -248,10 +248,10 @@ fn frame_time_with_big_lists() {
     app.off[0] = j.saturating_sub(5);
     let label = format!("Explorer, {} rows, off {}", app.tree.len(), app.off[0]);
     frame(&mut app, &label);
-    app.hits = (0..5000).map(|i| SearchHit { path: "big.c".into(), line: i + 1, col: 1, text: format!("needle {i}") }).collect();
-    (app.side, app.query, app.off[1]) = (Side::SEARCH, "needle".into(), 4990);
+    app.search.hits = (0..5000).map(|i| SearchHit { path: "big.c".into(), line: i + 1, col: 1, text: format!("needle {i}") }).collect();
+    (app.side, app.search.query, app.off[1]) = (Side::SEARCH, "needle".into(), 4990);
     frame(&mut app, "Search, 1 file x 5000 hits, off 4990");
-    app.hits = (0..5000).map(|i| SearchHit { path: format!("dir/f{:03}.c", i / 10), line: i + 1, col: 1, text: format!("needle {i}") }).collect();
+    app.search.hits = (0..5000).map(|i| SearchHit { path: format!("dir/f{:03}.c", i / 10), line: i + 1, col: 1, text: format!("needle {i}") }).collect();
     app.off[1] = 5400;
     frame(&mut app, "Search, 500 files x 10 hits, off 5400");
 }

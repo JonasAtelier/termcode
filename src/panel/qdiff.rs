@@ -2,6 +2,45 @@
 
 use super::*;
 
+/// Hot-exit backups: where they go, the version backed up per document, the next write.
+pub struct Backups {
+    pub dir: Option<PathBuf>,
+    pub(super) backed: HashMap<String, u64>,
+    /// The next write is due then.
+    pub(super) due: Option<Instant>,
+    /// The first edit not backed up yet (a write is due 5 s after it at the latest).
+    pub(super) first: Option<Instant>,
+    /// herdr socket path ("local" outside herdr) and this panel (pane id or
+    /// `local`, plus pid): the backups this panel writes and removes.
+    pub(super) scope: String,
+    pub(super) instance: String,
+}
+
+impl Backups {
+    pub(super) fn new() -> Backups {
+        Backups {
+            dir: None,
+            backed: HashMap::new(),
+            due: None,
+            first: None,
+            // Outside herdr (in place in a plain terminal) the session is "local".
+            scope: std::env::var("HERDR_SOCKET_PATH")
+                .ok()
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "local".into()),
+            // The pid too: panels run one after another in one pane never share a file.
+            instance: format!(
+                "{}-{}",
+                std::env::var("HERDR_PANE_ID")
+                    .ok()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "local".into()),
+                std::process::id()
+            ),
+        }
+    }
+}
+
 impl App {
     // ---- quick diff ------------------------------------------------------------
 
@@ -224,7 +263,7 @@ impl App {
 
     /// Files under the root with a backup no running panel owns.
     pub(super) fn pending_backups(&self) -> usize {
-        let Some(dir) = &self.backup_dir else { return 0 };
+        let Some(dir) = &self.backup.dir else { return 0 };
         let files: std::collections::HashSet<String> = editor::orphan_backups(dir, PANEL_COMM)
             .into_iter()
             .filter_map(|(_, v)| v["path"].as_str().map(String::from))
@@ -236,9 +275,9 @@ impl App {
     /// Write backups for dirty buffers whose current version is not on disk yet;
     /// delete backups of buffers that became clean or were closed.
     pub fn sync_backups(&mut self) {
-        self.backup_due = None;
-        self.backup_first = None;
-        let Some(dir) = self.backup_dir.clone() else { return };
+        self.backup.due = None;
+        self.backup.first = None;
+        let Some(dir) = self.backup.dir.clone() else { return };
         let mut seen = Vec::new();
         for (key, doc) in &self.docs {
             let Doc::Text(b) = doc else { continue };
@@ -247,16 +286,22 @@ impl App {
             }
             if b.dirty() {
                 seen.push(key.clone());
-                if self.backed.get(key) != Some(&b.version()) && editor::write_backup(&dir, &self.backup_scope, &self.backup_instance, b).is_ok() {
-                    self.backed.insert(key.clone(), b.version());
+                if self.backup.backed.get(key) != Some(&b.version()) && editor::write_backup(&dir, &self.backup.scope, &self.backup.instance, b).is_ok() {
+                    self.backup.backed.insert(key.clone(), b.version());
                 }
             }
         }
-        let stale: Vec<String> = self.backed.keys().filter(|k| !seen.contains(k)).cloned().collect();
+        let stale: Vec<String> = self
+            .backup
+            .backed
+            .keys()
+            .filter(|k| !seen.contains(k))
+            .cloned()
+            .collect();
         for key in stale {
-            self.backed.remove(&key);
+            self.backup.backed.remove(&key);
             if let Some(rel) = key.strip_prefix("file:") {
-                editor::remove_backup(&dir, &self.backup_scope, &self.backup_instance, &self.root.join(rel));
+                editor::remove_backup(&dir, &self.backup.scope, &self.backup.instance, &self.root.join(rel));
             }
         }
     }
@@ -264,12 +309,12 @@ impl App {
     /// After an edit: back up about 1 s after the last change, and no later than
     /// 5 s after the first unsaved one even while typing continues.
     pub(super) fn schedule_backup(&mut self) {
-        let pending = self.docs.iter().any(|(k, d)| matches!(d, Doc::Text(b) if b.dirty() && self.backed.get(k) != Some(&b.version())));
-        let clean_backed = self.backed.keys().any(|k| !matches!(self.docs.get(k), Some(Doc::Text(b)) if b.dirty()));
+        let pending = self.docs.iter().any(|(k, d)| matches!(d, Doc::Text(b) if b.dirty() && self.backup.backed.get(k) != Some(&b.version())));
+        let clean_backed = self.backup.backed.keys().any(|k| !matches!(self.docs.get(k), Some(Doc::Text(b)) if b.dirty()));
         if pending {
             let now = Instant::now();
-            let first = *self.backup_first.get_or_insert(now);
-            self.backup_due = Some((now + Duration::from_secs(1)).min(first + Duration::from_secs(5)));
+            let first = *self.backup.first.get_or_insert(now);
+            self.backup.due = Some((now + Duration::from_secs(1)).min(first + Duration::from_secs(5)));
         } else if clean_backed {
             self.sync_backups();
         }
@@ -289,9 +334,9 @@ impl App {
         let Some(Doc::Text(b)) = self.docs.get_mut(key) else { return Ok(()) };
         b.tidy(view, trim, newline);
         let b = &*b;
-        if let Some(dir) = &self.backup_dir {
-            editor::write_backup(dir, &self.backup_scope, &self.backup_instance, b).map_err(|e| format!("backup before save failed: {e}"))?;
-            self.backed.insert(key.to_string(), b.version());
+        if let Some(dir) = &self.backup.dir {
+            editor::write_backup(dir, &self.backup.scope, &self.backup.instance, b).map_err(|e| format!("backup before save failed: {e}"))?;
+            self.backup.backed.insert(key.to_string(), b.version());
         }
         let r = match self.docs.get_mut(key) {
             Some(Doc::Text(b)) => b.save(),
@@ -304,7 +349,7 @@ impl App {
     /// A file just opened has backups no running panel owns (any session or
     /// panel): offer the newest; the others wait for the next open.
     pub(crate) fn offer_restore(&mut self, key: &str) {
-        let (Some(dir), Some(rel)) = (&self.backup_dir, key.strip_prefix("file:")) else { return };
+        let (Some(dir), Some(rel)) = (&self.backup.dir, key.strip_prefix("file:")) else { return };
         let path = self.root.join(rel);
         let mine = path.to_string_lossy();
         let found: Vec<(PathBuf, serde_json::Value)> =

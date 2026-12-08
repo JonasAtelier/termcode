@@ -111,12 +111,12 @@ impl App {
 
     pub fn search_rows(&self) -> Vec<SearchRow> {
         let mut rows = Vec::new();
-        for (i, h) in self.hits.iter().enumerate() {
-            if i == 0 || self.hits[i - 1].path != h.path {
-                let n = self.hits[i..].iter().take_while(|x| x.path == h.path).count();
+        for (i, h) in self.search.hits.iter().enumerate() {
+            if i == 0 || self.search.hits[i - 1].path != h.path {
+                let n = self.search.hits[i..].iter().take_while(|x| x.path == h.path).count();
                 rows.push(SearchRow::File(h.path.clone(), n));
             }
-            if !self.search_closed.contains(&h.path) {
+            if !self.search.closed.contains(&h.path) {
                 rows.push(SearchRow::Hit(i));
             }
         }
@@ -125,8 +125,8 @@ impl App {
 
     pub(super) fn toggle_search_group(&mut self, i: usize) {
         let Some(SearchRow::File(path, _)) = self.search_rows().into_iter().nth(i) else { return };
-        if !self.search_closed.remove(&path) {
-            self.search_closed.insert(path);
+        if !self.search.closed.remove(&path) {
+            self.search.closed.insert(path);
         }
         self.sel[1] = i;
         self.off[1] = self.off[1].min(i).min(self.side_count().saturating_sub(self.ui.side_rows.max(1)));
@@ -200,7 +200,7 @@ impl App {
             Side::SEARCH if input => Focus::SearchInput,
             _ => Focus::Side,
         };
-        self.query_all = false;
+        self.search.query_all = false;
         self.refresh();
         self.save_layout();
         crate::ext::shown(self, s);
@@ -266,7 +266,7 @@ impl App {
             },
             Side::SEARCH => match self.search_rows().get(i) {
                 Some(SearchRow::Hit(h)) => {
-                    let h = self.hits[*h].clone();
+                    let h = self.search.hits[*h].clone();
                     self.open_file_at(&h.path, h.line, h.col);
                     if pin {
                         self.pin_active();

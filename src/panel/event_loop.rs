@@ -522,15 +522,15 @@ impl App {
         dirty: &mut bool,
         mut next: impl FnMut(Duration) -> io::Result<Option<Event>>,
     ) -> io::Result<Duration> {
-        if self.backup_due.is_some_and(|t| Instant::now() >= t) {
+        if self.backup.due.is_some_and(|t| Instant::now() >= t) {
             self.sync_backups();
         }
         if self.qdiff_due.is_some_and(|t| Instant::now() >= t) {
             self.update_qdiff();
             *dirty = true;
         }
-        if self.search_due.is_some_and(|t| Instant::now() >= t) {
-            self.search_due = None;
+        if self.search.due.is_some_and(|t| Instant::now() >= t) {
+            self.search.due = None;
             self.start_search();
             *dirty = true;
         }
@@ -614,11 +614,11 @@ impl App {
         }
         // Wake often only while rg/git output streams in or a backup is pending,
         // so a HUP is noticed within 100 ms whenever there is something to save.
-        let busy = self.search.is_some()
+        let busy = self.search.child.is_some()
             || crate::api::waiting(self)
-            || self.queued_search.is_some()
+            || self.search.queued.is_some()
             || !self.loading.is_empty()
-            || self.backup_due.is_some()
+            || self.backup.due.is_some()
             || self.nav.busy()
             || self.gitui.busy()
             || self.gitui.refs.busy()
@@ -642,7 +642,7 @@ impl App {
         let tip_due = self.tip.as_ref().filter(|t| !t.shown).map(|t| t.since + TIP_DELAY);
         let upgrade_due = self.upgrade.next.filter(|_| self.upgrade.watch);
         let poll_due = self.status_poll_due.filter(|_| self.poll_status);
-        for t in [self.tree_spring.as_ref().map(|s| s.1), self.anim_due, self.qdiff_due, self.gitui.due(), self.refresh_due, self.session.due, self.nav.hover.due, tip_due, upgrade_due, self.search_due, poll_due, self.lints.due()].into_iter().flatten() {
+        for t in [self.tree_spring.as_ref().map(|s| s.1), self.anim_due, self.qdiff_due, self.gitui.due(), self.refresh_due, self.session.due, self.nav.hover.due, tip_due, upgrade_due, self.search.due, poll_due, self.lints.due()].into_iter().flatten() {
             wait = wait.min(t.saturating_duration_since(Instant::now()));
         }
         // A far jump's first highlighting catches up one budgeted slice per frame

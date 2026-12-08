@@ -30,9 +30,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 // `impl App`, by topic.
 mod qdiff;
+use qdiff::Backups;
 mod gitfs;
 pub(crate) mod rename;
 mod search;
+use search::Search;
 mod outline;
 mod tabs;
 mod find;
@@ -1202,28 +1204,9 @@ pub struct App {
     /// Folded Source Control groups: Merge Changes, Staged Changes, Changes.
     pub scm_folded: [bool; 3],
     pub tree: Vec<Node>,
-    pub query: String,
-    /// The whole Search query is selected (Ctrl+A, a double-click): copied by Ctrl+C,
-    /// cut by Ctrl+X, replaced by typing or a paste.
-    pub query_all: bool,
-    /// The Search query's caret, as chars from its end (`kit::line_caret`).
-    pub query_back: usize,
-    /// Search toggles; all off like VS Code.
-    pub search_opts: MatchOpts,
-    pub hits: Vec<SearchHit>,
-    pub search_closed: HashSet<String>,
-    pub search: Option<Child>,
-    /// Tells the running search's reader thread to stop.
-    search_stop: Arc<AtomicBool>,
+    pub search: Search,
     /// rg processes not yet reaped (running or abandoned), Search and nav lookups alike.
     pub(crate) live_rg: Arc<AtomicUsize>,
-    /// A search waits until fewer than MAX_LIVE_RG rg processes are left.
-    pub queued_search: Option<(String, MatchOpts)>,
-    /// The query changed: it runs at this time unless it changes again first.
-    search_due: Option<Instant>,
-    gen: u64,
-    tx: mpsc::SyncSender<(u64, Option<SearchHit>)>,
-    rx: mpsc::Receiver<(u64, Option<SearchHit>)>,
     pub sel: [usize; 4],
     pub off: [usize; 4],
     pub docs: HashMap<String, Doc>,
@@ -1282,15 +1265,7 @@ pub struct App {
     load_gen: u64,
     /// The last interactive diff load, cancelled when the next one replaces it.
     diff_cancel: Option<(String, Arc<AtomicBool>)>,
-    /// Hot-exit backups: directory, the version backed up per document, next write.
-    pub backup_dir: Option<PathBuf>,
-    backed: HashMap<String, u64>,
-    backup_due: Option<Instant>,
-    backup_first: Option<Instant>,
-    /// herdr socket path ("local" outside herdr) and this panel (pane id or
-    /// `local`, plus pid): the backups this panel writes and removes.
-    backup_scope: String,
-    backup_instance: String,
+    pub backup: Backups,
     pub msg: String,
     pub quit: bool,
     /// Quit to exec the installed binary in place (`run`), not to end.
@@ -1490,7 +1465,6 @@ impl App {
     pub fn new(root: PathBuf, layout_file: Option<PathBuf>) -> App {
         #[cfg(test)]
         sweep_test_dirs();
-        let (tx, rx) = mpsc::sync_channel(MAX_HITS + 1);
         let (load_tx, load_rx) = mpsc::channel();
         let repo = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let mut git_root = crate::repo_root(&root);
@@ -1587,20 +1561,8 @@ impl App {
             scm_files: Vec::new(),
             scm_folded: [false; 3],
             tree: Vec::new(),
-            query: String::new(),
-            query_all: false,
-            query_back: 0,
-            search_opts: MatchOpts::default(),
-            hits: Vec::new(),
-            search_closed: HashSet::new(),
-            search: None,
-            search_stop: Arc::new(AtomicBool::new(false)),
+            search: Search::new(),
             live_rg: Arc::new(AtomicUsize::new(0)),
-            queued_search: None,
-            search_due: None,
-            gen: 0,
-            tx,
-            rx,
             sel: [0; 4],
             off: [0; 4],
             docs: HashMap::new(),
@@ -1640,18 +1602,7 @@ impl App {
             loading: HashMap::new(),
             load_gen: 0,
             diff_cancel: None,
-            backup_dir: None,
-            backed: HashMap::new(),
-            backup_due: None,
-            backup_first: None,
-            // Outside herdr (in place in a plain terminal) the session is "local".
-            backup_scope: std::env::var("HERDR_SOCKET_PATH").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "local".into()),
-            // The pid too: panels run one after another in one pane never share a file.
-            backup_instance: format!(
-                "{}-{}",
-                std::env::var("HERDR_PANE_ID").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "local".into()),
-                std::process::id()
-            ),
+            backup: Backups::new(),
             msg: String::new(),
             quit: false,
             reload: false,
@@ -1687,7 +1638,7 @@ impl App {
             lints: Default::default(),
             session: Default::default(),
         };
-        a.backup_dir = a.layout_file.as_ref().and_then(|p| p.parent()).map(|d| d.join("backup"));
+        a.backup.dir = a.layout_file.as_ref().and_then(|p| p.parent()).map(|d| d.join("backup"));
         // The first frame shows the real status: read it here, once, synchronously.
         a.refresh_files();
         if let Some(g) = a.git_root.clone() {

@@ -158,7 +158,7 @@ impl App {
                 let seed = self.active_selection().filter(|s| !s.is_empty() && !s.contains('\n'));
                 self.show_side(Side::SEARCH, true);
                 if let Some(s) = seed {
-                    (self.query, self.query_back) = (s, 0);
+                    (self.search.query, self.search.query_back) = (s, 0);
                 }
                 return;
             }
@@ -373,42 +373,44 @@ impl App {
     }
 
     pub(super) fn input_key(&mut self, k: KeyEvent, ctrl: bool, alt: bool) {
-        let all = std::mem::take(&mut self.query_all) && !self.query.is_empty();
+        let all = std::mem::take(&mut self.search.query_all) && !self.search.query.is_empty();
         // A selected query goes as the first change starts (typing, Backspace, Ctrl+X).
         let take = |app: &mut App| {
             if all {
-                app.query.clear();
+                app.search.query.clear();
                 app.search_on_type();
             }
             all
         };
         match k.code {
-            KeyCode::Char('a') if ctrl => (self.query_all, self.query_back) = (true, 0),
+            KeyCode::Char('a') if ctrl => {
+                (self.search.query_all, self.search.query_back) = (true, 0)
+            }
             // Nothing selected: Ctrl+C still takes the whole query (as a rename's name).
-            KeyCode::Char('c') if ctrl && !self.query.is_empty() => {
-                self.query_all = all;
-                self.msg = format!("copied via {}", clipboard_set(&self.query));
-                self.clip = self.query.clone();
+            KeyCode::Char('c') if ctrl && !self.search.query.is_empty() => {
+                self.search.query_all = all;
+                self.msg = format!("copied via {}", clipboard_set(&self.search.query));
+                self.clip = self.search.query.clone();
             }
             KeyCode::Char('x') if ctrl && all => {
-                self.msg = format!("cut via {}", clipboard_set(&self.query));
-                self.clip = std::mem::take(&mut self.query);
+                self.msg = format!("cut via {}", clipboard_set(&self.search.query));
+                self.clip = std::mem::take(&mut self.search.query);
                 self.search_on_type();
             }
             KeyCode::Char('v') if ctrl => {
-                self.query_all = all;
+                self.search.query_all = all;
                 let text = clipboard_get().unwrap_or_else(|| self.clip.clone());
                 self.paste_text(&text);
             }
             KeyCode::Backspace | KeyCode::Delete if take(self) => {}
             KeyCode::Enter => {
-                self.search_due = None;
+                self.search.due = None;
                 self.start_search();
                 self.focus = Focus::Side;
             }
-            KeyCode::Esc if self.search.is_some() || self.queued_search.is_some() || self.search_due.is_some() => {
-                self.search_due = None;
-                self.queued_search = None;
+            KeyCode::Esc if self.search.child.is_some() || self.search.queued.is_some() || self.search.due.is_some() => {
+                self.search.due = None;
+                self.search.queued = None;
                 self.stop_search();
                 self.msg = "search cancelled".into();
             }
@@ -418,7 +420,7 @@ impl App {
                 if matches!(k.code, KeyCode::Char(_)) && !ctrl && !alt {
                     take(self);
                 }
-                if crate::ui::kit::line_key(&mut self.query, &mut self.query_back, k) == Some(true) {
+                if crate::ui::kit::line_key(&mut self.search.query, &mut self.search.query_back, k) == Some(true) {
                     self.search_on_type();
                 }
             }
@@ -427,7 +429,7 @@ impl App {
 
     /// The query changed: search once typing pauses (an emptied query clears the results).
     pub(super) fn search_on_type(&mut self) {
-        self.search_due = Some(Instant::now() + SEARCH_DEBOUNCE);
+        self.search.due = Some(Instant::now() + SEARCH_DEBOUNCE);
     }
 
     pub(super) fn side_key(&mut self, k: KeyEvent) {
@@ -506,7 +508,7 @@ impl App {
             KeyCode::Char(' ') => self.activate_side(self.sel[s], false),
             KeyCode::Left | KeyCode::Right if self.side == Side::SEARCH => {
                 let i = self.sel[s];
-                if matches!(self.search_rows().get(i), Some(SearchRow::File(p, _)) if self.search_closed.contains(p) == (k.code == KeyCode::Right)) {
+                if matches!(self.search_rows().get(i), Some(SearchRow::File(p, _)) if self.search.closed.contains(p) == (k.code == KeyCode::Right)) {
                     self.toggle_search_group(i);
                 }
             }
@@ -516,7 +518,7 @@ impl App {
                     self.toggle(i);
                 }
             }
-            KeyCode::Char('/') if self.side == Side::SEARCH => (self.focus, self.query_all) = (Focus::SearchInput, false),
+            KeyCode::Char('/') if self.side == Side::SEARCH => (self.focus, self.search.query_all) = (Focus::SearchInput, false),
             // h: the file's history, in the TIMELINE under the tree.
             KeyCode::Char('h') if self.side == Side::EXPLORER => {
                 if let Some(n) = self.tree.get(self.sel[s]).filter(|n| !n.dir) {
@@ -828,10 +830,10 @@ impl App {
         }
         match self.focus {
             Focus::SearchInput => {
-                if std::mem::take(&mut self.query_all) {
-                    (self.query, self.query_back) = (String::new(), 0);
+                if std::mem::take(&mut self.search.query_all) {
+                    (self.search.query, self.search.query_back) = (String::new(), 0);
                 }
-                self.query.insert_str(crate::ui::kit::line_caret(&self.query, self.query_back), &text.replace(['\r', '\n'], " "));
+                self.search.query.insert_str(crate::ui::kit::line_caret(&self.search.query, self.search.query_back), &text.replace(['\r', '\n'], " "));
                 self.search_on_type();
             }
             Focus::Find => {

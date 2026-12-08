@@ -211,7 +211,7 @@ fn a_result_after_focus_left_the_editor_is_dropped_and_typing_reaches_the_input(
     assert!(app.nav.peek.is_some());
     app.show_side(Side::SEARCH, true);
     press(&mut app, KeyCode::Char('x'), KeyModifiers::NONE);
-    assert_eq!(app.query, "x");
+    assert_eq!(app.search.query, "x");
     // A peek too small to draw closes instead of taking keys unseen.
     app.focus = Focus::Editor;
     let mut tiny = term(40, 7);

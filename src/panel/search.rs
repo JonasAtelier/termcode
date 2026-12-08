@@ -2,29 +2,76 @@
 
 use super::*;
 
+/// The Search view: its query and toggles, its results, the rg run behind them.
+pub struct Search {
+    pub query: String,
+    /// The whole Search query is selected (Ctrl+A, a double-click): copied by Ctrl+C,
+    /// cut by Ctrl+X, replaced by typing or a paste.
+    pub query_all: bool,
+    /// The Search query's caret, as chars from its end (`kit::line_caret`).
+    pub query_back: usize,
+    /// Search toggles; all off like VS Code.
+    pub opts: MatchOpts,
+    pub hits: Vec<SearchHit>,
+    /// The files whose results are folded.
+    pub closed: HashSet<String>,
+    /// The running rg.
+    pub child: Option<Child>,
+    /// Tells the running search's reader thread to stop.
+    pub(super) stop: Arc<AtomicBool>,
+    /// A search waits until fewer than MAX_LIVE_RG rg processes are left.
+    pub queued: Option<(String, MatchOpts)>,
+    /// The query changed: it runs at this time unless it changes again first.
+    pub(super) due: Option<Instant>,
+    pub(super) gen: u64,
+    pub(super) tx: mpsc::SyncSender<(u64, Option<SearchHit>)>,
+    pub(super) rx: mpsc::Receiver<(u64, Option<SearchHit>)>,
+}
+
+impl Search {
+    pub(super) fn new() -> Search {
+        let (tx, rx) = mpsc::sync_channel(MAX_HITS + 1);
+        Search {
+            query: String::new(),
+            query_all: false,
+            query_back: 0,
+            opts: MatchOpts::default(),
+            hits: Vec::new(),
+            closed: HashSet::new(),
+            child: None,
+            stop: Arc::new(AtomicBool::new(false)),
+            queued: None,
+            due: None,
+            gen: 0,
+            tx,
+            rx,
+        }
+    }
+}
+
 impl App {
     // ---- search ------------------------------------------------------------------
 
     /// Search for the query and toggles as they are now (Enter or a toggle).
     pub fn start_search(&mut self) {
-        let req = (self.query.clone(), self.search_opts);
+        let req = (self.search.query.clone(), self.search.opts);
         self.run_search(req);
     }
 
     pub(super) fn run_search(&mut self, (query, opts): (String, MatchOpts)) {
         self.stop_search();
-        self.hits.clear();
-        self.search_closed.clear();
+        self.search.hits.clear();
+        self.search.closed.clear();
         self.sel[1] = 0;
         self.off[1] = 0;
-        self.queued_search = None;
+        self.search.queued = None;
         if query.is_empty() {
             return;
         }
         // Without kill, an abandoned rg runs until it ends: cap them, and run only
         // the latest request, as submitted, once one has ended. The slot is ours from here.
         if !take_slot(&self.live_rg) {
-            self.queued_search = Some((query, opts));
+            self.search.queued = Some((query, opts));
             self.msg = "waiting for the previous search…".into();
             return;
         }
@@ -57,9 +104,9 @@ impl App {
             reap(child, Some(self.live_rg.clone()));
             return;
         };
-        let (tx, gen) = (self.tx.clone(), self.gen);
+        let (tx, gen) = (self.search.tx.clone(), self.search.gen);
         let stop = Arc::new(AtomicBool::new(false));
-        self.search_stop = stop.clone();
+        self.search.stop = stop.clone();
         std::thread::spawn(move || {
             let mut sent = 0;
             for line in BufReader::new(out).split(b'\n').map_while(Result::ok) {
@@ -76,16 +123,16 @@ impl App {
             }
             let _ = tx.send((gen, None));
         });
-        self.search = Some(child);
+        self.search.child = Some(child);
         self.msg = format!("searching {query:?}…");
     }
 
     /// Abandon the running search: its reader stops, rg exits on the closed
     /// pipe (or when done) and is reaped in the background.
     pub fn stop_search(&mut self) {
-        self.gen += 1;
-        self.search_stop.store(true, Ordering::Relaxed);
-        if let Some(c) = self.search.take() {
+        self.search.gen += 1;
+        self.search.stop.store(true, Ordering::Relaxed);
+        if let Some(c) = self.search.child.take() {
             reap(c, Some(self.live_rg.clone()));
         }
     }
@@ -93,31 +140,34 @@ impl App {
     /// Pull streamed search hits and finished background loads.
     pub fn drain(&mut self) -> bool {
         let mut changed = false;
-        while let Ok((gen, hit)) = self.rx.try_recv() {
-            if gen != self.gen {
+        while let Ok((gen, hit)) = self.search.rx.try_recv() {
+            if gen != self.search.gen {
                 continue;
             }
             changed = true;
             match hit {
-                Some(_) if self.hits.len() >= MAX_HITS => {
+                Some(_) if self.search.hits.len() >= MAX_HITS => {
                     self.stop_search();
                     self.msg = format!("{MAX_HITS}+ hits, search stopped");
                 }
-                Some(h) => self.hits.push(h),
+                Some(h) => self.search.hits.push(h),
                 None => {
                     // rg closed stdout, so it is exiting: wait (not kill) to keep its exit code.
-                    self.gen += 1;
-                    let code = self.search.take().and_then(|mut c| {
+                    self.search.gen += 1;
+                    let code = self.search.child.take().and_then(|mut c| {
                         let st = c.wait().ok();
                         self.live_rg.fetch_sub(1, Ordering::SeqCst);
                         st
                     });
                     let code = code.and_then(|s| s.code());
-                    let n = self.hits.len();
+                    let n = self.search.hits.len();
                     self.msg = match code {
                         Some(2) if n == 0 => "rg error (invalid pattern?)".into(),
-                        Some(2) => format!("{n} hits for {:?} (some files unreadable)", self.query),
-                        _ => format!("{n} hits for {:?}", self.query),
+                        Some(2) => format!(
+                            "{n} hits for {:?} (some files unreadable)",
+                            self.search.query
+                        ),
+                        _ => format!("{n} hits for {:?}", self.search.query),
                     };
                 }
             }
@@ -180,8 +230,8 @@ impl App {
             self.find_refresh();
             changed = true;
         }
-        if self.queued_search.is_some() && self.live_rg.load(Ordering::SeqCst) < MAX_LIVE_RG {
-            if let Some(req) = self.queued_search.take() {
+        if self.search.queued.is_some() && self.live_rg.load(Ordering::SeqCst) < MAX_LIVE_RG {
+            if let Some(req) = self.search.queued.take() {
                 self.run_search(req);
             }
             changed = true;

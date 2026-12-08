@@ -76,13 +76,13 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
             fill(f, inp, P.input_bg);
             // A pill: its caps take the padding cells either end, so the text and the
             // toggles keep their columns; the card border and the caret show focus.
-            let cx = input_marked(f, text, &app.query, "Search", (focused && crate::theme::ascii()).then_some(P.focus_border), kit::line_caret(&app.query, app.query_back));
-            if focused && app.query_all {
-                select_all(f, text, &app.query);
+            let cx = input_marked(f, text, &app.search.query, "Search", (focused && crate::theme::ascii()).then_some(P.focus_border), kit::line_caret(&app.search.query, app.search.query_back));
+            if focused && app.search.query_all {
+                select_all(f, text, &app.search.query);
             }
             round_ends(f, inp, P.input_bg, P.sidebar_bg);
             app.ui.side_input = inp;
-            let o = app.search_opts;
+            let o = app.search.opts;
             let toggles = [(ic.case, o.case, FindBtn::SearchCase), (ic.word, o.word, FindBtn::SearchWord), (ic.regex, o.regex, FindBtn::SearchRegex)];
             let mut tx = inp.right().saturating_sub(controls);
             for (icon, on, b) in toggles.into_iter().take(if controls > 0 { 3 } else { 0 }) {
@@ -97,9 +97,9 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
             }
             // One sectionGap between the field and the results, which the summary heads.
             y += 1 + lay.s.section_gap;
-            if !app.hits.is_empty() {
+            if !app.search.hits.is_empty() {
                 let files = app.search_rows().iter().filter(|r| matches!(r, SearchRow::File(..))).count();
-                let summary = format!(" {} results in {files} files", app.hits.len());
+                let summary = format!(" {} results in {files} files", app.search.hits.len());
                 row(f, inset(Rect::new(r.x, y, r.width, 1), lay.pad), P.sidebar_bg, vec![Span::styled(summary, Style::new().fg(P.dim))]);
                 y += 1;
             }
@@ -122,7 +122,7 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
     for k in 0..h {
         let i = app.off[s] + k;
         if i >= n {
-            if i == 0 && app.side == Side::SEARCH && app.query.is_empty() {
+            if i == 0 && app.side == Side::SEARCH && app.search.query.is_empty() {
                 let hint = Span::styled("  Type and press Enter (F4/Alt+4)", Style::new().fg(P.dim));
                 row(f, inset(Rect::new(list.x, list.y, list.width, 1), lay.pad), P.sidebar_bg, vec![hint]);
             }
@@ -457,7 +457,7 @@ fn search_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, hr: &SearchRow, 
     let g = crate::blocks::icon_gap(app.settings.spacing.icon_gap);
     match hr {
         SearchRow::File(p, n) => {
-            let chev = if app.search_closed.contains(p) { ic.chev_right } else { ic.chev_down };
+            let chev = if app.search.closed.contains(p) { ic.chev_right } else { ic.chev_down };
             app.ui.search_folds.push((Rect::new(r.x, r.y, (2 + g).min(r.width), 1), i));
             let dir = p.rsplit_once('/').map_or(String::new(), |(d, _)| format!(" {d}"));
             let (glyph, gfg) = file_icon(base(p), &app.settings.file_icons);
@@ -479,9 +479,9 @@ fn search_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, hr: &SearchRow, 
             right(f, r, count);
         }
         SearchRow::Hit(h) => {
-            let h = &app.hits[*h];
+            let h = &app.search.hits[*h];
             let mut spans = vec![Span::raw(spaces(3 + 2 * g))]; // under the file name
-            spans.extend(match_spans(&h.text, h.col, app.query.len()));
+            spans.extend(match_spans(&h.text, h.col, app.search.query.len()));
             row(f, r, bg, spans);
         }
     }

@@ -116,7 +116,7 @@ fn narrow_rows_cut_once_and_keep_a_gap_before_the_meta() {
     let mut app = app(&t, &r);
     let mut tm = term();
     app.open_file(0, file, false);
-    app.query = "needle".into();
+    app.search.query = "needle".into();
     app.start_search();
     for w in [30u16, 36, 50] {
         app.side_w = Some(w);
@@ -127,7 +127,7 @@ fn narrow_rows_cut_once_and_keep_a_gap_before_the_meta() {
             for _ in 0..2 {
                 screen(&mut app, &mut tm);
                 for _ in 0..300 {
-                    if app.search.is_none() && app.queued_search.is_none() {
+                    if app.search.child.is_none() && app.search.queued.is_none() {
                         break;
                     }
                     app.drain();

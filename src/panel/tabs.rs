@@ -136,7 +136,7 @@ impl App {
         self.open_file(self.ag, rel, true);
         // A place in the text: the source, not the preview.
         self.md_show(self.ag, false);
-        let q = self.query.clone();
+        let q = self.search.query.clone();
         if let Some((b, tab)) = self.editor() {
             let p = b.clamp(Pos::new(line.saturating_sub(1), col.saturating_sub(1)));
             let end = Pos::new(p.line, p.col + q.len());
@@ -528,10 +528,10 @@ impl App {
                 self.sync_backups();
                 // Our own backup now holds the restored text: retire the chosen one,
                 // unless it is that very file or ours could not be written.
-                let ours = key.strip_prefix("file:").zip(self.backup_dir.as_ref()).map(|(rel, dir)| {
-                    editor::backup_file(dir, &self.backup_scope, &self.backup_instance, &self.root.join(rel))
+                let ours = key.strip_prefix("file:").zip(self.backup.dir.as_ref()).map(|(rel, dir)| {
+                    editor::backup_file(dir, &self.backup.scope, &self.backup.instance, &self.root.join(rel))
                 });
-                if restored && self.backed.contains_key(&key) && ours.as_ref() != Some(&file) {
+                if restored && self.backup.backed.contains_key(&key) && ours.as_ref() != Some(&file) {
                     let _ = fs::remove_file(&file);
                 }
             }

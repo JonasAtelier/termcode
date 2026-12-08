@@ -211,9 +211,9 @@ impl App {
             }
             FindBtn::SearchCase | FindBtn::SearchWord | FindBtn::SearchRegex => {
                 let t = match b {
-                    FindBtn::SearchCase => &mut self.search_opts.case,
-                    FindBtn::SearchWord => &mut self.search_opts.word,
-                    _ => &mut self.search_opts.regex,
+                    FindBtn::SearchCase => &mut self.search.opts.case,
+                    FindBtn::SearchWord => &mut self.search.opts.word,
+                    _ => &mut self.search.opts.regex,
                 };
                 *t = !*t;
                 self.start_search();

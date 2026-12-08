@@ -611,7 +611,7 @@ fn c_colours_match_vscode_cpptools_and_no_cell_uses_terminal_colours() {
     screen(&mut app, &mut t);
     assert_eq!(fg(&t, "Changes", 0), rgb(0xCCCCCC));
     assert_all_rgb(&t, "source control");
-    app.query = "port".into();
+    app.search.query = "port".into();
     app.start_search();
     wait(&mut app);
     app.show_side(Side::SEARCH, false);
@@ -738,9 +738,9 @@ fn sidebar_titles_share_the_top_frame_without_header_actions() {
             assert_eq!(cell_of(&t, "Search", 0).0, title, "{compact}/{style:?}: the field's text on the left edge");
             for (r, b) in app.ui.find_btns.clone() {
                 if b == FindBtn::SearchCase {
-                    let old = app.search_opts.case;
+                    let old = app.search.opts.case;
                     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), r.x, r.y);
-                    assert_ne!(app.search_opts.case, old, "toggle hit follows rendered icon");
+                    assert_ne!(app.search.opts.case, old, "toggle hit follows rendered icon");
                 }
             }
             app.show_side(Side::SCM, false);
@@ -2319,7 +2319,7 @@ fn search_quick_open_a_git_input_and_the_terminals_find_move_their_caret() {
     let mut t = Terminal::new(TestBackend::new(110, 20)).unwrap();
     app.show_side(Side::SEARCH, true);
     caret_edit(&mut app);
-    assert_eq!(app.query, "zyaxb", "Search");
+    assert_eq!(app.search.query, "zyaxb", "Search");
     screen(&mut app, &mut t);
     let r = app.ui.side_input;
     assert_eq!(t.get_cursor_position().unwrap(), Position::new(r.x + 2, r.y), "the terminal cursor after the z");

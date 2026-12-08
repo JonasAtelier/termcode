@@ -406,7 +406,7 @@ fn diff_selection_copies_one_side() {
     assert_eq!(copy(&mut app), "003");
     // F4 seeds Search with it, as VS Code seeds Find in Files.
     key(&mut app, KeyCode::F(4), KeyModifiers::NONE);
-    assert_eq!(app.query, "003");
+    assert_eq!(app.search.query, "003");
     app.focus = Focus::Editor;
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), wx, wy);
     assert_eq!(copy(&mut app), "line 003", "the third click: the line");

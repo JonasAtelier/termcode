@@ -46,7 +46,7 @@ fn mouse(app: &mut App, kind: MouseEventKind, x: u16, y: u16) {
 fn wait(app: &mut App) {
     for _ in 0..300 {
         app.drain();
-        if app.search.is_none() && app.queued_search.is_none() && app.loading.is_empty() && !app.gitui.busy() {
+        if app.search.child.is_none() && app.search.queued.is_none() && app.loading.is_empty() && !app.gitui.busy() {
             return;
         }
         std::thread::sleep(Duration::from_millis(10));

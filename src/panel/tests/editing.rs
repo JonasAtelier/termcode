@@ -77,7 +77,7 @@ fn hot_exit_backup_is_offered_on_reopen() {
     app.focus = Focus::Editor;
     typ(&mut app, "unsaved ");
     app.sync_backups(); // what HUP/TERM/panic and the 1 s timer do
-    let bak = editor::backup_file(&state.join("backup"), &app.backup_scope, &app.backup_instance, &root.join("README.md"));
+    let bak = editor::backup_file(&state.join("backup"), &app.backup.scope, &app.backup.instance, &root.join("README.md"));
     assert!(bak.exists());
     drop(app); // the panel dies without saving
 
@@ -120,7 +120,7 @@ fn failed_in_place_save_stays_dirty_with_backup_and_clean_save_is_a_no_op() {
     key(&mut app, KeyCode::Char('s'), KeyModifiers::CONTROL);
     assert!(app.msg.contains("save failed"), "{}", app.msg);
     assert!(app.editor().unwrap().0.dirty());
-    let bak = editor::backup_file(&state.join("backup"), &app.backup_scope, &app.backup_instance, &root.join("README.md"));
+    let bak = editor::backup_file(&state.join("backup"), &app.backup.scope, &app.backup.instance, &root.join("README.md"));
     let rec: serde_json::Value = serde_json::from_slice(&fs::read(&bak).unwrap()).unwrap();
     assert_eq!(rec["text"], "xhello");
     key(&mut app, KeyCode::Char('w'), KeyModifiers::CONTROL);
@@ -956,7 +956,7 @@ fn old_backup_formats_are_found_in_place() {
     app.run_prompt(restore);
     assert!(app.editor().unwrap().0.text().starts_with("legacy edit"));
     assert!(!bak.join("legacy.json").exists());
-    assert!(editor::backup_file(&bak, &app.backup_scope, &app.backup_instance, &readme).exists());
+    assert!(editor::backup_file(&bak, &app.backup.scope, &app.backup.instance, &readme).exists());
     assert!(bak.join("other.json").exists(), "another worktree's backup is left alone");
     wait_idle(&mut app);
     fs::remove_dir_all(&root).unwrap();
@@ -967,8 +967,8 @@ fn two_panels_editing_one_file_keep_two_backups() {
     let root = repo("twopanes");
     let state = root.join(".state");
     let (mut a, mut b) = (App::new(root.clone(), Some(state.join("layout.json"))), App::new(root.clone(), Some(state.join("layout.json"))));
-    a.backup_instance = "w1:p1-101".into();
-    b.backup_instance = "w1:p2-102".into();
+    a.backup.instance = "w1:p1-101".into();
+    b.backup.instance = "w1:p2-102".into();
     // Both open the clean file, then both edit it.
     a.open_file(0, "README.md", false);
     b.open_file(0, "README.md", false);
@@ -977,7 +977,7 @@ fn two_panels_editing_one_file_keep_two_backups() {
         typ(app, t);
         app.sync_backups();
     }
-    let file = |app: &App| editor::backup_file(&state.join("backup"), &app.backup_scope, &app.backup_instance, &root.join("README.md"));
+    let file = |app: &App| editor::backup_file(&state.join("backup"), &app.backup.scope, &app.backup.instance, &root.join("README.md"));
     let (fa, fb) = (file(&a), file(&b));
     assert!(fa != fb && fa.exists() && fb.exists());
     // b saves: only b's backup goes; a's edits stay backed up.
