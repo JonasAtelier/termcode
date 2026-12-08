@@ -1,7 +1,7 @@
 //! Git backend for the VS Code-style views: History pages (with `graph`),
 //! commit details and hover, the status bar sync state, refs, stash, the
 //! commit dialog, Undo Last Commit, remote and branch operations, hunk
-//! stage/unstage, blame, merge conflicts and the file Timeline.
+//! staging, blame, merge conflicts and the file Timeline.
 //!
 //! Every call here:
 //! - goes through `git::cmd()` (`git::write_cmd()` for writes), so pathspecs are
@@ -1065,36 +1065,22 @@ pub fn stage_sides(repo: &Path, path: &str) -> Res<(Vec<u8>, Vec<u8>)> {
     Ok((index_file(repo, path)?, worktree_file(repo, path)?))
 }
 
-/// HEAD's blob (empty before the first commit) and the index blob: `hunks` of these unstage.
-#[allow(dead_code)] // backend API: no Unstage-hunk action in the UI yet
-pub fn unstage_sides(repo: &Path, path: &str) -> Res<(Vec<u8>, Vec<u8>)> {
-    let head = if git::has_head(repo) { text_only(file_at(repo, "HEAD", path)?, path)? } else { Vec::new() };
-    Ok((head, index_file(repo, path)?))
-}
-
 /// Stage one hunk of `hunks(stage_sides)` for `path`. Fails if either side
 /// changed since the hunks were computed.
 pub fn stage_hunk(repo: &Path, path: &str, h: &Hunk) -> Res<()> {
     let (index, work) = stage_sides(repo, path)?;
-    apply_hunk(repo, path, &index, &work, h, false)
+    apply_hunk(repo, path, &index, &work, h)
 }
 
-/// Unstage one hunk of `hunks(unstage_sides)` for `path`.
-#[allow(dead_code)] // backend API: no Unstage-hunk action in the UI yet
-pub fn unstage_hunk(repo: &Path, path: &str, h: &Hunk) -> Res<()> {
-    let (head, index) = unstage_sides(repo, path)?;
-    apply_hunk(repo, path, &head, &index, h, true)
-}
-
-/// Replace the hunk's lines in the index with the other side's: the working
-/// file's (stage) or HEAD's (unstage). The context comes from the index, the
-/// side being patched, so a nearby hunk never breaks the patch.
-fn apply_hunk(repo: &Path, path: &str, old: &[u8], new: &[u8], h: &Hunk, unstage: bool) -> Res<()> {
+/// Replace the hunk's lines in the index with the working file's. The context
+/// comes from the index, the side being patched, so a nearby hunk never breaks
+/// the patch.
+fn apply_hunk(repo: &Path, path: &str, old: &[u8], new: &[u8], h: &Hunk) -> Res<()> {
     if !hunks(old, new).contains(h) {
         return Err("The file changed; refresh and try again".into());
     }
     let (o, n) = (h.old_start..h.old_start + h.old_len, h.new_start..h.new_start + h.new_len);
-    let p = if unstage { patch(path, new, n, old, o) } else { patch(path, old, o, new, n) };
+    let p = patch(path, old, o, new, n);
     call(repo, Mode::Write, &["apply", "--cached", "--whitespace=nowarn", "-"], Some(p), CAP).map(drop)
 }
 
@@ -1222,37 +1208,6 @@ pub fn blame_line(repo: &Path, path: &str, line: usize, contents: &[u8]) -> Res<
 }
 
 // ---------------------------------------------------------------- conflicts
-
-#[allow(dead_code)] // backend API; the Merge Changes group reads the same state from git status
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Conflict {
-    pub path: String,
-    /// git's status code: UU both modified, AA both added, UD deleted by them,
-    /// DU deleted by us, AU added by us, UA added by them, DD both deleted.
-    pub code: &'static str,
-}
-
-/// Unmerged paths, from the index stages present for each (as `git status` derives them).
-#[allow(dead_code)] // backend API; the Merge Changes group reads the same state from git status
-pub fn conflicts(repo: &Path) -> Res<Vec<Conflict>> {
-    const CODES: [&str; 8] = ["", "DD", "AU", "UD", "UA", "DU", "AA", "UU"];
-    let t = list(repo, &["ls-files", "-u", "-z"])?.text();
-    let mut v: Vec<(String, usize)> = Vec::new();
-    for e in t.split('\0') {
-        let Some((meta, path)) = e.split_once('\t') else { continue };
-        let bit = match meta.rsplit(' ').next() {
-            Some("1") => 1,
-            Some("2") => 2,
-            Some("3") => 4,
-            _ => continue,
-        };
-        match v.last_mut() {
-            Some((p, m)) if p == path => *m |= bit,
-            _ => v.push((path.into(), bit)),
-        }
-    }
-    Ok(v.into_iter().map(|(path, m)| Conflict { path, code: CODES[m] }).collect())
-}
 
 /// One `<<<<<<<` ... `>>>>>>>` block, in 0-based lines of the text.
 /// Accept Current / Incoming / Both = replace lines `start..=end` with the
@@ -1619,7 +1574,7 @@ mod tests {
     }
 
     #[test]
-    fn stage_and_unstage_one_hunk_byte_exact() {
+    fn stage_one_hunk_byte_exact() {
         let t = tmp("hunk");
         let r = repo(&t);
         let name = "資料 *.txt";
@@ -1640,15 +1595,6 @@ mod tests {
         stage_hunk(&r, name, &rest[1]).unwrap();
         stage_hunk(&r, name, &hunks(&index_of(&r, name), &work)[0]).unwrap();
         assert_eq!(index_of(&r, name), work);
-        // Unstage the first hunk: its context (L4) exists only in the index, not in HEAD.
-        unstage_hunk(&r, name, &hunks(&base, &work)[0]).unwrap();
-        assert_eq!(index_of(&r, name), swap(&work, "L2\r\n", "l2\r\n"));
-        let left = hunks(&base, &index_of(&r, name));
-        assert_eq!(left.len(), 2);
-        unstage_hunk(&r, name, &left[1]).unwrap();
-        unstage_hunk(&r, name, &left[0]).unwrap();
-        assert_eq!(index_of(&r, name), base);
-        assert_eq!(sh(&r, "git diff --cached --name-only"), "");
         assert!(stage_hunk(&r, "untracked.txt", &hs[0]).is_err());
     }
 
@@ -1669,8 +1615,6 @@ mod tests {
         stage_hunk(&r, "e.txt", &hunks(b"", b"new")[0]).unwrap();
         stage_hunk(&r, "f.txt", &hunks(b"x\ny\n", b"")[0]).unwrap();
         assert_eq!((index_of(&r, "e.txt"), index_of(&r, "f.txt")), (b"new".to_vec(), Vec::new()));
-        unstage_hunk(&r, "f.txt", &hunks(b"x\ny\n", b"")[0]).unwrap();
-        assert_eq!(index_of(&r, "f.txt"), b"x\ny\n");
     }
 
     #[test]
@@ -1688,7 +1632,7 @@ mod tests {
     }
 
     #[test]
-    fn conflicts_and_markers_with_diff3() {
+    fn conflict_markers_with_diff3() {
         let t = tmp("conflict");
         let r = repo(&t);
         sh(
@@ -1699,8 +1643,6 @@ mod tests {
         );
         let e = merge(&r, "side").unwrap_err();
         assert!(e.contains("CONFLICT"), "{e}");
-        let c = conflicts(&r).unwrap();
-        assert_eq!(c, [Conflict { path: "d.txt".into(), code: "UD" }, Conflict { path: "f.txt".into(), code: "UU" }]);
         let text = fs::read_to_string(r.join("f.txt")).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         let g = parse_conflict_markers(&text);
@@ -1708,7 +1650,7 @@ mod tests {
         assert_eq!((&lines[g[0].current.clone()], &lines[g[0].base.clone().unwrap()], &lines[g[0].incoming.clone()]), (&["OURS"][..], &["b"][..], &["THEIRS"][..]));
         assert_eq!((g[0].start, g[0].end, g[0].current_label.as_str(), g[0].incoming_label.as_str()), (1, 7, "HEAD", "side"));
         merge_abort(&r).unwrap();
-        assert!(conflicts(&r).unwrap().is_empty());
+        assert_eq!(sh(&r, "git ls-files -u"), "");
 
         let two_way = "x\r\n<<<<<<< ours\r\n1\r\n2\r\n=======\r\n3\r\n>>>>>>> theirs\r\ny\n<<<<<<< open\nz\n";
         let g = parse_conflict_markers(two_way);
