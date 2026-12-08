@@ -465,7 +465,7 @@ mod tests {
         let mut term = Terminal::new(ratatui::backend::TestBackend::new(110, 28)).unwrap();
         term.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
         crate::panel::wait_idle(&mut app);
-        let (b, tab) = app.ed().unwrap();
+        let (b, tab) = app.editor().unwrap();
         let call = b.lines.len() - 1;
         let col = b.lines[call].find("foo").unwrap();
         tab.view.scroll = call;
@@ -510,7 +510,7 @@ mod tests {
         finish_hover(&mut app);
         assert!(app.nav.hover.card.is_some());
         term.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
-        let (b, tab) = app.ed().unwrap();
+        let (b, tab) = app.editor().unwrap();
         b.insert(&mut tab.view, "changed ");
         poll(&mut app);
         assert!(app.nav.hover.target.is_none(), "an edit invalidates the result");
@@ -531,10 +531,10 @@ mod tests {
         motion(&mut app, inside, KeyModifiers::NONE);
         poll(&mut app);
         assert!(app.nav.hover.card.is_some(), "moving into the popup keeps it open");
-        let before = app.ed().unwrap().1.view.scroll;
+        let before = app.editor().unwrap().1.view.scroll;
         goto::on_mouse(&mut app, MouseEvent { kind: MouseEventKind::ScrollDown, column: inside.x, row: inside.y, modifiers: KeyModifiers::NONE });
         assert_eq!(app.nav.hover.card.as_ref().unwrap().scroll, 3);
-        assert_eq!(app.ed().unwrap().1.view.scroll, before, "the wheel does not scroll code underneath");
+        assert_eq!(app.editor().unwrap().1.view.scroll, before, "the wheel does not scroll code underneath");
         for (w, h) in [(30, 5), (40, 10), (80, 20)] {
             let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
             t.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
@@ -567,7 +567,7 @@ mod tests {
     #[test]
     fn function_names_inside_comments_do_not_start_a_hover_lookup() {
         let (mut app, mut term, root, _) = fixture("comment-name", "// foo() is mentioned here.\n");
-        app.ed().unwrap().1.view.scroll = 0;
+        app.editor().unwrap().1.view.scroll = 0;
         term.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
         let gh = &app.ui.groups[0];
         let p = Position::new(gh.text.x + 3, gh.text.y);
@@ -658,7 +658,7 @@ mod tests {
     #[test]
     fn hover_prefers_above_and_falls_below_without_covering_the_name() {
         let (mut app, mut term, root, _) = fixture("position", "// Brief docs.\n");
-        let (b, tab) = app.ed().unwrap();
+        let (b, tab) = app.editor().unwrap();
         let call = b.lines.len() - 1;
         tab.view.cursor = Pos::new(call, 0);
         b.insert(&mut tab.view, &"\n".repeat(9));
@@ -672,7 +672,7 @@ mod tests {
         term.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
         assert!(app.nav.hover.card.as_ref().unwrap().area.bottom() <= p.y);
         dismiss(&mut app);
-        app.ed().unwrap().1.view.scroll = call;
+        app.editor().unwrap().1.view.scroll = call;
         term.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
         let p = Position::new(app.ui.groups[0].text.x + col as u16, app.line_y(0, call).unwrap());
         motion(&mut app, p, KeyModifiers::NONE);

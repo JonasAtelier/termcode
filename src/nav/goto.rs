@@ -311,7 +311,7 @@ fn open_at(app: &mut App, path: &str, line: usize, col: usize, flash: bool) {
     app.focus = Focus::Editor;
     let rows = app.ui.groups.get(app.ag).map_or(20, |g| g.text.height.max(1) as usize);
     let mut at = None;
-    if let Some((b, tab)) = app.ed() {
+    if let Some((b, tab)) = app.editor() {
         let p = b.clamp(Pos::new(line.saturating_sub(1), col.saturating_sub(1)));
         let v = &mut tab.view;
         (v.cursor, v.anchor, v.want_x) = (p, None, None);
@@ -327,7 +327,7 @@ fn open_at(app: &mut App, path: &str, line: usize, col: usize, flash: bool) {
     }
 }
 
-fn go(app: &mut App, back: bool) {
+fn step_history(app: &mut App, back: bool) {
     let Some(cur) = here(app) else { return };
     let h = &mut app.nav.history;
     if let Some((path, line, col)) = if back { h.back(cur) } else { h.forward(cur) } {
@@ -341,7 +341,7 @@ pub fn command(app: &mut App, a: Act) {
     match a {
         Act::Back | Act::Forward => {
             app.nav.peek = None;
-            go(app, a == Act::Back);
+            step_history(app, a == Act::Back);
         }
         _ => request(app, a),
     }
@@ -466,7 +466,7 @@ pub fn on_mouse(app: &mut App, m: MouseEvent) -> bool {
     if ctrl && m.kind == MouseEventKind::Down(MouseButton::Left) {
         if let Some((g, pos, ..)) = symbol_under(app, p) {
             (app.ag, app.focus) = (g, Focus::Editor);
-            if let Some((_, tab)) = app.ed() {
+            if let Some((_, tab)) = app.editor() {
                 (tab.view.cursor, tab.view.anchor) = (pos, None);
             }
             request(app, Act::Definition);
@@ -642,8 +642,8 @@ fn peek(app: &mut App, f: &mut Frame, c: &GotoColors) {
     let title = Rect::new(inner.x, inner.y, inner.width, 1);
     let (name, dir) = split(&sel.path);
     let dim = |bg: Color| Style::new().fg(c.dim.over(bg));
-    ui::row(f, title, c.title_bg, vec![Span::styled(format!("{}{name}", ui::sp(pad)), Style::new().fg(c.title_fg)), Span::styled(format!("  {dir}"), dim(c.title_bg))]);
-    ui::right(f, title, vec![Span::styled(format!("  {}{}", pk.title, ui::sp(pad)), dim(c.title_bg).bg(c.title_bg))]);
+    ui::row(f, title, c.title_bg, vec![Span::styled(format!("{}{name}", ui::spaces(pad)), Style::new().fg(c.title_fg)), Span::styled(format!("  {dir}"), dim(c.title_bg))]);
+    ui::right(f, title, vec![Span::styled(format!("  {}{}", pk.title, ui::spaces(pad)), dim(c.title_bg).bg(c.title_bg))]);
     let body = Rect::new(inner.x, inner.y + 1, inner.width, inner.height - 1);
     // The preview about 2/3, the list about 1/3 and kept readable.
     let lw = (body.width / 3).clamp(24.min(body.width / 2), 60);
@@ -661,7 +661,7 @@ fn peek(app: &mut App, f: &mut Frame, c: &GotoColors) {
         let r = Rect::new(list.x, list.y + (k - pk.off) as u16, list.width, 1);
         let (bg, fg) = if k == pk.sel { (c.sel_bg, c.sel_fg) } else { (c.result_bg, c.file_fg) };
         let (name, dir) = split(&l.path);
-        ui::row(f, r, bg, vec![Span::styled(format!("{}{name}:{}", ui::sp(pad), l.line), Style::new().fg(fg)), Span::styled(format!("  {dir}"), dim(bg))]);
+        ui::row(f, r, bg, vec![Span::styled(format!("{}{name}:{}", ui::spaces(pad), l.line), Style::new().fg(fg)), Span::styled(format!("  {dir}"), dim(bg))]);
     }
     for yy in body.top()..body.bottom() {
         f.buffer_mut()[(list.x - 1, yy)].set_symbol("│").set_fg(c.border).set_bg(c.result_bg);

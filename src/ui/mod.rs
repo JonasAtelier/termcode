@@ -164,7 +164,7 @@ pub fn fit_left(s: &str, w: usize) -> String {
 
 
 /// `n` spaces: the blank cells after an icon, inside a button, at an edge.
-pub(crate) fn sp(n: u16) -> String {
+pub(crate) fn spaces(n: u16) -> String {
     " ".repeat(n as usize)
 }
 
@@ -410,7 +410,7 @@ fn title_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
     fill(f, r, P.title_bg);
     let (tp, bp) = (lay.s.title_padding.div_ceil(2), lay.s.button_padding.div_ceil(2));
     // The same cross as an editor tab's close button, bold.
-    let close = format!("{}{}{}Close{}", sp(bp), icons().tab_close, sp(lay.s.icon_gap.div_ceil(2)), sp(bp));
+    let close = format!("{}{}{}Close{}", spaces(bp), icons().tab_close, spaces(lay.s.icon_gap.div_ceil(2)), spaces(bp));
     let w = close.width() as u16;
     let t = fit(&text, r.width.saturating_sub(2 * (w + tp) + 2) as usize);
     let x = r.x + (r.width.saturating_sub(t.width() as u16)) / 2;
@@ -451,8 +451,8 @@ fn settings_notice(app: &mut App, f: &mut Frame, area: Rect) {
 fn status_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
     let st = Style::new().fg(P.status_fg).bg(P.status_bg);
     fill(f, r, P.status_bg);
-    let edge = sp(lay.s.status_padding);
-    let sep = sp(lay.s.status_gap);
+    let edge = spaces(lay.s.status_padding);
+    let sep = spaces(lay.s.status_gap);
     // Branch, sync / Publish Branch or the running git op (clickable).
     let lx = crate::git::actions::status_left(app, f, r, lay.s.status_padding, lay.s.status_gap);
     let gap = lay.s.status_gap;
@@ -471,7 +471,7 @@ fn status_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
         } else if b.elf {
             "ELF".into()
         } else if b.readonly.is_some() {
-            format!("{}{}Read-only", icons().lock, sp(lay.s.icon_gap))
+            format!("{}{}Read-only", icons().lock, spaces(lay.s.icon_gap))
         } else {
             "UTF-8".into()
         };
@@ -484,7 +484,7 @@ fn status_bar(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
                 crate::media::Kind::Pdf => "PDF",
                 crate::media::Kind::Stl => "STL",
             };
-            items = vec![format!("{}{}Read-only", icons().lock, sp(lay.s.icon_gap)), what.into()];
+            items = vec![format!("{}{}Read-only", icons().lock, spaces(lay.s.icon_gap)), what.into()];
         }
     }
     // Only the branch, the blame, the message and these: problems and errors are shown
@@ -795,9 +795,9 @@ fn group_tabs(
     let mut x = tabbar.x;
     let hover = app.hover;
     let pad = lay.s.tab_padding.div_ceil(2);
-    let edge = sp(pad.div_ceil(2).max(1));
-    let tail_edge = sp(pad / 2 + 1);
-    let gap = sp(lay.s.icon_gap.div_ceil(2));
+    let edge = spaces(pad.div_ceil(2).max(1));
+    let tail_edge = spaces(pad / 2 + 1);
+    let gap = spaces(lay.s.icon_gap.div_ceil(2));
     // The name keeps the icon's gap from the dirty dot after it.
     let close_gap = gap.clone();
     // A dragged tab's slot in this bar: the cell before tab n, or after the last one.
@@ -1128,7 +1128,7 @@ fn group_doc(
                 marks: app.qdiff.get(&key).map_or(&[][..], |q| &q.marks),
                 rainbow: (app.rainbow_on && rb.applies(&lang)).then(|| (rb, rb.skip_errors(&lang))),
                 guides: app.guides_on,
-                ruler: app.ruler_on,
+                ruler: app.overview_ruler_on,
                 find: if focused_group { app.find.as_ref() } else { None },
                 slider: slider_c,
                 minimap: app.minimap_on.then_some(app.settings.minimap),

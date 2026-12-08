@@ -109,7 +109,7 @@ const TIP_DELAY: Duration = Duration::from_millis(500);
 impl Tip {
     /// The row grown to show the whole name: from the name's column, one blank after it,
     /// up to `right` (the screen's edge); nothing when the name was not cut.
-    pub fn ext(&self, right: u16) -> Rect {
+    pub fn full_name_rect(&self, right: u16) -> Rect {
         let Some(text) = &self.text else { return Rect::default() };
         let w = (unicode_width::UnicodeWidthStr::width(text.as_str()) as u16 + 1).min(right.saturating_sub(self.x));
         Rect::new(self.x, self.rect.y, w, 1)
@@ -186,7 +186,7 @@ impl Rename {
     }
 
     /// Move the caret to `to`; with `extend` the selection grows from where it was.
-    fn go(&mut self, to: usize, extend: bool) {
+    fn move_caret(&mut self, to: usize, extend: bool) {
         if extend {
             self.anchor.get_or_insert(self.cur);
         } else {
@@ -227,17 +227,17 @@ impl Rename {
                     Some((a, _)) => a,
                     None => prev(&self.text, self.cur),
                 };
-                self.go(to, shift);
+                self.move_caret(to, shift);
             }
             KeyCode::Right => {
                 let to = match self.selection().filter(|_| !shift) {
                     Some((_, b)) => b,
                     None => next(&self.text, self.cur),
                 };
-                self.go(to, shift);
+                self.move_caret(to, shift);
             }
-            KeyCode::Home => self.go(0, shift),
-            KeyCode::End => self.go(self.text.len(), shift),
+            KeyCode::Home => self.move_caret(0, shift),
+            KeyCode::End => self.move_caret(self.text.len(), shift),
             _ => return false,
         }
         true
@@ -453,7 +453,7 @@ pub struct Find {
 
 impl Find {
     /// The document and its version the matches are for.
-    pub fn of(&self) -> (&str, u64) {
+    pub fn matched_doc(&self) -> (&str, u64) {
         (&self.stamp.0, self.stamp.1)
     }
 
@@ -1280,7 +1280,7 @@ pub struct App {
     /// Command-palette toggles, reset from settings.json on each load.
     pub rainbow_on: bool,
     pub guides_on: bool,
-    pub ruler_on: bool,
+    pub overview_ruler_on: bool,
     pub minimap_on: bool,
     pub rulers_on: bool,
     pub breadcrumbs_on: bool,
@@ -1638,7 +1638,7 @@ impl App {
             installed: Settings::default().theme,
             rainbow_on: true,
             guides_on: true,
-            ruler_on: true,
+            overview_ruler_on: true,
             minimap_on: true,
             rulers_on: true,
             breadcrumbs_on: true,
@@ -1834,8 +1834,8 @@ impl App {
                 self.msg = format!("indent rainbow {}", on_off(self.rainbow_on));
             }
             Cmd::ToggleRuler => {
-                self.ruler_on = !self.ruler_on;
-                self.msg = format!("minimap ruler {}", on_off(self.ruler_on));
+                self.overview_ruler_on = !self.overview_ruler_on;
+                self.msg = format!("minimap ruler {}", on_off(self.overview_ruler_on));
             }
             Cmd::ToggleGuides => {
                 self.guides_on = !self.guides_on;
@@ -1932,7 +1932,7 @@ impl App {
     /// View: Toggle Hexdump: the active file again, as a hexdump or as text.
     fn toggle_hex(&mut self) {
         use crate::media::As;
-        let Some((hex, elf, media)) = self.ed().map(|(b, _)| (b.binary, b.elf_file, b.path.as_deref().and_then(crate::media::kind))) else { return };
+        let Some((hex, elf, media)) = self.editor().map(|(b, _)| (b.binary, b.elf_file, b.path.as_deref().and_then(crate::media::kind))) else { return };
         // Back from the hexdump: to the picture, the pages or readelf's report; else text.
         self.show_as(match () {
             _ if !hex => As::Hex,
@@ -1958,7 +1958,7 @@ impl App {
     /// buttons and View: Toggle Hexdump.
     pub(crate) fn show_as(&mut self, how: crate::media::As) {
         use crate::media::As;
-        let Some((b, _)) = self.ed() else { return };
+        let Some((b, _)) = self.editor() else { return };
         let Some(path) = b.path.clone() else { return };
         if Self::shown_as(b) == how {
             return;
@@ -1981,7 +1981,9 @@ impl App {
                 }
             },
         };
-        let Some((b, tab)) = self.ed() else { return };
+        let Some((b, tab)) = self.editor() else {
+            return;
+        };
         *b = new;
         tab.view = View::default();
         self.msg = match how {
@@ -2034,7 +2036,7 @@ impl App {
 
     /// Ctrl+/: the language's line comment (or block pair) on the selected lines.
     fn toggle_comment(&mut self) {
-        let Some((b, tab)) = self.ed() else { return };
+        let Some((b, tab)) = self.editor() else { return };
         let path = b.path.as_deref().and_then(Path::to_str).unwrap_or("").to_string();
         let Some(marks) = editor::comment_marks(b.syntax_name(), &path) else {
             self.msg = format!("no comment syntax for {}", b.syntax_name());
@@ -2120,7 +2122,9 @@ impl App {
     }
 
     fn fold_command(&mut self, cmd: Cmd, line: Option<usize>) {
-        let Some((b, tab)) = self.ed() else { return };
+        let Some((b, tab)) = self.editor() else {
+            return;
+        };
         let v = &mut tab.view;
         b.clamp_view(v);
         let line = line.unwrap_or(v.cursor.line);

@@ -64,7 +64,7 @@ fn tint_rect(canvas: &mut RgbaImage, (x, y, w, h): (i64, i64, i64, i64), f: impl
     }
 }
 
-fn kb(n: u64) -> String {
+fn size_label(n: u64) -> String {
     match n {
         n if n >= 1 << 20 => format!("{:.1} MB", n as f64 / (1 << 20) as f64),
         n if n >= 1 << 10 => format!("{} KB", n >> 10),
@@ -137,7 +137,7 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
     v.geo = Some(Geo { area, cell, scale, left, scroll });
     // The bar: name, size, kind, bytes, zoom (100%: a picture's own pixels, a page at 96 dpi).
     let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
-    let bytes = std::fs::metadata(path).map_or(String::new(), |m| kb(m.len()));
+    let bytes = std::fs::metadata(path).map_or(String::new(), |m| size_label(m.len()));
     let pct = (scale * if kind == Kind::Pdf { 72.0 / 96.0 } else { 1.0 } * 100.0).round() as u32;
     let what = match (kind, units, &sizes) {
         (Kind::Image, Some((w, h)), _) => format!("{name} · {w}×{h} · {} · {bytes}", path.extension().map_or(String::new(), |e| e.to_string_lossy().to_uppercase())),

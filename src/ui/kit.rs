@@ -463,7 +463,7 @@ pub(crate) fn head(f: &mut Frame, r: Rect, title: &str, open: bool, extra: &str,
     let gap = crate::blocks::icon_gap(s.icon_gap) / 2;
     let ir = inset(r, pad);
     // As in the rows: cut once with "…"; the dim file name only while the title is whole.
-    let head = format!(" {chev}{}{title}", sp(gap));
+    let head = format!(" {chev}{}{title}", spaces(gap));
     let extra = if extra.is_empty() { String::new() } else { format!(" {extra}") };
     let (head, extra) = fit_pair(&head, &extra, ir.width as usize);
     row(f, ir, P.section_bg, vec![Span::styled(head, Style::new().fg(fg).bold()), Span::styled(extra, Style::new().fg(P.dim))]);

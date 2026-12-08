@@ -80,7 +80,7 @@ fn cursor(app: &App) -> (usize, usize) {
 
 /// Put the cursor on `word` in line `line` (0-based) of the active editor.
 fn put(app: &mut App, line: usize, word: &str) {
-    let (b, tab) = app.ed().unwrap();
+    let (b, tab) = app.editor().unwrap();
     tab.view.cursor = Pos::new(line, b.lines[line].find(word).unwrap());
 }
 
@@ -300,7 +300,7 @@ fn function_hover_reads_unsaved_comments_and_closes_on_tab_switch() {
     app.open_file(0, "net/port.c", false);
     let mut t = fitting_term(&mut app);
     wait_idle(&mut app);
-    let (b, tab) = app.ed().unwrap();
+    let (b, tab) = app.editor().unwrap();
     b.insert(&mut tab.view, "/* Unsaved function documentation. */\n");
     app.open_file(0, "net/user.c", false);
     draw(&mut app, &mut t);

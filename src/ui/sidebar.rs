@@ -63,7 +63,7 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
         Side::EXPLORER => {
             let hr = Rect::new(r.x, y, r.width, 1);
             fill(f, hr, P.section_bg);
-            let hdr = format!(" {}{}{}", ic.chev_down, sp(crate::blocks::icon_gap(lay.s.icon_gap) / 2), app.repo.to_uppercase());
+            let hdr = format!(" {}{}{}", ic.chev_down, spaces(crate::blocks::icon_gap(lay.s.icon_gap) / 2), app.repo.to_uppercase());
             row(f, inset(hr, lay.pad), P.section_bg, vec![Span::styled(hdr, Style::new().fg(P.section_fg).bold())]);
             y += 1;
         }
@@ -258,7 +258,7 @@ pub(crate) fn sticky_rows(app: &mut App, f: &mut Frame, list: Rect, pad: u16, ga
 fn breadcrumb_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, p: usize) {
     const SEP: &str = " › ";
     const MORE: &str = "… › ";
-    let lead = format!(" {}{}", icons().chev_down, sp(crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2));
+    let lead = format!(" {}{}", icons().chev_down, spaces(crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2));
     let names: Vec<(usize, String, Color)> = app
         .tree_path(p)
         .into_iter()
@@ -317,8 +317,8 @@ fn explorer_row(app: &App, f: &mut Frame, r: Rect, bg: Color, i: usize) -> RowEx
         (" ", file_icon(&n.name, fi))
     };
     let s = app.settings.spacing;
-    let indent = sp(s.tree_indent * n.depth as u16);
-    let gap = sp(crate::blocks::icon_gap(s.icon_gap) / 2);
+    let indent = spaces(s.tree_indent * n.depth as u16);
+    let gap = spaces(crate::blocks::icon_gap(s.icon_gap) / 2);
     // VS Code: a folder holding changes gets the colour and a dot; a file its letter.
     let right_spans = match mark {
         Some(c) if n.dir => vec![Span::styled(format!("{} ", ic.folder_dot), Style::new().fg(git_color(c)))],
@@ -392,7 +392,7 @@ pub(super) fn explorer_overlay(app: &mut App, f: &mut Frame, area: Rect) {
         return;
     }
     let Some(t) = app.tip.as_ref().filter(|t| t.shown) else { return };
-    let ext = t.ext(area.right());
+    let ext = t.full_name_rect(area.right());
     // A picture's file: a card with the picture right of the side bar (media/thumb.rs).
     let picture = t.file.as_deref().map(|p| app.root.join(p)).filter(|p| crate::media::kind(p) == Some(crate::media::Kind::Image)).map(|p| (p, t.rect.y));
     // Lines under the row (over the rows above it at the list's foot): where a link points,
@@ -468,9 +468,9 @@ fn search_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, hr: &SearchRow, 
                 r,
                 bg,
                 vec![
-                    Span::styled(format!(" {chev}{}", sp(g)), Style::new().fg(P.icon_fg)),
+                    Span::styled(format!(" {chev}{}", spaces(g)), Style::new().fg(P.icon_fg)),
                     Span::styled(glyph, Style::new().fg(gfg)),
-                    Span::raw(sp(g)),
+                    Span::raw(spaces(g)),
                     Span::styled(name, Style::new().fg(P.sidebar_fg)),
                     Span::styled(dir, Style::new().fg(P.dim)),
                 ],
@@ -479,7 +479,7 @@ fn search_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, hr: &SearchRow, 
         }
         SearchRow::Hit(h) => {
             let h = &app.hits[*h];
-            let mut spans = vec![Span::raw(sp(3 + 2 * g))]; // under the file name
+            let mut spans = vec![Span::raw(spaces(3 + 2 * g))]; // under the file name
             spans.extend(match_spans(&h.text, h.col, app.query.len()));
             row(f, r, bg, spans);
         }
@@ -509,7 +509,7 @@ pub(crate) fn scm_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, sr: &Scm
         ScmRow::Gap => {}
         ScmRow::MergeHead(n) => {
             let chev = if app.scm_folded[0] { ic.chev_right } else { ic.chev_down };
-            row(f, r, bg, vec![Span::styled(format!(" {chev}{}Merge Changes", sp(g)), Style::new().fg(P.sidebar_fg).bold())]);
+            row(f, r, bg, vec![Span::styled(format!(" {chev}{}Merge Changes", spaces(g)), Style::new().fg(P.sidebar_fg).bold())]);
             let mut spans = vec![Span::styled(format!("{} ", ic.add), Style::new().fg(P.icon_fg))];
             spans.extend(badge(*n, bg));
             let x0 = right(f, r, spans);
@@ -518,7 +518,7 @@ pub(crate) fn scm_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, sr: &Scm
         ScmRow::Head(sec, n) => {
             let label = if *sec == Section::Staged { "Staged Changes" } else { "Changes" };
             let chev = if app.scm_folded[usize::from(*sec != Section::Staged) + 1] { ic.chev_right } else { ic.chev_down };
-            row(f, r, bg, vec![Span::styled(format!(" {chev}{}{label}", sp(g)), Style::new().fg(P.sidebar_fg).bold())]);
+            row(f, r, bg, vec![Span::styled(format!(" {chev}{}{label}", spaces(g)), Style::new().fg(P.sidebar_fg).bold())]);
             let acts: Vec<(&str, ScmAct)> = if *sec == Section::Staged {
                 vec![(ic.remove, ScmAct::UnstageAll)]
             } else {
@@ -569,7 +569,7 @@ pub(crate) fn scm_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, sr: &Scm
                 vec![
                     Span::raw(" ".repeat(lead)),
                     Span::styled(glyph, Style::new().fg(gfg)),
-                    Span::raw(sp(g)),
+                    Span::raw(spaces(g)),
                     Span::styled(name, name_st),
                     Span::styled(dir, Style::new().fg(P.dim)),
                 ],

@@ -124,7 +124,7 @@ fn peek_stage_stages_one_hunk_and_asks_to_save_first() {
     wait(&mut app);
     app.focus = Focus::Editor;
     for (line, text) in [(0, "one"), (7, "eight")] {
-        let (b, t) = app.ed().unwrap();
+        let (b, t) = app.editor().unwrap();
         t.view.anchor = Some(Pos::new(line, 0));
         t.view.cursor = Pos::new(line, 1);
         b.insert(&mut t.view, text);
@@ -162,7 +162,7 @@ fn peek_stage_refuses_a_different_change_at_the_same_lines() {
     app.open_file(0, "README.md", false);
     wait(&mut app);
     app.focus = Focus::Editor;
-    let (b, t) = app.ed().unwrap();
+    let (b, t) = app.editor().unwrap();
     t.view.anchor = Some(Pos::new(1, 0));
     t.view.cursor = Pos::new(1, 1);
     b.insert(&mut t.view, "two");

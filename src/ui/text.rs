@@ -18,7 +18,7 @@ pub(super) fn text_editor(
     let mut out = EdOut { text: area, sb: None, hsb: None, mini: None, mini_img: None, marks_x: None, folds_x: None, zone: None, peek_btns: Vec::new(), peek_body: Rect::default(), peek_max: 0, rows: Vec::new(), caret: None };
     if let Some(ro) = &b.readonly {
         let banner = Rect::new(area.x, area.y, area.width, 1);
-        let banner_text = format!(" {}{}{ro}", icons().lock, sp(d.icon_gap));
+        let banner_text = format!(" {}{}{ro}", icons().lock, spaces(d.icon_gap));
         row(f, banner, P.widget_bg, vec![Span::styled(banner_text, Style::new().fg(P.git_modified))]);
         area = Rect::new(area.x, area.y + 1, area.width, area.height.saturating_sub(1));
         out.text = area;
@@ -97,7 +97,7 @@ pub(super) fn text_editor(
         let bg = if cur_line { P.cur_line } else { P.editor_bg };
         let nr_st = Style::new().fg(if i == c.line { P.line_nr_active } else { P.line_nr }).bg(P.editor_bg);
         if digits > 0 {
-            f.render_widget(Span::styled(format!("{}{:>w$}", sp(pad), i + 1, w = digits as usize), nr_st), Rect::new(gx, y, nums, 1));
+            f.render_widget(Span::styled(format!("{}{:>w$}", spaces(pad), i + 1, w = digits as usize), nr_st), Rect::new(gx, y, nums, 1));
         }
         let (mark, mfg) = match d.marks.get(i).copied().flatten() {
             Some(Mark::Added) => (ic.gutter_bar, P.gutter_added),

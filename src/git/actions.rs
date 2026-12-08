@@ -14,7 +14,7 @@ use crate::git::ops::{BlameLine, ConflictRegion, Head, RefKind, StashOpts, SyncS
 use crate::panel::{base, App, DiffDoc, Doc, Focus, Prompt, PromptAction, Side};
 use crate::scm::{ago, now, GitAct, Msg as ScmMsg};
 use crate::theme::{icons, Rgba, P};
-use crate::ui::{centered, fit, input_marked, popup_block, right, row, sp, width};
+use crate::ui::{centered, fit, input_marked, popup_block, right, row, spaces, width};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::prelude::*;
 use ratatui::widgets::Clear;
@@ -1025,7 +1025,7 @@ pub fn status_left(app: &mut App, f: &mut Frame, r: Rect, edge: u16, gap: u16) -
         return r.x + edge;
     }
     let st = Style::new().fg(P.status_fg).bg(P.status_bg);
-    let ig = sp(app.settings.spacing.icon_gap);
+    let ig = spaces(app.settings.spacing.icon_gap);
     let dirty = app.scm_files.iter().any(|f| f.section == crate::git::Section::Changes);
     let staged = app.scm_files.iter().any(|f| f.section == crate::git::Section::Staged);
     let marks = format!("{}{}", if dirty { "*" } else { "" }, if staged { "+" } else { "" });

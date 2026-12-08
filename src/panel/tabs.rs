@@ -44,7 +44,7 @@ impl App {
             let old = std::mem::replace(&mut grp.tabs[i], Tab { key, preview: true, view });
             grp.active = i;
             crate::session::remember(self, &old.key, &old.view);
-            self.gc(&old.key);
+            self.drop_if_unused(&old.key);
         } else {
             let at = if grp.tabs.is_empty() { 0 } else { grp.active + 1 };
             grp.tabs.insert(at, Tab { key, preview, view });
@@ -72,7 +72,7 @@ impl App {
     }
 
     /// Drop a document nobody shows any more (a dirty one is kept for the quit prompt).
-    pub(super) fn gc(&mut self, key: &str) {
+    pub(super) fn drop_if_unused(&mut self, key: &str) {
         let used = self.groups.iter().any(|g| g.tabs.iter().any(|t| t.key == key));
         let dirty = matches!(self.docs.get(key), Some(Doc::Text(b)) if b.dirty());
         if !used {
@@ -84,7 +84,7 @@ impl App {
         // A Markdown preview (a patch's diff) shown in place of its source: the source goes
         // with it.
         if let Some((rel, _)) = other_look(key).filter(|_| !used && !key.starts_with("file:")) {
-            self.gc(&format!("file:{rel}"));
+            self.drop_if_unused(&format!("file:{rel}"));
         }
     }
 
@@ -137,7 +137,7 @@ impl App {
         // A place in the text: the source, not the preview.
         self.md_show(self.ag, false);
         let q = self.query.clone();
-        if let Some((b, tab)) = self.ed() {
+        if let Some((b, tab)) = self.editor() {
             let p = b.clamp(Pos::new(line.saturating_sub(1), col.saturating_sub(1)));
             let end = Pos::new(p.line, p.col + q.len());
             let hit = b.lines[p.line].get(p.col..end.col).is_some_and(|s| s.eq_ignore_ascii_case(&q));
@@ -186,7 +186,7 @@ impl App {
     }
 
     /// Active text editor of the active group.
-    pub fn ed(&mut self) -> Option<(&mut Buffer, &mut Tab)> {
+    pub fn editor(&mut self) -> Option<(&mut Buffer, &mut Tab)> {
         let grp = self.groups.get_mut(self.ag)?;
         let tab = grp.tabs.get_mut(grp.active)?;
         match self.docs.get_mut(&tab.key)? {
@@ -232,7 +232,7 @@ impl App {
         let zone = self.ui.groups.get(self.ag).and_then(|g| g.zone).map_or(0, |(_, zh)| zh as usize);
         let before = self.peek.as_ref().filter(|p| p.group == self.ag).and_then(|p| self.qdiff.get(&p.key)?.hunks.get(p.hunk)).map(Hunk::peek_before);
         let wrap = self.active_tab_ref().is_some_and(|t| self.wraps(&t.key));
-        let Some((b, tab)) = self.ed() else { return };
+        let Some((b, tab)) = self.editor() else { return };
         let v = &mut tab.view;
         let c = b.clamp(v.cursor);
         v.unfold_at(c.line);
@@ -361,7 +361,7 @@ impl App {
         }
         // A preview's (a patch diff's) source shown nowhere goes with it.
         if let Some((rel, _)) = other_look(&key).filter(|_| !key.starts_with("file:")) {
-            self.gc(&format!("file:{rel}"));
+            self.drop_if_unused(&format!("file:{rel}"));
         }
         self.find_refresh();
     }

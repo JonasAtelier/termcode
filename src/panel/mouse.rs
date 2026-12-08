@@ -167,7 +167,7 @@ impl App {
                         (n, _) if n >= 3 => (r.anchor, r.cur) = (Some(0), r.text.len()),
                         (2, Some((a, b))) => (r.anchor, r.cur) = (Some(a), b),
                         _ => {
-                            r.go(at, shift);
+                            r.move_caret(at, shift);
                             self.drag = Drag::Rename;
                         }
                     }
@@ -393,8 +393,8 @@ impl App {
                 self.focus = Focus::Editor;
                 if gh.folds_x.is_some_and(|x| (x..gh.text.x).contains(&p.x)) && (gh.text.y..gh.text.bottom()).contains(&p.y) {
                     if let Some(line) = self.line_at(g, p.y) {
-                        if !self.ed().is_some_and(|(_, t)| t.view.fold_ends.get(line).is_some_and(Option::is_some)) { return; }
-                        let cmd = if self.ed().is_some_and(|(_, t)| t.view.collapsed.contains(&line)) { Cmd::Unfold } else { Cmd::Fold };
+                        if !self.editor().is_some_and(|(_, t)| t.view.fold_ends.get(line).is_some_and(Option::is_some)) { return; }
+                        let cmd = if self.editor().is_some_and(|(_, t)| t.view.collapsed.contains(&line)) { Cmd::Unfold } else { Cmd::Fold };
                         return self.fold_command(cmd, Some(line));
                     }
                 }
@@ -412,7 +412,7 @@ impl App {
                         return self.diff_click(g, p, texts, shift);
                     }
                     let pos = self.pos_at(g, p);
-                    if let (Some(pos), Some((b, tab))) = (pos, self.ed()) {
+                    if let (Some(pos), Some((b, tab))) = (pos, self.editor()) {
                         if double {
                             b.select_word(&mut tab.view, pos);
                         } else {
@@ -549,7 +549,7 @@ impl App {
 
     /// The selected text of the active editor or diff.
     pub(super) fn active_selection(&mut self) -> Option<String> {
-        if let Some((b, t)) = self.ed() {
+        if let Some((b, t)) = self.editor() {
             return b.selected_text(&t.view);
         }
         let (d, v) = self.diff_tab()?;
@@ -775,7 +775,7 @@ impl App {
                 let field = self.ui.rename_field;
                 if let Some(r) = self.rename.as_mut() {
                     let at = r.caret_at(field, p.x);
-                    r.go(at, true);
+                    r.move_caret(at, true);
                 }
             }
             Drag::Select(g) => {
@@ -807,7 +807,7 @@ impl App {
                 let q = Position::new(p.x.max(gh.text.x), p.y.clamp(gh.text.y, gh.text.bottom().saturating_sub(1)));
                 let pos = self.pos_at(g, q);
                 if let (Some(pos), true) = (pos, g == self.ag) {
-                    if let Some((b, tab)) = self.ed() {
+                    if let Some((b, tab)) = self.editor() {
                         b.move_to(&mut tab.view, pos, true);
                     }
                 }

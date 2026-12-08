@@ -45,7 +45,7 @@ impl App {
         let mode = query.chars().next().filter(|c| matches!(c, ':' | '@'));
         let Some(mode) = mode else { return (filter(&self.files, query), Vec::new()) };
         let rest = query[1..].trim();
-        let Some((b, tab)) = self.ed() else {
+        let Some((b, tab)) = self.editor() else {
             return (vec![format!("Open a text editor first to go to a {}.", if mode == ':' { "line" } else { "symbol" })], Vec::new());
         };
         if mode == ':' {
@@ -89,7 +89,7 @@ impl App {
     /// jumps to (Go to Line/Symbol, the Outline).
     pub(crate) fn jump_to(&mut self, p: Pos) {
         let h = self.ui.groups.get(self.ag).map_or(20, |g| g.text.height.max(1) as usize);
-        if let Some((b, tab)) = self.ed() {
+        if let Some((b, tab)) = self.editor() {
             b.move_to(&mut tab.view, p, false);
             tab.view.want_x = None;
             let v = &mut tab.view;

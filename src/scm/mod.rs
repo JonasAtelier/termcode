@@ -17,7 +17,7 @@ use crate::git::graph::{GraphRow, Lanes};
 use crate::nav;
 use crate::panel::{base, App, DiffDoc, Doc, Focus, ScmRow, ScrollTarget, Side};
 use crate::theme::{git_color, icons, Rgba, P};
-use crate::ui::{fill, fit, fit_pair, inset, popup_block, right, room_before, row, scm_row, scrollbar, sp, width};
+use crate::ui::{fill, fit, fit_pair, inset, popup_block, right, room_before, row, scm_row, scrollbar, spaces, width};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::prelude::*;
 use ratatui::widgets::Clear;

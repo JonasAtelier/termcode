@@ -95,7 +95,7 @@ pub fn draw_scm(app: &mut App, f: &mut Frame, r: Rect) {
     if crect.height > 0 {
         let m = (s.sidebar_padding.saturating_sub(1) / 2).min(crect.width / 2);
         let btn = Rect::new(crect.x + m, crect.y, crect.width.saturating_sub(2 * m), 1);
-        let label = format!("{}{}Add commit", icons().check, sp(crate::blocks::icon_gap(s.icon_gap) / 2));
+        let label = format!("{}{}Add commit", icons().check, spaces(crate::blocks::icon_gap(s.icon_gap) / 2));
         crate::ui::kit::button(f, btn, &label, Look::Primary, P.sidebar_bg, false);
         app.ui.commit_btn = btn;
         // The list starts right under the button, no blank row between them.
@@ -202,7 +202,7 @@ fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
                 file_row(app, f, ir, bg, indent, &fc);
             }
             GraphItem::More => {
-                let t = if app.gitui.graph.loading { "Loading…".to_string() } else { format!("{}View more", sp(1)) };
+                let t = if app.gitui.graph.loading { "Loading…".to_string() } else { format!("{}View more", spaces(1)) };
                 row(f, ir, bg, vec![Span::raw(" ".repeat(3)), Span::styled(t, Style::new().fg(P.focus_border))]);
             }
         }
@@ -248,7 +248,7 @@ fn commit_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, ci: usize, hot: 
         let glyph = if crate::theme::ascii() && matches!(glyph, '●' | '○') { if head { '*' } else { 'o' } } else { glyph };
         spans.push(Span::styled(glyph.to_string(), Style::new().fg(pal.lane(cell.color))));
     }
-    spans.push(Span::raw(sp(crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2)));
+    spans.push(Span::raw(spaces(crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2)));
     // The subject keeps at least ~20 cells and 2 blank ones after it; the badges get the
     // rest before they collapse into +N, then go.
     let info = if hot { 3 } else { 0 };
@@ -296,7 +296,7 @@ fn file_row(app: &App, f: &mut Frame, r: Rect, bg: Color, indent: usize, fc: &Fi
         vec![
             Span::raw(" ".repeat(indent)),
             Span::styled(glyph, Style::new().fg(gfg)),
-            Span::raw(sp(g)),
+            Span::raw(spaces(g)),
             Span::styled(name, name_st),
             Span::styled(dir, Style::new().fg(P.dim)),
         ],
@@ -373,14 +373,14 @@ pub fn draw_refs(app: &mut App, f: &mut Frame, r: Rect) {
                 let count = crate::ui::badge(cnt, bg);
                 let room = room_before(&count, (ir.width as usize).saturating_sub(3 + 2 * g as usize));
                 let (name, dir) = fit_pair(base(&p), &dir, room);
-                let lead = Span::raw(format!("  {}", sp(g)));
-                let spans = vec![lead, Span::styled(glyph, Style::new().fg(gfg)), Span::raw(sp(g)), Span::styled(name, Style::new().fg(P.sidebar_fg)), Span::styled(dir, Style::new().fg(P.dim))];
+                let lead = Span::raw(format!("  {}", spaces(g)));
+                let spans = vec![lead, Span::styled(glyph, Style::new().fg(gfg)), Span::raw(spaces(g)), Span::styled(name, Style::new().fg(P.sidebar_fg)), Span::styled(dir, Style::new().fg(P.dim))];
                 row(f, ir, bg, spans);
                 right(f, ir, count);
             }
             RefRow::Ref(i) => {
                 let it = &app.gitui.refs.items[i];
-                let mut spans = vec![Span::raw(sp(3 + 2 * g))];
+                let mut spans = vec![Span::raw(spaces(3 + 2 * g))];
                 spans.extend(crate::ui::match_spans(&it.preview, it.col, sym.len()));
                 row(f, ir, bg, spans);
             }
@@ -412,7 +412,7 @@ pub fn draw_timeline(app: &mut App, f: &mut Frame, r: Rect) {
     }
     let s = app.settings.spacing;
     let pad = s.sidebar_padding.saturating_sub(1) / 2;
-    let gap = sp(crate::blocks::icon_gap(s.icon_gap) / 2);
+    let gap = spaces(crate::blocks::icon_gap(s.icon_gap) / 2);
     let dot = match crate::theme::icon_set() {
         crate::theme::IconSet::Nerd => "\u{eafc}",
         crate::theme::IconSet::Unicode => "•",
@@ -445,7 +445,7 @@ pub fn draw_timeline(app: &mut App, f: &mut Frame, r: Rect) {
         let ir = inset(rr, pad);
         let Some(it) = app.gitui.timeline.items.get(k) else {
             let t = if app.gitui.timeline.loading { "Loading…" } else { "Load more" };
-            row(f, ir, bg, vec![Span::styled(format!("{}{t}", sp(lead.width() as u16)), Style::new().fg(P.focus_border))]);
+            row(f, ir, bg, vec![Span::styled(format!("{}{t}", spaces(lead.width() as u16)), Style::new().fg(P.focus_border))]);
             app.gitui.hits.areas.push((rr, Hit::TimelineMore));
             continue;
         };

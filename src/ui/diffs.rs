@@ -154,7 +154,7 @@ pub(crate) fn diff_view(
                     fill(f, sr, bg);
                     let num = d.patch.as_ref().map_or(Some(n + 1), |p| p.nums.get(v.scroll + k).and_then(|x| x[s]));
                     let num = num.map_or(String::new(), |x| x.to_string());
-                    let g = Span::styled(format!("{}{:>w$}{sign}", sp(gap), num, w = digits as usize), Style::new().fg(P.line_nr).bg(bg));
+                    let g = Span::styled(format!("{}{:>w$}{sign}", spaces(gap), num, w = digits as usize), Style::new().fg(P.line_nr).bg(bg));
                     f.render_widget(g, Rect::new(sr.x, y, gw.min(sr.width), 1));
                     let tr = Rect::new(sr.x + gw.min(sr.width), y, sr.width.saturating_sub(gw), 1);
                     let word_bg = if s == 0 { P.diff_del_text } else { P.diff_ins_text };

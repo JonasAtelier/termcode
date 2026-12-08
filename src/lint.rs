@@ -1144,7 +1144,7 @@ mod tests {
             crate::nav::hover::dismiss(&mut app);
         }
         // C/C++ waits for the save: an unsaved edit starts no compiler.
-        let (b, tab) = app.ed().unwrap();
+        let (b, tab) = app.editor().unwrap();
         b.insert(&mut tab.view, "// x\n");
         tick(&mut app);
         assert!(app.lints.job.is_none());

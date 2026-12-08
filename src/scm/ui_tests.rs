@@ -474,7 +474,7 @@ fn references_follow_the_cursor_and_open_where_clicked() {
             std::thread::sleep(Duration::from_millis(20));
         }
     };
-    app.ed().unwrap().1.view.cursor = crate::editor::Pos::new(0, 5);
+    app.editor().unwrap().1.view.cursor = crate::editor::Pos::new(0, 5);
     assert!(!tick(&mut app) && app.gitui.refs.sym.is_empty(), "not before the cursor rests");
     wait(&mut app, "foo");
     let s = screen(&mut app, &mut tm);
@@ -482,15 +482,15 @@ fn references_follow_the_cursor_and_open_where_clicked() {
     assert!(s.contains("a.c") && s.contains("b.c"), "{s}");
     assert_eq!(app.gitui.refs.items.len(), 3, "{:?}", app.gitui.refs.items);
     // Off a symbol, they stay; onto another, it follows.
-    app.ed().unwrap().1.view.cursor = crate::editor::Pos::new(0, 3);
-    app.ed().unwrap().1.view.cursor = crate::editor::Pos::new(0, 14);
+    app.editor().unwrap().1.view.cursor = crate::editor::Pos::new(0, 3);
+    app.editor().unwrap().1.view.cursor = crate::editor::Pos::new(0, 14);
     tick(&mut app);
     assert_eq!(app.gitui.refs.items.len(), 3);
     // A file row opens its first reference.
     click(&mut app, at(&tm, "b.c"));
     let key = &app.groups[app.ag].tabs[app.groups[app.ag].active].key;
     assert_eq!(key, "file:b.c");
-    assert_eq!(app.ed().unwrap().1.view.cursor, crate::editor::Pos::new(0, 4));
+    assert_eq!(app.editor().unwrap().1.view.cursor, crate::editor::Pos::new(0, 4));
     assert_eq!(app.focus, Focus::Editor);
     // The header folds it, and the fold is kept.
     click(&mut app, at(&tm, "REFERENCES"));
@@ -518,7 +518,7 @@ fn the_editor_caret_hides_while_a_commit_card_is_up() {
     let (card, text) = (app.gitui.hits.card, app.ui.groups[app.ag].text);
     // Draw with the caret on `line` (column 0); where the terminal cursor ends up.
     let mut caret_on = |app: &mut App, line: u16| {
-        app.ed().unwrap().1.view.cursor = crate::editor::Pos::new(line as usize, 0);
+        app.editor().unwrap().1.view.cursor = crate::editor::Pos::new(line as usize, 0);
         tm.set_cursor_position((0, 0)).unwrap();
         screen(app, &mut tm);
         tm.get_cursor_position().unwrap()

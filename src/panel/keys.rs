@@ -166,7 +166,7 @@ impl App {
             // VS Code's Go to Next/Previous Change (Alt+F5); F7 where Alt+F5 does not arrive.
             // In a diff tab F7 walks the diff's changes instead.
             KeyCode::F(5) if alt => return self.peek_step(if shift { -1 } else { 1 }),
-            KeyCode::F(7) if self.ed().is_none() => return crate::scm::jump_change(self, if shift { -1 } else { 1 }),
+            KeyCode::F(7) if self.editor().is_none() => return crate::scm::jump_change(self, if shift { -1 } else { 1 }),
             KeyCode::F(7) => return self.peek_step(if shift { -1 } else { 1 }),
             KeyCode::Char(c @ ('1' | '2' | '4')) if alt => {
                 let s = match c {
@@ -555,7 +555,7 @@ impl App {
 
     pub(super) fn editor_key(&mut self, k: KeyEvent, ctrl: bool, alt: bool, shift: bool) {
         if !keeps_cursors(k.code, ctrl, alt, shift) {
-            if let Some((_, tab)) = self.ed() {
+            if let Some((_, tab)) = self.editor() {
                 tab.view.extra.clear();
             }
         }
@@ -584,16 +584,16 @@ impl App {
             return;
         }
         let page = self.ui.groups.get(self.ag).map_or(20, |g| g.text.height.max(1) as isize);
-        if self.ed().is_none() && ctrl && k.code == KeyCode::Char('a') {
+        if self.editor().is_none() && ctrl && k.code == KeyCode::Char('a') {
             return self.diff_select_all();
         }
-        if self.ed().is_none() && k.code == KeyCode::Esc {
+        if self.editor().is_none() && k.code == KeyCode::Esc {
             if let Some((_, v)) = self.diff_tab() {
                 v.anchor = None;
             }
             return;
         }
-        if self.ed().is_none() {
+        if self.editor().is_none() {
             // Diff views scroll, both sides at once (F7 is routed in on_key).
             let rows = match self.active_tab().map(|t| t.key.clone()).and_then(|k| self.docs.get(&k)) {
                 Some(Doc::Diff(d)) => d.rows.len(),
@@ -624,7 +624,7 @@ impl App {
         // Wrapped, Up/Down and the page keys go by screen rows (one cursor only).
         let wrap_w = self.active_tab_ref().filter(|t| self.wraps(&t.key)).and_then(|_| self.ui.groups.get(self.ag)).map(|g| g.text.width.max(1) as usize);
         {
-            let Some((b, tab)) = self.ed() else { return };
+            let Some((b, tab)) = self.editor() else { return };
             let v = &mut tab.view;
             let before = b.version();
             let rows = match k.code {
@@ -707,14 +707,16 @@ impl App {
     }
 
     pub(super) fn copy_cut(&mut self, cut: bool) {
-        if self.ed().is_none() {
+        if self.editor().is_none() {
             // A diff is read-only: Ctrl+C and Ctrl+X copy its selection, one side's text.
             let Some(text) = self.diff_tab().and_then(|(d, v)| diff_selected_text(d, v)) else { return };
             self.msg = format!("copied via {}", clipboard_set(&text));
             self.clip = text;
             return;
         }
-        let Some((b, tab)) = self.ed() else { return };
+        let Some((b, tab)) = self.editor() else {
+            return;
+        };
         let v = &mut tab.view;
         let text = match b.selected_text(v) {
             Some(t) => t,
@@ -763,7 +765,7 @@ impl App {
             Ok((rel, line, col)) => {
                 self.quick = None;
                 self.open_file(self.ag, &rel, false);
-                if let Some((b, tab)) = self.ed() {
+                if let Some((b, tab)) = self.editor() {
                     let l = line.saturating_sub(1).min(b.lines.len() - 1);
                     let c = b.lines[l].char_indices().nth(col.saturating_sub(1)).map_or(b.lines[l].len(), |(i, _)| i);
                     tab.view.cursor = Pos::new(l, c);
@@ -854,7 +856,7 @@ impl App {
             }
             Focus::Outline => {}
             Focus::Editor => {
-                if let Some((b, tab)) = self.ed() {
+                if let Some((b, tab)) = self.editor() {
                     b.at_cursors(&mut tab.view, editor::Kind::Other, |b, v| b.insert(v, text));
                     if b.readonly.is_none() {
                         tab.preview = false;

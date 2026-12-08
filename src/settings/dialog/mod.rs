@@ -139,7 +139,7 @@ pub struct Dialog {
 }
 
 fn toggles(app: &App) -> [bool; 5] {
-    [app.rainbow_on, app.guides_on, app.minimap_on, app.rulers_on, app.ruler_on]
+    [app.rainbow_on, app.guides_on, app.minimap_on, app.rulers_on, app.overview_ruler_on]
 }
 
 /// The footer's note until something happens (a change, Apply, Save, an error).
@@ -438,7 +438,7 @@ impl Dialog {
     fn restore(&self, app: &mut App) {
         if self.applied {
             app.apply_settings(self.baseline.clone());
-            [app.rainbow_on, app.guides_on, app.minimap_on, app.rulers_on, app.ruler_on] = self.toggles;
+            [app.rainbow_on, app.guides_on, app.minimap_on, app.rulers_on, app.overview_ruler_on] = self.toggles;
         }
     }
 

@@ -164,7 +164,7 @@ impl App {
         let with = f.replace.clone().unwrap_or_default();
         let re = f.compiled();
         if let Some(at) = f.cur.map(|i| f.matches[i].0) {
-            if let Some((b, tab)) = self.ed() {
+            if let Some((b, tab)) = self.editor() {
                 let text = re.as_ref().map_or_else(|| with.clone(), |re| editor::expand(re, &b.lines[at.line], at.col, &with));
                 b.insert(&mut tab.view, &text);
                 tab.preview = false;
@@ -177,7 +177,7 @@ impl App {
         self.find_refresh();
         let Some(f) = self.find.as_ref() else { return };
         let (matches, with, re) = (f.matches.clone(), f.replace.clone().unwrap_or_default(), f.compiled());
-        if let Some((b, tab)) = self.ed() {
+        if let Some((b, tab)) = self.editor() {
             let each: Vec<_> = matches
                 .iter()
                 .map(|&(a, e)| (a, e, re.as_ref().map_or_else(|| with.clone(), |re| editor::expand(re, &b.lines[a.line], a.col, &with))))

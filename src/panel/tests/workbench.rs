@@ -38,7 +38,7 @@ fn title_close_brightens_on_hover_and_only_activates_after_release() {
     wait(&mut app);
     app.focus = Focus::Editor;
     typ(&mut app, "unsaved");
-    assert!(app.ed().unwrap().0.dirty());
+    assert!(app.editor().unwrap().0.dirty());
     let mut t = Terminal::new(TestBackend::new(110, 30)).unwrap();
     screen(&mut app, &mut t);
     let r = app.ui.close;
@@ -230,10 +230,10 @@ fn edit_save_find_split_and_scm_flow() {
     key(&mut app, KeyCode::Char('h'), KeyModifiers::CONTROL);
     typ(&mut app, "pin");
     app.find_button(FindBtn::ReplaceAll);
-    assert!(app.ed().unwrap().0.lines[2].contains("\"pin\""));
+    assert!(app.editor().unwrap().0.lines[2].contains("\"pin\""));
     key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
     key(&mut app, KeyCode::Char('z'), KeyModifiers::CONTROL);
-    assert!(app.ed().unwrap().0.lines[2].contains("\"needle\""));
+    assert!(app.editor().unwrap().0.lines[2].contains("\"needle\""));
     key(&mut app, KeyCode::Char('s'), KeyModifiers::CONTROL);
 
     // Drag README.md from the explorer onto the right edge: a new group.
@@ -662,10 +662,10 @@ fn settings_hot_reload_keeps_the_last_good_and_f1_opens_them() {
     assert_eq!(app.quick.as_ref().unwrap().items[0], "Preferences: Open Settings (JSON)");
     key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
     assert!(app.quick.is_none() && cfg.exists(), "created from the template");
-    assert!(app.ed().unwrap().0.text().starts_with("// termcode settings"));
+    assert!(app.editor().unwrap().0.text().starts_with("// termcode settings"));
     assert!(app.settings_err.is_none(), "the all-comments template is valid");
     let set = |app: &mut App, text: &str| {
-        let (b, tab) = app.ed().unwrap();
+        let (b, tab) = app.editor().unwrap();
         b.select_all(&mut tab.view);
         b.insert(&mut tab.view, text);
         key(app, KeyCode::Char('s'), KeyModifiers::CONTROL);

@@ -10,7 +10,7 @@ fn folding_button_padding_is_clickable_and_uses_shared_chevrons() {
     screen(&mut app, &mut t);
     let gh = app.ui.groups[0].clone();
     let (x, y) = (gh.folds_x.unwrap(), gh.text.y);
-    let original = app.ed().unwrap().0.text();
+    let original = app.editor().unwrap().0.text();
     assert_eq!(gh.marks_x.unwrap() - 1 - gh.area.x, 1, "one blank cell before a single-digit line number");
     assert_eq!(x - (gh.marks_x.unwrap() - 1) - 1, 1, "one cell between the number and the arrow");
     for dx in [0, 1] {
@@ -26,8 +26,8 @@ fn folding_button_padding_is_clickable_and_uses_shared_chevrons() {
     screen(&mut app, &mut t);
     assert_ne!(t.backend().buffer()[(x, y)].bg, normal_bg, "hover lights the whole button");
     assert_eq!(gh.marks_x.unwrap() + 1, x, "Git marker remains separate");
-    assert_eq!(app.ed().unwrap().0.text(), original);
-    assert!(!app.ed().unwrap().0.dirty());
+    assert_eq!(app.editor().unwrap().0.text(), original);
+    assert!(!app.editor().unwrap().0.dirty());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -40,16 +40,16 @@ fn folding_hides_body_maps_clicks_and_preserves_text() {
     app.focus = Focus::Editor;
     let mut t = Terminal::new(TestBackend::new(110, 26)).unwrap();
     assert!(screen(&mut app, &mut t).contains("println!"));
-    let original = app.ed().unwrap().0.text();
+    let original = app.editor().unwrap().0.text();
     key(&mut app, KeyCode::Char('['), KeyModifiers::CONTROL | KeyModifiers::SHIFT);
     assert!(!screen(&mut app, &mut t).contains("println!"), "folded body must be hidden");
     let y = app.ui.groups[0].text.y;
     assert_eq!(app.line_at(0, y + 1), Some(2));
     assert_eq!(app.line_y(0, 1), None);
     key(&mut app, KeyCode::Down, KeyModifiers::NONE);
-    assert_eq!(app.ed().unwrap().1.view.cursor.line, 2);
-    assert_eq!(app.ed().unwrap().0.text(), original);
-    assert!(!app.ed().unwrap().0.dirty());
+    assert_eq!(app.editor().unwrap().1.view.cursor.line, 2);
+    assert_eq!(app.editor().unwrap().0.text(), original);
+    assert!(!app.editor().unwrap().0.dirty());
     key(&mut app, KeyCode::Up, KeyModifiers::NONE);
     key(&mut app, KeyCode::Char(']'), KeyModifiers::CONTROL | KeyModifiers::SHIFT);
     assert!(screen(&mut app, &mut t).contains("println!"));
@@ -59,9 +59,9 @@ fn folding_hides_body_maps_clicks_and_preserves_text() {
     let sb = app.ui.scrollbars.iter().find(|s| s.target == ScrollTarget::Editor(0)).unwrap();
     assert_eq!(sb.max_off, 1, "scrollbar counts visible rows");
     app.set_scroll(ScrollTarget::Editor(0), 1);
-    assert_eq!(app.ed().unwrap().1.view.scroll, 2);
+    assert_eq!(app.editor().unwrap().1.view.scroll, 2);
     app.set_scroll(ScrollTarget::Editor(0), 0);
-    let (b, tab) = app.ed().unwrap();
+    let (b, tab) = app.editor().unwrap();
     b.move_to(&mut tab.view, Pos::new(1, 0), false);
     app.reveal();
     assert!(screen(&mut app, &mut t).contains("println!"), "navigation reveals hidden results");
@@ -89,7 +89,7 @@ fn hot_exit_backup_is_offered_on_reopen() {
     key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
     assert!(app.prompt.is_some(), "the offer must be answered");
     key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
-    let (b, tab) = app.ed().unwrap();
+    let (b, tab) = app.editor().unwrap();
     assert_eq!(b.text(), "unsaved hello\n");
     assert!(b.dirty() && !tab.preview);
     assert_eq!(fs::read_to_string(root.join("README.md")).unwrap(), "hello\n");
@@ -119,7 +119,7 @@ fn failed_in_place_save_stays_dirty_with_backup_and_clean_save_is_a_no_op() {
     editor::FAIL_IN_PLACE.with(|c| c.set(true));
     key(&mut app, KeyCode::Char('s'), KeyModifiers::CONTROL);
     assert!(app.msg.contains("save failed"), "{}", app.msg);
-    assert!(app.ed().unwrap().0.dirty());
+    assert!(app.editor().unwrap().0.dirty());
     let bak = editor::backup_file(&state.join("backup"), &app.backup_scope, &app.backup_instance, &root.join("README.md"));
     let rec: serde_json::Value = serde_json::from_slice(&fs::read(&bak).unwrap()).unwrap();
     assert_eq!(rec["text"], "xhello");
@@ -200,7 +200,7 @@ fn a_far_jump_highlights_in_slices_and_settles_to_the_unbudgeted_frame() {
     let jump = |app: &mut App| {
         app.open_file(0, "src/far.c", false);
         app.focus = Focus::Editor;
-        if let Some((_, t)) = app.ed() {
+        if let Some((_, t)) = app.editor() {
             (t.view.cursor, t.view.scroll) = (Pos::new(2560, 0), 2540);
         }
     };
@@ -263,7 +263,7 @@ fn minimap_colours_finish_without_scrolling_or_input() {
             let area = app.ui.minimaps[0].area;
             let first_access = t.backend().buffer().clone();
             crate::editor::set_frame_budget(None);
-            let (b, _) = app.ed().unwrap();
+            let (b, _) = app.editor().unwrap();
             b.highlight_upto(b.lines.len());
             t.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
             for p in area.positions() {
@@ -678,28 +678,28 @@ fn peek_opens_from_the_gutter_shifts_rows_navigates_and_reverts() {
     // Revert (clicked where drawn) puts back the index line as one undo step.
     let revert = app.ui.peek_btns.iter().find(|(_, b)| *b == PeekBtn::Revert).unwrap().0;
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), revert.x + 1, revert.y);
-    assert_eq!(app.ed().unwrap().0.lines[4], "int line_5 = 5;");
+    assert_eq!(app.editor().unwrap().0.lines[4], "int line_5 = 5;");
     assert_eq!(app.qdiff["file:long.c"].hunks.len(), 2, "that change is gone");
     assert_eq!(app.peek.as_ref().unwrap().hunk, 0, "the peek moves on to the next change");
     app.focus = Focus::Editor;
     key(&mut app, KeyCode::Char('z'), KeyModifiers::CONTROL);
-    assert_eq!(app.ed().unwrap().0.lines[4], "int line_5 = 50;", "one undo restores the edit");
+    assert_eq!(app.editor().unwrap().0.lines[4], "int line_5 = 50;", "one undo restores the edit");
     // A Revert faster than the 200 ms re-diff must not act on moved lines.
     app.show_peek(0, "file:long.c".into(), 0);
     {
-        let (b, tab) = app.ed().unwrap();
+        let (b, tab) = app.editor().unwrap();
         b.move_to(&mut tab.view, Pos::new(0, 0), false);
     }
-    let original = app.ed().unwrap().0.text();
+    let original = app.editor().unwrap().0.text();
     typ(&mut app, "\n"); // pushes the hunk down one line; no update_qdiff yet
-    let before = app.ed().unwrap().0.text();
+    let before = app.editor().unwrap().0.text();
     app.peek_button(PeekBtn::Revert);
-    assert_eq!(app.ed().unwrap().0.text(), before, "stale hunk: nothing reverted");
+    assert_eq!(app.editor().unwrap().0.text(), before, "stale hunk: nothing reverted");
     assert_eq!(app.msg, "Changes moved, try again");
     // Re-diffed now: change 1 of 4 is the new empty line, and Revert takes it out.
     assert_eq!(app.qdiff["file:long.c"].hunks.len(), 4);
     app.peek_button(PeekBtn::Revert);
-    assert_eq!(app.ed().unwrap().0.text(), original);
+    assert_eq!(app.editor().unwrap().0.text(), original);
     // Esc closes the peek.
     key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
     assert!(app.peek.is_none());
@@ -872,7 +872,7 @@ fn rulers_sit_after_n_columns_behind_the_text() {
     assert_eq!(at(&t, 4, 3).0, "4", "under text on the other rows");
     // A selection's end-of-line cell on column 10 hides the ruler.
     {
-        let (b, tab) = app.ed().unwrap();
+        let (b, tab) = app.editor().unwrap();
         b.move_to(&mut tab.view, Pos::new(4, 0), false);
         b.move_to(&mut tab.view, Pos::new(5, 2), true);
     }
@@ -952,7 +952,7 @@ fn old_backup_formats_are_found_in_place() {
     assert!(!p.text.iter().any(|t| t.contains("backups found")), "{:?}", p.text);
     let restore = p.buttons[0].1.clone();
     app.run_prompt(restore);
-    assert!(app.ed().unwrap().0.text().starts_with("legacy edit"));
+    assert!(app.editor().unwrap().0.text().starts_with("legacy edit"));
     assert!(!bak.join("legacy.json").exists());
     assert!(editor::backup_file(&bak, &app.backup_scope, &app.backup_instance, &readme).exists());
     assert!(bak.join("other.json").exists(), "another worktree's backup is left alone");
@@ -1037,22 +1037,22 @@ fn code_horizontal_wheel_and_drag_reveal_long_lines_without_moving_the_cursor() 
     screen(&mut app, &mut t);
     assert_eq!(app.groups[0].tabs[0].view.hscroll, 0);
     assert!(line_of(&t, text.y).contains("start"));
-    let (b, tab) = app.ed().unwrap();
+    let (b, tab) = app.editor().unwrap();
     b.replace_lines(&mut tab.view, 0, 1, &["tiny".into()]);
     screen(&mut app, &mut t);
     assert!(!app.ui.scrollbars.iter().any(|s| s.track.width > 1), "shortened lines remove the horizontal bar");
-    let (b, tab) = app.ed().unwrap();
+    let (b, tab) = app.editor().unwrap();
     b.undo(&mut tab.view);
     screen(&mut app, &mut t);
     assert!(app.ui.scrollbars.iter().any(|s| s.track.width > 1), "undo restores the horizontal range");
     let width = app.ui.groups[0].text.width as usize;
-    let (b, tab) = app.ed().unwrap();
+    let (b, tab) = app.editor().unwrap();
     b.replace_lines(&mut tab.view, 0, 1, &["x".repeat(width)]);
     b.end_of_line(&mut tab.view, false);
     app.reveal();
     screen(&mut app, &mut t);
     assert_eq!(app.groups[0].tabs[0].view.hscroll, 1, "the caret after an exactly full line still needs a visible cell");
-    let (b, tab) = app.ed().unwrap();
+    let (b, tab) = app.editor().unwrap();
     b.replace_lines(&mut tab.view, 0, 1, &["x".repeat(240)]);
     for style in [crate::blocks::BlockStyle::Lines, crate::blocks::BlockStyle::None] {
         app.settings.blocks = style;
@@ -1684,7 +1684,7 @@ fn a_large_files_minimap_never_highlights_the_whole_file() {
         t.draw(|f| crate::ui::draw(&mut app, f)).unwrap();
     }
     assert!(!app.hl_pending(), "nothing more to do once the view is coloured");
-    let (b, _) = app.ed().unwrap();
+    let (b, _) = app.editor().unwrap();
     assert!(b.readonly.is_none() && b.lines.len() == n, "opened whole and editable");
     assert!(b.segs(10).is_some() && b.segs(n - 10).is_none(), "the view coloured, the far end left alone");
     fs::remove_dir_all(&root).unwrap();
@@ -1766,7 +1766,7 @@ fn the_outline_button_lists_the_symbols_right_of_the_editors_and_a_click_jumps()
     let lit = |app: &App, t: &Terminal<TestBackend>, i: u16| t.backend().buffer()[(out.x + 2, out.y + i)].bg == crate::theme::P.list_inactive_bg && app.outline_cur == Some(i as usize);
     assert!(lit(&app, &t, 0), "the cursor is on line 1: struct S");
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), out.x + 8, out.y + 3);
-    assert_eq!((app.ed().unwrap().1.view.cursor, app.focus), (editor::Pos::new(5, 7), Focus::Outline), "fn two: its name; the Outline keeps the keys");
+    assert_eq!((app.editor().unwrap().1.view.cursor, app.focus), (editor::Pos::new(5, 7), Focus::Outline), "fn two: its name; the Outline keeps the keys");
     screen(&mut app, &mut t);
     assert_eq!((t.backend().buffer()[(out.x + 2, out.y + 3)].bg, app.outline_cur), (crate::theme::P.list_active_bg, Some(3)), "selected, focused");
     // Its left edge, dragged 6 columns left, makes it 6 wider.
@@ -1855,10 +1855,10 @@ fn the_outline_folds_and_walks_by_keys_and_its_chevrons() {
     // Space shows the symbol and keeps the keys; Enter goes there with them.
     k(&mut app, &mut t, KeyCode::End);
     k(&mut app, &mut t, KeyCode::Char(' '));
-    assert_eq!((app.ed().unwrap().1.view.cursor.line, app.focus), (7, Focus::Outline));
+    assert_eq!((app.editor().unwrap().1.view.cursor.line, app.focus), (7, Focus::Outline));
     k(&mut app, &mut t, KeyCode::Up);
     k(&mut app, &mut t, KeyCode::Enter);
-    assert_eq!((app.ed().unwrap().1.view.cursor.line, app.focus), (5, Focus::Editor));
+    assert_eq!((app.editor().unwrap().1.view.cursor.line, app.focus), (5, Focus::Editor));
     // A click on a chevron folds; the cursor inside lights the row it is folded into.
     let chev = app.ui.outline_chevs[0].0;
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), chev.x, chev.y);
@@ -1872,7 +1872,7 @@ fn the_outline_folds_and_walks_by_keys_and_its_chevrons() {
     for kind in [MouseEventKind::Down(MouseButton::Left), MouseEventKind::Up(MouseButton::Left)].repeat(2) {
         mouse(&mut app, kind, r.x + 8, r.y);
     }
-    assert_eq!((app.ed().unwrap().1.view.cursor.line, app.focus), (7, Focus::Editor));
+    assert_eq!((app.editor().unwrap().1.view.cursor.line, app.focus), (7, Focus::Editor));
     fs::remove_dir_all(&root).unwrap();
 }
 

@@ -122,7 +122,7 @@ fn arrows_in_search_results_show_each_match_as_they_go() {
     let tab = |app: &App| app.groups[0].tabs.get(app.groups[0].active).map(|t| (t.key.clone(), t.preview));
     assert_eq!((tab(&app), app.focus), (Some((files[0].clone(), true)), Focus::Side));
     let line = if files[0] == "file:a.txt" { 1 } else { 0 };
-    assert!(matches!(app.ed(), Some((_, t)) if t.view.cursor.line == line), "at the match");
+    assert!(matches!(app.editor(), Some((_, t)) if t.view.cursor.line == line), "at the match");
     // On over the next file's row (nothing opens) to its match: the preview moves there.
     key(&mut app, KeyCode::Down, KeyModifiers::NONE);
     assert_eq!(tab(&app).map(|t| t.0), Some(files[0].clone()), "a file's row shows nothing new");

@@ -186,7 +186,7 @@ pub(super) fn quick(app: &mut App, f: &mut Frame, area: Rect, lay: Lay) {
             vec![
                 Span::raw(" "),
                 Span::styled(glyph, Style::new().fg(gfg)),
-                Span::raw(sp(lay.s.icon_gap)),
+                Span::raw(spaces(lay.s.icon_gap)),
                 Span::styled(base(item).to_string(), Style::new().fg(fg)),
                 Span::styled(format!("  {dir}"), Style::new().fg(P.dim)),
             ],

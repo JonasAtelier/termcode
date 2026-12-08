@@ -315,7 +315,7 @@ fn load_stl(path: &Path) -> Result<stl::Mesh, String> {
 /// What came from the jobs (tick).
 pub fn tick(app: &mut App) -> bool {
     if !app.media.views.is_empty() {
-        gc(app);
+        drop_closed_views(app);
     }
     let mut changed = false;
     while let Ok(m) = app.media.rx.try_recv() {
@@ -708,7 +708,7 @@ fn match_words(t: &FindText, (a, e): (crate::editor::Pos, crate::editor::Pos)) -
 /// shown brighter).
 fn find_hits(app: &App, g: usize, key: &str) -> Vec<Lit> {
     let (Some(f), Some(v)) = (app.find.as_ref(), app.media.views.get(key)) else { return Vec::new() };
-    let Some(t) = v.find.as_ref().filter(|t| g == app.ag && f.of() == (key, t.ver)) else { return Vec::new() };
+    let Some(t) = v.find.as_ref().filter(|t| g == app.ag && f.matched_doc() == (key, t.ver)) else { return Vec::new() };
     let (cur, other) = (crate::ui::graphics::pixel(P.find_match), crate::ui::graphics::pixel(P.find_other));
     let mut out = Vec::new();
     for (n, m) in f.matches.iter().enumerate() {
@@ -914,7 +914,7 @@ pub fn wheel(app: &mut App, p: Position, d: isize, ctrl: bool) -> bool {
 }
 
 /// The views of tabs no longer open go (their pixels with them).
-pub fn gc(app: &mut App) {
+pub fn drop_closed_views(app: &mut App) {
     let open: Vec<String> = app.groups.iter().flat_map(|g| g.tabs.iter().map(|t| t.key.clone())).collect();
     let trash = &mut app.media.trash;
     app.media.views.retain(|k, v| {
