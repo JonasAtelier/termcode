@@ -437,6 +437,16 @@ pub struct MatchOpts {
     pub regex: bool,
 }
 
+/// The editor view toggles the Settings dialog puts back when its changes are discarded.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ViewToggles {
+    pub rainbow: bool,
+    pub guides: bool,
+    pub overview_ruler: bool,
+    pub minimap: bool,
+    pub rulers: bool,
+}
+
 /// What Find's matches were found for: they are found again when any of it changes.
 #[derive(PartialEq)]
 struct FindStamp {
@@ -1299,12 +1309,8 @@ pub struct App {
     pub settings_err_closed: Option<String>,
     /// The theme last installed, so an unrelated settings change does not recolour.
     installed: ThemeData,
-    /// Command-palette toggles, reset from settings.json on each load.
-    pub rainbow_on: bool,
-    pub guides_on: bool,
-    pub overview_ruler_on: bool,
-    pub minimap_on: bool,
-    pub rulers_on: bool,
+    /// Command-palette toggles; settings.json resets all but the overview ruler on each load.
+    pub toggles: ViewToggles,
     pub breadcrumbs_on: bool,
     /// Alt+Z's word wrap, over `editor.wordWrap` until settings reload.
     pub wrap_on: Option<bool>,
@@ -1658,11 +1664,13 @@ impl App {
             settings_err: None,
             settings_err_closed: None,
             installed: Settings::default().theme,
-            rainbow_on: true,
-            guides_on: true,
-            overview_ruler_on: true,
-            minimap_on: true,
-            rulers_on: true,
+            toggles: ViewToggles {
+                rainbow: true,
+                guides: true,
+                overview_ruler: true,
+                minimap: true,
+                rulers: true,
+            },
             breadcrumbs_on: true,
             wrap_on: None,
             recent_cmds: saved["recent_commands"].as_array().map_or_else(Vec::new, |a| {
@@ -1734,10 +1742,10 @@ impl App {
             theme::install(theme::build_pal(&colors), theme::build_syntax(&s.theme.json, &s.theme.extra_rules));
             self.installed = s.theme.clone();
         }
-        self.rainbow_on = s.rainbow.enabled;
-        self.guides_on = s.guides;
-        self.minimap_on = s.minimap.enabled;
-        self.rulers_on = true;
+        self.toggles.rainbow = s.rainbow.enabled;
+        self.toggles.guides = s.guides;
+        self.toggles.minimap = s.minimap.enabled;
+        self.toggles.rulers = true;
         self.breadcrumbs_on = s.breadcrumbs;
         self.wrap_on = None;
         if !s.warnings.is_empty() {
@@ -1852,16 +1860,16 @@ impl App {
             Cmd::OpenSettings => self.open_settings(),
             Cmd::SettingsPanel => crate::settings::dialog::open(self),
             Cmd::ToggleRainbow => {
-                self.rainbow_on = !self.rainbow_on;
-                self.msg = format!("indent rainbow {}", on_off(self.rainbow_on));
+                self.toggles.rainbow = !self.toggles.rainbow;
+                self.msg = format!("indent rainbow {}", on_off(self.toggles.rainbow));
             }
             Cmd::ToggleRuler => {
-                self.overview_ruler_on = !self.overview_ruler_on;
-                self.msg = format!("minimap ruler {}", on_off(self.overview_ruler_on));
+                self.toggles.overview_ruler = !self.toggles.overview_ruler;
+                self.msg = format!("minimap ruler {}", on_off(self.toggles.overview_ruler));
             }
             Cmd::ToggleGuides => {
-                self.guides_on = !self.guides_on;
-                self.msg = format!("indent guides {}", on_off(self.guides_on));
+                self.toggles.guides = !self.toggles.guides;
+                self.msg = format!("indent guides {}", on_off(self.toggles.guides));
             }
             Cmd::ToggleSidebar => {
                 self.side_visible = !self.side_visible;
@@ -1886,12 +1894,12 @@ impl App {
             }
             Cmd::FocusOutline => (self.outline_open, self.focus) = (true, Focus::Outline),
             Cmd::ToggleMinimap => {
-                self.minimap_on = !self.minimap_on;
-                self.msg = format!("minimap {}", on_off(self.minimap_on));
+                self.toggles.minimap = !self.toggles.minimap;
+                self.msg = format!("minimap {}", on_off(self.toggles.minimap));
             }
             Cmd::ToggleRulers => {
-                self.rulers_on = !self.rulers_on;
-                self.msg = format!("rulers {}", on_off(self.rulers_on));
+                self.toggles.rulers = !self.toggles.rulers;
+                self.msg = format!("rulers {}", on_off(self.toggles.rulers));
             }
             Cmd::NextChange => self.peek_step(1),
             Cmd::PrevChange => self.peek_step(-1),

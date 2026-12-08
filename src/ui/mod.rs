@@ -1043,7 +1043,7 @@ fn group_doc(
     let target = ScrollTarget::Editor(g);
     let track = Rect::new(body.right().saturating_sub(1), body.y, 1, body.height);
     // editor.rulers with their colours resolved (none while toggled off).
-    let rulers: Vec<(usize, Color)> = if app.rulers_on {
+    let rulers: Vec<(usize, Color)> = if app.toggles.rulers {
         app.settings.rulers.iter().map(|(c, col)| (*c, col.map_or(P.ruler, |x| x.over(P.editor_bg)))).collect()
     } else {
         Vec::new()
@@ -1052,7 +1052,7 @@ fn group_doc(
     let hrow = body.bottom().saturating_sub(u16::from(border_y.is_none()));
     let hcolor = slider_color(app, Rect::new(body.x, hrow, body.width, 1), ScrollTarget::EditorHorizontal(g));
     // The minimap as pixels where the terminal has Kitty graphics.
-    let mini_px = if app.minimap_on { crate::media::pixel_cell(app) } else { None };
+    let mini_px = if app.toggles.minimap { crate::media::pixel_cell(app) } else { None };
     // A picture, a PDF's pages or a model: media/mod.rs draws the tab (its bar, its buttons).
     if let Some(Doc::Text(b)) = app.docs.get(&key) {
         if let (Some(kind), Some(path)) = (b.media, b.path.clone()) {
@@ -1074,7 +1074,7 @@ fn group_doc(
         }
         Some(Doc::Diff(d)) => {
             // The modified side's minimap, as VS Code's diff editor shows it.
-            let mini = (app.minimap_on && d.note.is_none()).then_some(()).and_then(|_| diff_mini(&mut app.diff_minis, &key, d)).map(|(buf, marks)| DiffMini {
+            let mini = (app.toggles.minimap && d.note.is_none()).then_some(()).and_then(|_| diff_mini(&mut app.diff_minis, &key, d)).map(|(buf, marks)| DiffMini {
                 buf,
                 marks,
                 cfg: app.settings.minimap,
@@ -1126,12 +1126,12 @@ fn group_doc(
                 gap: lay.s.editor_padding,
                 icon_gap: lay.s.icon_gap,
                 marks: app.qdiff.get(&key).map_or(&[][..], |q| &q.marks),
-                rainbow: (app.rainbow_on && rb.applies(&lang)).then(|| (rb, rb.skip_errors(&lang))),
-                guides: app.guides_on,
-                ruler: app.overview_ruler_on,
+                rainbow: (app.toggles.rainbow && rb.applies(&lang)).then(|| (rb, rb.skip_errors(&lang))),
+                guides: app.toggles.guides,
+                ruler: app.toggles.overview_ruler,
                 find: if focused_group { app.find.as_ref() } else { None },
                 slider: slider_c,
-                minimap: app.minimap_on.then_some(app.settings.minimap),
+                minimap: app.toggles.minimap.then_some(app.settings.minimap),
                 hover: app.hover,
                 mini_drag: matches!(app.drag, Drag::Minimap(m, _) if m.group == g),
                 mini_px,

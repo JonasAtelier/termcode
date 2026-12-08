@@ -683,7 +683,7 @@ fn settings_hot_reload_keeps_the_last_good_and_f1_opens_them() {
     key(&mut app, KeyCode::F(1), KeyModifiers::NONE);
     typ(&mut app, "rainbow");
     key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
-    assert!(!app.rainbow_on);
+    assert!(!app.toggles.rainbow);
     wait_idle(&mut app);
     fs::remove_dir_all(&root).unwrap();
 }
@@ -1176,9 +1176,9 @@ fn keybindings_run_palette_commands_turn_keys_off_and_show_in_f1() {
     let json = r#"{ "termcode.keybindings": { "ctrl+alt+m": "View: Toggle Minimap", "ctrl+q": "", "f6": "View: Close Editor", "ctrl+w": "Find" } }"#;
     let s = crate::settings::resolve(&crate::settings::parse_jsonc(json).unwrap()).unwrap();
     app.apply_settings(s);
-    let on = app.minimap_on;
+    let on = app.toggles.minimap;
     key(&mut app, KeyCode::Char('m'), KeyModifiers::CONTROL | KeyModifiers::ALT);
-    assert_eq!(app.minimap_on, !on, "Ctrl+Alt+M runs its command");
+    assert_eq!(app.toggles.minimap, !on, "Ctrl+Alt+M runs its command");
     key(&mut app, KeyCode::Char('q'), KeyModifiers::CONTROL);
     assert!(!app.quit && app.prompt.is_none(), "\"\" turns Ctrl+Q off");
     // F6 closes the editor the way Ctrl+W does by default, though Ctrl+W is rebound.
@@ -1712,9 +1712,9 @@ fn the_prefix_then_a_quick_key_runs_its_command_and_shows_the_keys_meanwhile() {
     let s = screen(&mut app, &mut t);
     assert!(s.contains("Ctrl+T then") && s.contains("View: Toggle Minimap") && s.contains("Ctrl+T again: Ctrl+T itself"), "{s}");
     // m: the minimap off, the list gone.
-    let on = app.minimap_on;
+    let on = app.toggles.minimap;
     key(&mut app, KeyCode::Char('m'), KeyModifiers::NONE);
-    assert!(!app.prefix_armed && app.minimap_on != on);
+    assert!(!app.prefix_armed && app.toggles.minimap != on);
     assert!(!screen(&mut app, &mut t).contains("Ctrl+T then"));
     // A key with none: said so; Esc: nothing.
     key(&mut app, ctrl_t(), KeyModifiers::CONTROL);

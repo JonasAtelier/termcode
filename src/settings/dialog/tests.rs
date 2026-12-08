@@ -955,6 +955,33 @@ fn apply_only_previews_and_discard_restores_the_previous_settings() {
     fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
+/// Discard puts back the view toggles as they were when Settings opened, though Apply set
+/// them from the settings meanwhile.
+#[test]
+fn discarding_settings_restores_the_view_toggles() {
+    let (mut app, mut t, path) = setup("toggles");
+    app.settings_dlg = None;
+    let off = ViewToggles {
+        rainbow: false,
+        guides: false,
+        overview_ruler: false,
+        minimap: false,
+        rulers: false,
+    };
+    app.toggles = off;
+    open(&mut app);
+    click(&mut app, &mut t, "Editor");
+    click(&mut app, &mut t, "Tab size");
+    press(&mut app, KeyCode::Right);
+    click(&mut app, &mut t, "Apply");
+    assert!(app.toggles.rulers, "Apply sets them from the settings");
+    press(&mut app, KeyCode::Esc);
+    click(&mut app, &mut t, "Discard");
+    assert!(app.settings_dlg.is_none());
+    assert_eq!(app.toggles, off);
+    fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn save_applies_and_persists_without_losing_comments_or_other_keys() {
     let (mut app, mut t, path) = setup("save");

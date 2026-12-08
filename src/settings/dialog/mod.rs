@@ -1,7 +1,7 @@
 //! Categorized settings dialog, with reversible previews and explicit persistence.
 
 use crate::ui::kit::Look;
-use crate::panel::{App, Doc, Drag};
+use crate::panel::{App, Doc, Drag, ViewToggles};
 use crate::parse::Chord;
 use crate::settings::{self, Settings};
 use crate::settings::fonts::FontPage;
@@ -110,7 +110,7 @@ pub struct Dialog {
     draft: Map<String, Value>,
     disk: Option<String>,
     baseline: Settings,
-    toggles: [bool; 5],
+    toggles: ViewToggles,
     applied: bool,
     category: usize,
     selected: usize,
@@ -138,10 +138,6 @@ pub struct Dialog {
     fonts: Option<FontPage>,
 }
 
-fn toggles(app: &App) -> [bool; 5] {
-    [app.rainbow_on, app.guides_on, app.minimap_on, app.rulers_on, app.overview_ruler_on]
-}
-
 /// The footer's note until something happens (a change, Apply, Save, an error).
 const START_NOTE: &str = "Apply previews; Save keeps changes. Drag the title to see the editor.";
 
@@ -166,7 +162,7 @@ pub fn open(app: &mut App) {
                 original,
                 disk,
                 baseline: app.settings.clone(),
-                toggles: toggles(app),
+                toggles: app.toggles,
                 applied: false,
                 category: 0,
                 selected: 0,
@@ -413,7 +409,7 @@ impl Dialog {
         if save {
             self.original = self.draft.clone();
             self.baseline = app.settings.clone();
-            self.toggles = toggles(app);
+            self.toggles = app.toggles;
             self.applied = false;
             self.note = "Settings saved and applied.".into();
         }
@@ -438,7 +434,7 @@ impl Dialog {
     fn restore(&self, app: &mut App) {
         if self.applied {
             app.apply_settings(self.baseline.clone());
-            [app.rainbow_on, app.guides_on, app.minimap_on, app.rulers_on, app.overview_ruler_on] = self.toggles;
+            app.toggles = self.toggles;
         }
     }
 

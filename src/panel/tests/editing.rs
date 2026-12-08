@@ -850,7 +850,7 @@ fn rulers_sit_after_n_columns_behind_the_text() {
     let mut app = App::new(root.clone(), None);
     app.settings.rulers = vec![(10, None), (4, Some(crate::theme::Rgba(255, 0, 0, 255)))];
     app.settings.minimap.enabled = false;
-    app.minimap_on = false;
+    app.toggles.minimap = false;
     app.open_file(0, "r.txt", false);
     app.focus = Focus::Editor;
     let mut t = Terminal::new(TestBackend::new(100, 20)).unwrap();
@@ -1313,7 +1313,7 @@ fn markdown_wraps_long_lines_and_clicks_land_on_the_wrapped_text() {
     let long = (0..40).map(|i| format!("w{i:02}")).collect::<Vec<_>>().join(" ");
     fs::write(root.join("README.md"), format!("{long}\nnext\n")).unwrap();
     let mut app = App::new(root.clone(), None);
-    app.minimap_on = false;
+    app.toggles.minimap = false;
     app.open_file(0, "README.md", false);
     app.focus = Focus::Editor;
     let mut t = Terminal::new(TestBackend::new(100, 20)).unwrap();
@@ -1426,7 +1426,7 @@ fn a_map_file_turns_into_its_memory_use_and_an_elf_shows_its_size() {
     let mut app = App::new(root.clone(), None);
     let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
     app.open_file(0, "fw.map", false);
-    (app.focus, app.side_visible, app.minimap_on) = (Focus::Editor, false, false);
+    (app.focus, app.side_visible, app.toggles.minimap) = (Focus::Editor, false, false);
     let s = screen(&mut app, &mut t);
     assert!(s.contains(&crate::ui::kit::btn_text("usage")) && s.contains("Memory Configuration"), "its text first\n{s}");
     let r = app.ui.md_btns.iter().find(|b| b.2).unwrap().0;
@@ -1660,7 +1660,7 @@ fn brackets_are_coloured_by_depth_and_a_stray_closer_stands_out() {
     let root = repo("brackets");
     fs::write(root.join("b.c"), "f(a[1]);\n)\n").unwrap();
     let mut app = App::new(root.clone(), None);
-    app.minimap_on = false;
+    app.toggles.minimap = false;
     app.open_file(0, "b.c", false);
     let mut t = Terminal::new(TestBackend::new(100, 20)).unwrap();
     screen(&mut app, &mut t);

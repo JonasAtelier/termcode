@@ -32,8 +32,8 @@ fn diff_syntax_colours_match_both_original_code_views() {
     app.settings.render_whitespace = editor::Whitespace::None; // dots are not syntax colours
     // ponytail: the diff editor does not colour bracket pairs yet.
     app.settings.bracket_colors = false;
-    app.minimap_on = false;
-    app.guides_on = false;
+    app.toggles.minimap = false;
+    app.toggles.guides = false;
     app.focus = Focus::Editor;
     let mut t = Terminal::new(TestBackend::new(160, 30)).unwrap();
     let mut colours = Vec::new();
