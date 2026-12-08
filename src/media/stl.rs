@@ -1,5 +1,5 @@
 //! STL files (binary and ASCII): their triangles parsed from bytes (no I/O here), and a
-//! small software rasterizer drawing them shaded (media.rs shows the picture).
+//! small software rasterizer drawing them shaded (media/mod.rs shows the picture).
 
 use image::{Rgba, RgbaImage};
 

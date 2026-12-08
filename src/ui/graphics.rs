@@ -67,7 +67,7 @@ pub struct Graphics {
     truecolor: bool,
     // Switch states, focused/unfocused, and two palette cards. IDs survive resizing.
     // Then the GitHub avatar, its year and month graphs, and a repository's year graph;
-    // then a picture or PDF page for each of four editor groups (media.rs); then Settings ›
+    // then a picture or PDF page for each of four editor groups (media/mod.rs); then Settings ›
     // Fonts' preview (settings/fonts.rs). An id has 4 bits for its slot: 15 is the last.
     cache: [Option<Cached>; 15],
 }

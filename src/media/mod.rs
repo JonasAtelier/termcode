@@ -28,6 +28,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use unicode_width::UnicodeWidthStr;
 
+pub mod stl;
+pub mod thumb;
+
 /// A picture is kept at most this long on its long side (a 24-megapixel photo would take
 /// ~100 MB decoded); a pane is narrower anyway.
 const MAX_SIDE: u32 = 2560;
@@ -112,7 +115,7 @@ enum Msg {
     Words(String, usize, Result<Vec<Word>, String>),
     AllWords(String, Result<Vec<Vec<Word>>, String>),
     Toc(String, Vec<Symbol>),
-    Mesh(String, Result<crate::stl::Mesh, String>),
+    Mesh(String, Result<stl::Mesh, String>),
     /// A model's picture, by a digest of what it shows (or why not).
     Shot(String, u64, Result<RgbaImage, String>),
 }
@@ -199,7 +202,7 @@ struct View {
     /// An STL model; how far it is turned (yaw, pitch: degrees from its first angle); its
     /// last pictures, newest last (by a digest of what they show: the same model in groups
     /// of different sizes wants one each); where a drag turning it is.
-    mesh: Option<Result<Arc<crate::stl::Mesh>, String>>,
+    mesh: Option<Result<Arc<stl::Mesh>, String>>,
     turn: (f32, f32),
     shots: Vec<(u64, Arc<RgbaImage>)>,
     grab: Option<Position>,
@@ -319,7 +322,7 @@ fn decode(path: &Path) -> Result<(RgbaImage, (u32, u32)), String> {
 }
 
 /// An STL file's model; a file past MAX_STL_BYTES is refused.
-fn load_stl(path: &Path) -> Result<crate::stl::Mesh, String> {
+fn load_stl(path: &Path) -> Result<stl::Mesh, String> {
     use std::io::Read;
     let too_big = || format!("too big to show: over {} MB", MAX_STL_BYTES >> 20);
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
@@ -333,7 +336,7 @@ fn load_stl(path: &Path) -> Result<crate::stl::Mesh, String> {
     if b.len() as u64 > MAX_STL_BYTES {
         return Err(too_big());
     }
-    crate::stl::parse(&b)
+    stl::parse(&b)
 }
 
 /// pdfinfo: each page's size in points.
@@ -996,7 +999,7 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
                 app.media.jobs += 1;
                 std::thread::spawn(move || {
                     // A panic answers too (else the tab would wait for ever).
-                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::stl::render(&mesh, size, turn, scale, bg))).map_err(|_| "could not draw it (a bug in termcode)".to_string());
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stl::render(&mesh, size, turn, scale, bg))).map_err(|_| "could not draw it (a bug in termcode)".to_string());
                     let _ = tx.send(Msg::Shot(k, want, r));
                 });
             }
@@ -1807,7 +1810,7 @@ mod app_tests {
         let dir = std::env::temp_dir().join(format!("termcode-media-stl-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        use crate::stl::tests::{binary, boxed};
+        use super::stl::tests::{binary, boxed};
         fs::write(dir.join("cube.stl"), binary(b"solid cube", &boxed([2.0, 3.0, 4.0]))).unwrap();
         fs::write(dir.join("bad.STL"), "solid nothing here\nendsolid\n").unwrap();
         let mut app = App::new(dir.clone(), None);
@@ -1908,7 +1911,7 @@ mod app_tests {
         let dir = std::env::temp_dir().join(format!("termcode-media-stl-split-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("cube.stl"), crate::stl::tests::binary(b"", &crate::stl::tests::boxed([1.0; 3]))).unwrap();
+        fs::write(dir.join("cube.stl"), stl::tests::binary(b"", &stl::tests::boxed([1.0; 3]))).unwrap();
         let mut app = App::new(dir.clone(), None);
         let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
         app.open_file(0, "cube.stl", false);

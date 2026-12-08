@@ -411,7 +411,7 @@ fn draw_frame(app: &mut App, f: &mut Frame) {
     }
     explorer_overlay(app, f, area);
     crate::nav::goto::draw(app, f);
-    crate::thumb::draw_editor(app, f);
+    crate::media::thumb::draw_editor(app, f);
     settings_notice(app, f, area);
     crate::scm::draw_popups(app, f, area);
     if app.quick.is_some() {
@@ -1071,7 +1071,7 @@ fn explorer_overlay(app: &mut App, f: &mut Frame, area: Rect) {
     }
     let Some(t) = app.tip.as_ref().filter(|t| t.shown) else { return };
     let ext = t.ext(area.right());
-    // A picture's file: a card with the picture right of the side bar (thumb.rs).
+    // A picture's file: a card with the picture right of the side bar (media/thumb.rs).
     let picture = t.file.as_deref().map(|p| app.root.join(p)).filter(|p| crate::media::kind(p) == Some(crate::media::Kind::Image)).map(|p| (p, t.rect.y));
     // Lines under the row (over the rows above it at the list's foot): where a link points,
     // a file's MD5 with its Copy button.
@@ -1125,7 +1125,7 @@ fn explorer_overlay(app: &mut App, f: &mut Frame, area: Rect) {
     app.ui.tip_md5 = block;
     if let Some((path, y)) = picture {
         let x = app.ui.sidebar.right().max(ext.right()).max(block.right());
-        crate::thumb::card(app, f, &path, Rect::new(x, y, 1, 1), true);
+        crate::media::thumb::card(app, f, &path, Rect::new(x, y, 1, 1), true);
     }
 }
 
@@ -1628,7 +1628,7 @@ fn group(app: &mut App, f: &mut Frame, g: usize, area: Rect, lay: Lay, border_y:
     let hcolor = slider_color(app, Rect::new(body.x, hrow, body.width, 1), ScrollTarget::EditorHorizontal(g));
     // The minimap as pixels where the terminal has Kitty graphics.
     let mini_px = if app.minimap_on { crate::media::pixel_cell(app) } else { None };
-    // A picture, a PDF's pages or a model: media.rs draws the tab (its bar, its buttons).
+    // A picture, a PDF's pages or a model: media/mod.rs draws the tab (its bar, its buttons).
     if let Some(Doc::Text(b)) = app.docs.get(&key) {
         if let (Some(kind), Some(path)) = (b.media, b.path.clone()) {
             gh.text = body;

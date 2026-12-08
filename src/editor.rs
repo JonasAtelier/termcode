@@ -306,7 +306,7 @@ pub struct Buffer {
     pub size_view: bool,
     /// Text termcode made (a report, a PDF's text): no white space marks in it.
     pub report: bool,
-    /// A picture, a PDF or a 3D model shown as one (media.rs draws it; no lines read).
+    /// A picture, a PDF or a 3D model shown as one (media/mod.rs draws it; no lines read).
     pub media: Option<crate::media::Kind>,
     /// A PDF shown as its text (pdftotext).
     pub pdf_text: bool,
