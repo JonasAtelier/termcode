@@ -768,14 +768,20 @@ fn tab_icon(app: &App, key: &str) -> (String, Color) {
     file_icon(base(path), &app.settings.file_icons)
 }
 
-fn group(app: &mut App, f: &mut Frame, g: usize, area: Rect, lay: Lay, border_y: Option<u16>) {
-    // A restored tab's document is read when the tab is first shown.
-    crate::session::materialize(app, g);
+/// A group's tab bar: the scroll arrows, the tabs, a dragged tab's marker, then the split,
+/// terminal and outline buttons.
+fn group_tabs(
+    app: &mut App,
+    f: &mut Frame,
+    g: usize,
+    area: Rect,
+    lay: Lay,
+    focused_group: bool,
+) -> GroupHit {
     let mut gh = GroupHit { area, ..Default::default() };
     let tabbar = Rect::new(area.x, area.y, area.width, 1);
     gh.tabbar = tabbar;
     fill(f, tabbar, P.tabs_bg);
-    let focused_group = g == app.ag;
     let ic = icons();
     // Split Editor (right, then down) at the right end of the tab bar, Toggle Terminal before them.
     let split = Rect::new(tabbar.right().saturating_sub(3), tabbar.y, 2, 1);
@@ -915,6 +921,14 @@ fn group(app: &mut App, f: &mut Frame, g: usize, area: Rect, lay: Lay, border_y:
         kit::icon_button(f, outline_btn, ic.outline, P.tabs_bg, app.outline_open);
         app.ui.outline_btns.push(outline_btn);
     }
+    gh
+}
+
+fn group(app: &mut App, f: &mut Frame, g: usize, area: Rect, lay: Lay, border_y: Option<u16>) {
+    // A restored tab's document is read when the tab is first shown.
+    crate::session::materialize(app, g);
+    let focused_group = g == app.ag;
+    let mut gh = group_tabs(app, f, g, area, lay, focused_group);
     let top = 1;
     let mut body = Rect::new(area.x, area.y + top, area.width, area.height.saturating_sub(top));
     let active = app.groups[g].active;
@@ -993,6 +1007,35 @@ fn group(app: &mut App, f: &mut Frame, g: usize, area: Rect, lay: Lay, border_y:
         Some(crate::ext::Drawn::Rest(rest)) => body = rest,
         None => {}
     }
+    group_doc(
+        app,
+        f,
+        g,
+        key,
+        active,
+        body,
+        lay,
+        border_y,
+        focused_group,
+        gh,
+    );
+}
+
+/// The active tab's document in `body`: a picture, PDF or 3D model, else the text or diff
+/// editor; then the group's hit areas, the conflict and blame overlay, and find.
+#[allow(clippy::too_many_arguments)]
+fn group_doc(
+    app: &mut App,
+    f: &mut Frame,
+    g: usize,
+    key: String,
+    active: usize,
+    body: Rect,
+    lay: Lay,
+    border_y: Option<u16>,
+    focused_group: bool,
+    mut gh: GroupHit,
+) {
     let wrap = app.wraps(&key);
     let editor_focus = focused_group && app.focus == Focus::Editor;
     // The terminal draws its cursor over any popup: no caret where the commit card goes.
