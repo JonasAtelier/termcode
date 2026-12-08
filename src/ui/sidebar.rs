@@ -82,8 +82,8 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
             }
             round_ends(f, inp, P.input_bg, P.sidebar_bg);
             app.ui.side_input = inp;
-            let (c, w, rx) = app.s_opts;
-            let toggles = [(ic.case, c, FindBtn::SearchCase), (ic.word, w, FindBtn::SearchWord), (ic.regex, rx, FindBtn::SearchRegex)];
+            let o = app.search_opts;
+            let toggles = [(ic.case, o.case, FindBtn::SearchCase), (ic.word, o.word, FindBtn::SearchWord), (ic.regex, o.regex, FindBtn::SearchRegex)];
             let mut tx = inp.right().saturating_sub(controls);
             for (icon, on, b) in toggles.into_iter().take(if controls > 0 { 3 } else { 0 }) {
                 let tr = Rect::new(tx, y, 1, 1);

@@ -7,11 +7,11 @@ impl App {
 
     /// Search for the query and toggles as they are now (Enter or a toggle).
     pub fn start_search(&mut self) {
-        let req = (self.query.clone(), self.s_opts);
+        let req = (self.query.clone(), self.search_opts);
         self.run_search(req);
     }
 
-    pub(super) fn run_search(&mut self, (query, (case, word, regex)): (String, (bool, bool, bool))) {
+    pub(super) fn run_search(&mut self, (query, opts): (String, MatchOpts)) {
         self.stop_search();
         self.hits.clear();
         self.search_closed.clear();
@@ -24,15 +24,15 @@ impl App {
         // Without kill, an abandoned rg runs until it ends: cap them, and run only
         // the latest request, as submitted, once one has ended. The slot is ours from here.
         if !take_slot(&self.live_rg) {
-            self.queued_search = Some((query, (case, word, regex)));
+            self.queued_search = Some((query, opts));
             self.msg = "waiting for the previous search…".into();
             return;
         }
-        let mut flags = vec![if case { "--case-sensitive" } else { "--ignore-case" }];
-        if word {
+        let mut flags = vec![if opts.case { "--case-sensitive" } else { "--ignore-case" }];
+        if opts.word {
             flags.push("--word-regexp");
         }
-        if !regex {
+        if !opts.regex {
             flags.push("--fixed-strings");
         }
         let child = Command::new("rg")

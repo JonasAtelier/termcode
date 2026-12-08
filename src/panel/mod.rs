@@ -429,6 +429,31 @@ impl Space {
     }
 }
 
+/// Match Case, Match Whole Word, Use Regular Expression: Search's and Find's toggles.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct MatchOpts {
+    pub case: bool,
+    pub word: bool,
+    pub regex: bool,
+}
+
+/// What Find's matches were found for: they are found again when any of it changes.
+#[derive(PartialEq)]
+struct FindStamp {
+    key: String,
+    version: u64,
+    query: String,
+    opts: MatchOpts,
+    diff_side: Option<u8>,
+}
+
+impl Default for FindStamp {
+    fn default() -> Self {
+        // No document has this version, so the first search always runs.
+        FindStamp { key: String::new(), version: u64::MAX, query: String::new(), opts: MatchOpts::default(), diff_side: None }
+    }
+}
+
 pub struct Find {
     pub query: String,
     pub replace: Option<String>,
@@ -440,28 +465,25 @@ pub struct Find {
     pub back: [usize; 2],
     pub matches: Vec<(Pos, Pos)>,
     pub cur: Option<usize>,
-    /// Match Case / Match Whole Word toggles.
-    pub case: bool,
-    pub word: bool,
-    /// Use Regular Expression; `invalid` when the query does not compile.
-    pub regex: bool,
+    /// The toggles; `invalid` when the query, as a regular expression, does not compile.
+    pub opts: MatchOpts,
     pub invalid: bool,
     /// Diff side chosen when opening Find; None for a regular editor.
     pub diff_side: Option<u8>,
-    stamp: (String, u64, String, bool, bool, bool, Option<u8>),
+    stamp: FindStamp,
 }
 
 impl Find {
     /// The document and its version the matches are for.
     pub fn matched_doc(&self) -> (&str, u64) {
-        (&self.stamp.0, self.stamp.1)
+        (&self.stamp.key, self.stamp.version)
     }
 
     /// The matches of the query in `lines`; `invalid` when its regular expression is.
     fn search<'a>(&mut self, lines: impl IntoIterator<Item = (usize, &'a str)>) {
         self.invalid = false;
-        self.matches = if self.regex && !self.query.is_empty() {
-            match editor::find_regex(&self.query, self.case, self.word) {
+        self.matches = if self.opts.regex && !self.query.is_empty() {
+            match editor::find_regex(&self.query, self.opts.case, self.opts.word) {
                 Ok(re) => editor::find_re(lines, &re),
                 Err(_) => {
                     self.invalid = true;
@@ -469,7 +491,7 @@ impl Find {
                 }
             }
         } else {
-            editor::find_in(lines, &self.query, self.case, self.word)
+            editor::find_in(lines, &self.query, self.opts.case, self.opts.word)
         };
         // The drawing finds a line's matches by binary search (ui/text.rs, ui/diffs.rs).
         debug_assert!(self.matches.is_sorted_by_key(|m| m.0.line));
@@ -477,7 +499,7 @@ impl Find {
 
     /// The regular expression in use, when the toggle is on and the query compiles.
     fn compiled(&self) -> Option<fancy_regex::Regex> {
-        self.regex.then(|| editor::find_regex(&self.query, self.case, self.word).ok()).flatten()
+        self.opts.regex.then(|| editor::find_regex(&self.query, self.opts.case, self.opts.word).ok()).flatten()
     }
 }
 
@@ -1176,8 +1198,8 @@ pub struct App {
     pub query_all: bool,
     /// The Search query's caret, as chars from its end (`kit::line_caret`).
     pub query_back: usize,
-    /// Search toggles (Match Case, Whole Word, Regex); all off like VS Code.
-    pub s_opts: (bool, bool, bool),
+    /// Search toggles; all off like VS Code.
+    pub search_opts: MatchOpts,
     pub hits: Vec<SearchHit>,
     pub search_closed: HashSet<String>,
     pub search: Option<Child>,
@@ -1186,7 +1208,7 @@ pub struct App {
     /// rg processes not yet reaped (running or abandoned), Search and nav lookups alike.
     pub(crate) live_rg: Arc<AtomicUsize>,
     /// A search waits until fewer than MAX_LIVE_RG rg processes are left.
-    pub queued_search: Option<(String, (bool, bool, bool))>,
+    pub queued_search: Option<(String, MatchOpts)>,
     /// The query changed: it runs at this time unless it changes again first.
     search_due: Option<Instant>,
     gen: u64,
@@ -1562,7 +1584,7 @@ impl App {
             query: String::new(),
             query_all: false,
             query_back: 0,
-            s_opts: (false, false, false),
+            search_opts: MatchOpts::default(),
             hits: Vec::new(),
             search_closed: HashSet::new(),
             search: None,

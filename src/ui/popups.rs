@@ -83,7 +83,7 @@ pub(super) fn find_widget(app: &mut App, f: &mut Frame, text: Rect, lay: Lay) {
     if mark.is_some() && fd.all {
         select_all(f, qt, &fd.query);
     }
-    let on: Vec<&str> = [(ic.case, fd.case), (ic.word, fd.word), (ic.regex, fd.regex)].into_iter().filter(|t| t.1).map(|t| t.0).collect();
+    let on: Vec<&str> = [(ic.case, fd.opts.case), (ic.word, fd.opts.word), (ic.regex, fd.opts.regex)].into_iter().filter(|t| t.1).map(|t| t.0).collect();
     for (k, icon) in on.iter().rev().enumerate() {
         let tr = Rect::new(q.right().saturating_sub(2 + 2 * k as u16), r.y, 1, 1);
         f.render_widget(Span::styled(*icon, Style::new().fg(P.option_fg).bg(P.option_bg)), tr);

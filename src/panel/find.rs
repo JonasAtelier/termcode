@@ -36,12 +36,10 @@ impl App {
             back: [0, 0],
             matches: Vec::new(),
             cur: None,
-            case: false,
-            word: false,
+            opts: MatchOpts::default(),
             diff_side,
-            regex: false,
             invalid: false,
-            stamp: (String::new(), u64::MAX, String::new(), false, false, false, None),
+            stamp: FindStamp::default(),
         });
         f.diff_side = diff_side;
         if diff_side.is_some() {
@@ -67,9 +65,9 @@ impl App {
         if let Some((key, ver, lines)) = crate::media::find_source(self) {
             let Some(f) = self.find.as_mut() else { return };
             (f.diff_side, f.replace, f.field) = (None, None, 0);
-            let stamp = (key.clone(), ver, f.query.clone(), f.case, f.word, f.regex, None);
+            let stamp = FindStamp { key: key.clone(), version: ver, query: f.query.clone(), opts: f.opts, diff_side: None };
             if stamp != f.stamp {
-                let asked = |s: &(String, u64, String, bool, bool, bool, Option<u8>)| (s.0.clone(), s.2.clone(), s.3, s.4, s.5);
+                let asked = |s: &FindStamp| (s.key.clone(), s.query.clone(), s.opts);
                 let new_query = asked(&stamp) != asked(&f.stamp);
                 f.search(lines.iter().enumerate().map(|(i, l)| (i, l.as_str())));
                 f.stamp = stamp;
@@ -100,7 +98,7 @@ impl App {
                 b.version()
             }
             Doc::Diff(d) => {
-                if f.stamp.0 != tab.key || f.diff_side.is_none() {
+                if f.stamp.key != tab.key || f.diff_side.is_none() {
                     f.diff_side = Some(tab.view.side);
                 }
                 f.replace = None;
@@ -108,7 +106,7 @@ impl App {
                 d.id.0
             }
         };
-        let stamp = (tab.key.clone(), version, f.query.clone(), f.case, f.word, f.regex, f.diff_side);
+        let stamp = FindStamp { key: tab.key.clone(), version, query: f.query.clone(), opts: f.opts, diff_side: f.diff_side };
         if stamp != f.stamp {
             let lines: Vec<(usize, &str)> = match doc {
                 Doc::Text(b) => b.lines.iter().enumerate().map(|(i, l)| (i, l.as_str())).collect(),
@@ -198,24 +196,24 @@ impl App {
             FindBtn::Case | FindBtn::Word => {
                 if let Some(f) = self.find.as_mut() {
                     if b == FindBtn::Case {
-                        f.case = !f.case;
+                        f.opts.case = !f.opts.case;
                     } else {
-                        f.word = !f.word;
+                        f.opts.word = !f.opts.word;
                     }
                 }
                 self.find_refresh();
             }
             FindBtn::Regex => {
                 if let Some(f) = self.find.as_mut() {
-                    f.regex = !f.regex;
+                    f.opts.regex = !f.opts.regex;
                 }
                 self.find_refresh();
             }
             FindBtn::SearchCase | FindBtn::SearchWord | FindBtn::SearchRegex => {
                 let t = match b {
-                    FindBtn::SearchCase => &mut self.s_opts.0,
-                    FindBtn::SearchWord => &mut self.s_opts.1,
-                    _ => &mut self.s_opts.2,
+                    FindBtn::SearchCase => &mut self.search_opts.case,
+                    FindBtn::SearchWord => &mut self.search_opts.word,
+                    _ => &mut self.search_opts.regex,
                 };
                 *t = !*t;
                 self.start_search();

@@ -738,9 +738,9 @@ fn sidebar_titles_share_the_top_frame_without_header_actions() {
             assert_eq!(cell_of(&t, "Search", 0).0, title, "{compact}/{style:?}: the field's text on the left edge");
             for (r, b) in app.ui.find_btns.clone() {
                 if b == FindBtn::SearchCase {
-                    let old = app.s_opts.0;
+                    let old = app.search_opts.case;
                     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), r.x, r.y);
-                    assert_ne!(app.s_opts.0, old, "toggle hit follows rendered icon");
+                    assert_ne!(app.search_opts.case, old, "toggle hit follows rendered icon");
                 }
             }
             app.show_side(Side::SCM, false);

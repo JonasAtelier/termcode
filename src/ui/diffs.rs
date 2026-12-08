@@ -323,5 +323,5 @@ pub(super) fn diff_overview(f: &mut Frame, rows: &[crate::diff::Row], v: &View, 
 /// How many of Find's toggles (Match Case, Whole Word, Regex) are on: each shows in the
 /// query box, two cells wide.
 pub(super) fn on_count(fd: &crate::panel::Find) -> u16 {
-    [fd.case, fd.word, fd.regex].into_iter().filter(|&on| on).count() as u16
+    [fd.opts.case, fd.opts.word, fd.opts.regex].into_iter().filter(|&on| on).count() as u16
 }

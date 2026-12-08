@@ -1186,7 +1186,7 @@ fn the_find_box_is_the_query_and_its_count_and_toggles_show_while_on() {
     assert!(![ic.case, ic.word, ic.regex, ic.up, ic.down, ic.close, ic.chev_right].iter().any(|g| row.contains(g)), "no buttons: {row:?}");
     assert!(app.ui.find_btns.is_empty());
     key(&mut app, KeyCode::Char('c'), KeyModifiers::ALT);
-    assert!(app.find.as_ref().unwrap().case);
+    assert!(app.find.as_ref().unwrap().opts.case);
     screen(&mut app, &mut t);
     let row: String = (q.x..app.ui.find_area.right()).map(|x| t.backend().buffer()[(x, q.y)].symbol()).collect();
     assert!(row.contains(ic.case), "Match Case on: shown in the box");

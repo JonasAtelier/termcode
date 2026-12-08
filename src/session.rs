@@ -16,7 +16,7 @@
 
 use crate::editor::{Pos, View};
 use crate::git::Section;
-use crate::panel::{App, Doc, Group, Side, Tab, MAX_GROUPS};
+use crate::panel::{App, Doc, Group, MatchOpts, Side, Tab, MAX_GROUPS};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::io::{Read, Write};
@@ -193,7 +193,7 @@ pub fn snapshot(app: &App) -> Value {
         "sidebar_visible": app.side_visible,
         "sidebar_width": app.side_w,
         "explorer": { "open": open, "scroll": app.off[Side::EXPLORER.idx()], "sel": app.sel[Side::EXPLORER.idx()] },
-        "search": { "query": app.query, "case": app.s_opts.0, "word": app.s_opts.1, "regex": app.s_opts.2 },
+        "search": { "query": app.query, "case": app.search_opts.case, "word": app.search_opts.word, "regex": app.search_opts.regex },
         "scm": app.gitui.layout(),
         "groups": groups,
         "active_group": active_group,
@@ -334,7 +334,11 @@ pub fn restore(app: &mut App) {
     app.sel[e] = (v["explorer"]["sel"].as_u64().unwrap_or(0) as usize).min(last);
     let s = &v["search"];
     app.query = s["query"].as_str().unwrap_or_default().chars().take(1000).collect();
-    app.s_opts = (s["case"] == true, s["word"] == true, s["regex"] == true);
+    app.search_opts = MatchOpts {
+        case: s["case"] == true,
+        word: s["word"] == true,
+        regex: s["regex"] == true,
+    };
     app.gitui.restore(&v["scm"]);
     // Groups: only tabs that can still open; a group left without any is dropped.
     let saved: Vec<&Value> = v["groups"].as_array().into_iter().flatten().take(MAX_GROUPS).collect();
@@ -556,7 +560,8 @@ mod tests {
         *long = View { cursor: Pos::new(30, 1), anchor: Some(Pos::new(28, 0)), scroll: 20, hscroll: 2, ..Default::default() };
         (app.ag, app.groups[0].active) = (0, 1);
         app.side = Side::SEARCH;
-        (app.query, app.s_opts, app.side_w) = ("needle".into(), (true, false, true), Some(40));
+        let opts = MatchOpts { case: true, word: false, regex: true };
+        (app.query, app.search_opts, app.side_w) = ("needle".into(), opts, Some(40));
         for p in ["sub", "sub/deep"] {
             let i = app.tree.iter().position(|n| n.path == p).unwrap();
             app.toggle(i);
@@ -573,7 +578,7 @@ mod tests {
         assert_eq!((b.ag, b.groups[0].active, b.groups[1].active), (0, 1, 1));
         assert_eq!(b.groups[0].tabs[1].view.cursor, Pos::new(30, 1));
         assert_eq!((b.groups[0].tabs[1].view.anchor, b.groups[0].tabs[1].view.scroll, b.groups[0].tabs[1].view.hscroll), (Some(Pos::new(28, 0)), 20, 2));
-        assert_eq!((b.side, b.query.as_str(), b.s_opts, b.side_w), (Side::SEARCH, "needle", (true, false, true), Some(40)));
+        assert_eq!((b.side, b.query.as_str(), b.search_opts, b.side_w), (Side::SEARCH, "needle", opts, Some(40)));
         assert!(b.hits.is_empty(), "the query, not its results");
         assert!(b.tree.iter().any(|n| n.path == "sub/deep/x.txt"), "open folders reopened");
         // Lazily: nothing is read before the first frame, then only the shown tabs.
