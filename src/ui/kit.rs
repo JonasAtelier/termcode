@@ -749,7 +749,7 @@ mod tests {
                 }
                 let name = p.to_string_lossy().into_owned();
                 // The kit (its pixels too), the palette, tests, and the settings' pixel switch and option list.
-                if !name.ends_with(".rs") || ["kit.rs", "ui/pixels.rs", "theme.rs", "tests.rs", "ui_tests.rs", "settings/dialog.rs"].iter().any(|n| name.ends_with(n)) {
+                if !name.ends_with(".rs") || name.contains("/tests/") || ["kit.rs", "ui/pixels.rs", "theme.rs", "tests.rs", "ui_tests.rs", "settings/dialog.rs"].iter().any(|n| name.ends_with(n)) {
                     continue;
                 }
                 let text = std::fs::read_to_string(&p).unwrap();
