@@ -71,6 +71,7 @@ fn hup_ends_the_loop_and_saves_the_session() {
     let saved = fs::read_to_string(app.session.file.as_ref().unwrap()).unwrap();
     assert!(saved.contains("\"file:README.md\""), "{saved}");
     assert!(fs::read_dir(state.join("backup")).unwrap().count() > 0, "and the hot-exit backup");
+    wait_idle(&mut app);
     fs::remove_dir_all(&root).unwrap();
     fs::remove_dir_all(&state).unwrap();
 }
