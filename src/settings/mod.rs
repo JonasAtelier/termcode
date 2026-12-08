@@ -167,7 +167,7 @@ pub struct Settings {
     pub follow_vscode: bool,
     pub minimap: crate::minimap::Cfg,
     /// `editor.gotoLocation.multipleDefinitions`.
-    pub goto_multiple: crate::navui::GotoMode,
+    pub goto_multiple: crate::nav::goto::GotoMode,
     pub theme: ThemeData,
     /// `git.blame.statusBarItem.enabled`: the cursor line's blame in the status bar.
     pub blame_status: bool,
@@ -485,7 +485,7 @@ pub fn from_maps(user: &Map<String, Value>, vscode: Option<&Map<String, Value>>,
         rulers: g("editor.rulers").and_then(Value::as_array).map_or(d.rulers, |a| rulers(a)),
         follow_vscode: vscode.is_some(),
         minimap: crate::minimap::Cfg::parse(user),
-        goto_multiple: crate::navui::goto_mode(g("editor.gotoLocation.multipleDefinitions")),
+        goto_multiple: crate::nav::goto::goto_mode(g("editor.gotoLocation.multipleDefinitions")),
         theme: ThemeData { json, extra_rules },
         blame_status: g("git.blame.statusBarItem.enabled").and_then(Value::as_bool).unwrap_or(d.blame_status),
         blocks: crate::blocks::parse(g("termcode.blocks.style"), compact),

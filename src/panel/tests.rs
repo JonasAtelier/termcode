@@ -1383,7 +1383,7 @@ fn tiny_terminals_never_panic() {
                 draw(&mut app);
                 app.hover = None;
                 let def = crate::nav::Location { path: "src/main.rs".into(), line: 2, col: 5, preview: String::new(), kind: crate::nav::Kind::Function, score: 0 };
-                crate::navui::open_peek(&mut app, "println", "2 definitions".into(), vec![def.clone(), def]);
+                crate::nav::goto::open_peek(&mut app, "println", "2 definitions".into(), vec![def.clone(), def]);
                 draw(&mut app);
                 app.nav.peek = None;
                 // The commit dialog with each splitter dragged to both corners.

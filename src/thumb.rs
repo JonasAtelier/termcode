@@ -93,10 +93,10 @@ pub fn card(app: &mut App, f: &mut Frame, path: &Path, anchor: Rect, beside: boo
 /// The card for a picture's path under the pointer in an editor.
 pub fn draw_editor(app: &mut App, f: &mut Frame) {
     let Some(p) = app.hover else { return };
-    if crate::hover::blocked(app) || app.nav.hover.card.is_some() {
+    if crate::nav::hover::blocked(app) || app.nav.hover.card.is_some() {
         return;
     }
-    let Some((g, pos)) = crate::navui::pos_under(app, p) else { return };
+    let Some((g, pos)) = crate::nav::goto::pos_under(app, p) else { return };
     let Some(Doc::Text(b)) = app.groups.get(g).and_then(|grp| grp.tabs.get(grp.active)).and_then(|t| app.docs.get(&t.key)) else { return };
     let Some(line) = b.lines.get(pos.line) else { return };
     let Some(word) = image_word(line, pos.col) else { return };

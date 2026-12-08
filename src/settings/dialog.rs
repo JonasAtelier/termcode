@@ -446,7 +446,7 @@ pub fn open(app: &mut App) {
     match result {
         Err(e) => app.msg = format!("Cannot open Settings: {e}"),
         Ok((original, disk)) => {
-            crate::hover::dismiss(app);
+            crate::nav::hover::dismiss(app);
             app.drag = Drag::None;
             app.drop = None;
             app.nav.peek = None;

@@ -16,8 +16,6 @@ mod minimap;
 mod icons;
 mod github;
 mod nav;
-mod navui;
-mod hover;
 mod lint;
 mod panel;
 mod parse;

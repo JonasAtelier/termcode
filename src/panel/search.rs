@@ -186,7 +186,7 @@ impl App {
             }
             changed = true;
         }
-        changed | crate::navui::poll(self) | crate::scm::drain(self)
+        changed | crate::nav::goto::poll(self) | crate::scm::drain(self)
     }
 
     pub(super) fn load(&mut self, key: String, job: impl FnOnce(PathBuf) -> Load + Send + 'static) {

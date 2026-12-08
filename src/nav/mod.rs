@@ -18,6 +18,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
+pub mod goto;
+pub mod hover;
+
 const MAX_DEFS: usize = 200;
 const MAX_REFS: usize = 1000;
 const MAX_HISTORY: usize = 50;
@@ -977,11 +980,11 @@ mod tests {
         assert_eq!(count.load(Ordering::SeqCst), 0);
     }
 
-    /// nav.rs never signals a process: kill, killpg, raise, sigqueue and pthread_kill
+    /// nav/mod.rs never signals a process: kill, killpg, raise, sigqueue and pthread_kill
     /// appear nowhere in its code (comments aside), as identifiers, methods or commands.
     #[test]
     fn nav_sends_no_signals() {
-        let text = include_str!("nav.rs");
+        let text = include_str!("mod.rs");
         let forbidden = [["ki", "ll"].concat(), ["ki", "llpg"].concat(), ["rai", "se"].concat(), ["sig", "queue"].concat(), ["pthread_k", "ill"].concat()];
         let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
         for (n, line) in text.lines().enumerate() {
@@ -990,7 +993,7 @@ mod tests {
                 let hit = (0..code.len().saturating_sub(f.len() - 1)).any(|i| {
                     code[i..].starts_with(f.as_bytes()) && (i == 0 || !word(code[i - 1])) && code.get(i + f.len()).is_none_or(|b| !word(*b))
                 });
-                assert!(!hit, "nav.rs:{}: {f:?} in {line:?}", n + 1);
+                assert!(!hit, "nav/mod.rs:{}: {f:?} in {line:?}", n + 1);
             }
         }
     }

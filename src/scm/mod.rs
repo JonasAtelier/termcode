@@ -1213,7 +1213,7 @@ pub fn click(app: &mut App, p: Position, double: bool) -> bool {
                 None => return true,
             };
             if let Some(l) = app.gitui.refs.items.get(i).cloned() {
-                crate::navui::jump(app, &l);
+                crate::nav::goto::jump(app, &l);
             }
         }
         Hit::CardCopy => {

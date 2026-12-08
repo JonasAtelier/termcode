@@ -81,7 +81,7 @@ pub struct PeekHits {
 #[derive(Default)]
 pub struct Nav {
     req: Option<Req>,
-    pub hover: crate::hover::State,
+    pub hover: super::hover::State,
     pub history: NavHistory,
     pub peek: Option<Peek>,
     /// Doc key and 0-based line highlighted for a moment after a jump.
@@ -220,7 +220,7 @@ fn request(app: &mut App, act: Act) {
 
 /// Take a finished lookup and expire the flash; true when the screen changed.
 pub fn poll(app: &mut App) -> bool {
-    let mut changed = crate::hover::poll(app);
+    let mut changed = super::hover::poll(app);
     if app.nav.flash.as_ref().is_some_and(|f| f.2.elapsed() >= FLASH) {
         app.nav.flash = None;
         changed = true;
@@ -337,7 +337,7 @@ fn go(app: &mut App, back: bool) {
 
 /// F1 palette entries and their keys.
 pub fn command(app: &mut App, a: Act) {
-    crate::hover::dismiss(app);
+    super::hover::dismiss(app);
     match a {
         Act::Back | Act::Forward => {
             app.nav.peek = None;
@@ -374,7 +374,7 @@ fn open_item(app: &mut App, i: usize) {
 /// Every key goes through here: the nav keys, then the open peek, then the panel.
 pub fn on_key(app: &mut App, k: KeyEvent) {
     if app.settings_dlg.is_some() { return app.on_key(k); }
-    if crate::hover::dismiss(app) && k.code == KeyCode::Esc { return; }
+    if super::hover::dismiss(app) && k.code == KeyCode::Esc { return; }
     // Modal UI (prompt, quick pick, the commit dialog, a git picker) takes every key.
     let modal = app.prompt.is_some() || app.quick.is_some() || app.gitui.dlg.is_some() || app.gitui.cmds.picker.is_some();
     if modal || app.focus == Focus::Term || !nav_key(app, k) {
@@ -450,7 +450,7 @@ fn peek_key(app: &mut App, k: KeyEvent, modded: bool) -> bool {
 pub fn on_mouse(app: &mut App, m: MouseEvent) -> bool {
     if app.settings_dlg.is_some() { return app.on_mouse(m); }
     let visible = app.nav.hover.card.is_some();
-    if let Some(redraw) = crate::hover::on_mouse(app, m) { return redraw; }
+    if let Some(redraw) = super::hover::on_mouse(app, m) { return redraw; }
     let hover_redraw = visible && app.nav.hover.card.is_none();
     if app.prompt.is_some() || app.quick.is_some() || app.gitui.dlg.is_some() || app.gitui.cmds.picker.is_some() {
         return app.on_mouse(m) || hover_redraw;
@@ -587,7 +587,7 @@ pub fn draw(app: &mut App, f: &mut Frame) {
         link(app, f, *g, *line, r.clone(), c.link);
     }
     peek(app, f, &c);
-    crate::hover::draw(app, f);
+    super::hover::draw(app, f);
 }
 
 fn link(app: &App, f: &mut Frame, g: usize, line: usize, r: Range<usize>, fg: Color) -> Option<()> {

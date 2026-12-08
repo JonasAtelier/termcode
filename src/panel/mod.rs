@@ -854,7 +854,7 @@ pub enum Cmd {
     CloseTerminal,
     /// The active tab again in a new group: to the right, or (true) below.
     Split(bool),
-    Nav(crate::navui::Act),
+    Nav(crate::nav::goto::Act),
     Git(crate::git::actions::GitCmd),
     GotoLine,
     GotoSymbol,
@@ -923,11 +923,11 @@ pub const COMMANDS: &[(&str, Cmd, &str)] = &[
     ("View: Navigate Down", Cmd::Navigate(3), "Ctrl+T ↓"),
     ("Developer: Reload Window", Cmd::ReloadWindow, ""),
     ("Help: Report Issue", Cmd::ReportIssue, ""),
-    ("Go to Definition", Cmd::Nav(crate::navui::Act::Definition), "F12"),
-    ("Peek Definition", Cmd::Nav(crate::navui::Act::Peek), "Alt+F12"),
-    ("Find All References", Cmd::Nav(crate::navui::Act::References), "Shift+F12"),
-    ("Go Back", Cmd::Nav(crate::navui::Act::Back), "Alt+←"),
-    ("Go Forward", Cmd::Nav(crate::navui::Act::Forward), "Alt+→"),
+    ("Go to Definition", Cmd::Nav(crate::nav::goto::Act::Definition), "F12"),
+    ("Peek Definition", Cmd::Nav(crate::nav::goto::Act::Peek), "Alt+F12"),
+    ("Find All References", Cmd::Nav(crate::nav::goto::Act::References), "Shift+F12"),
+    ("Go Back", Cmd::Nav(crate::nav::goto::Act::Back), "Alt+←"),
+    ("Go Forward", Cmd::Nav(crate::nav::goto::Act::Forward), "Alt+→"),
     ("Markdown: Toggle Preview", Cmd::MdPreview(false), "Ctrl+Shift+V"),
     ("Markdown: Open Preview to the Side", Cmd::MdPreview(true), "Ctrl+K V"),
     ("View: Show Explorer", Cmd::ShowSide(Side::EXPLORER), "Alt+1, Ctrl+E"),
@@ -1524,7 +1524,7 @@ pub struct App {
     pub diff_minis: HashMap<String, (DiffId, Buffer, Vec<Option<Mark>>)>,
     pub diff_syntax: HashMap<String, crate::ui::DiffSyntax>,
     /// Go to Definition / Peek / References state.
-    pub nav: crate::navui::Nav,
+    pub nav: crate::nav::goto::Nav,
     /// Source Control view, Timeline, hover card and commit dialog state.
     pub gitui: crate::scm::GitUi,
     /// Problems from shellcheck and the C/C++ compiler (`lint`).
@@ -2566,7 +2566,7 @@ impl App {
             Cmd::PrevChange => self.peek_step(-1),
             Cmd::QuickOpen => self.open_quick(),
             Cmd::Save => self.save_active(),
-            Cmd::Nav(a) => crate::navui::command(self, a),
+            Cmd::Nav(a) => crate::nav::goto::command(self, a),
             Cmd::Git(g) => crate::git::actions::run_cmd(self, g),
             Cmd::GotoLine => self.open_goto(":"),
             Cmd::GotoSymbol => self.open_goto("@"),

@@ -524,7 +524,7 @@ impl App {
         let redraw = match ev {
             Event::Key(k) if k.kind != KeyEventKind::Release => {
                 self.tip = None;
-                crate::navui::on_key(self, k);
+                crate::nav::goto::on_key(self, k);
                 self.schedule_backup();
                 crate::session::touch(self);
                 true
@@ -549,10 +549,10 @@ impl App {
                         None => tip = self.tip.take().is_some_and(|t| t.shown),
                     }
                 }
-                crate::navui::on_mouse(self, m) || tip
+                crate::nav::goto::on_mouse(self, m) || tip
             }
             Event::Paste(s) => {
-                crate::hover::dismiss(self);
+                crate::nav::hover::dismiss(self);
                 self.on_paste(&s);
                 self.schedule_backup();
                 crate::session::touch(self);
@@ -570,11 +570,11 @@ impl App {
             Event::FocusLost => {
                 let pressed = matches!(self.drag, Drag::Close | Drag::ClosePending);
                 if pressed { self.drag = Drag::None; }
-                crate::hover::dismiss(self) || pressed
+                crate::nav::hover::dismiss(self) || pressed
             }
             Event::Resize(..) => {
                 if matches!(self.drag, Drag::Close | Drag::ClosePending) { self.drag = Drag::None; }
-                crate::hover::dismiss(self);
+                crate::nav::hover::dismiss(self);
                 true
             }
             _ => false,

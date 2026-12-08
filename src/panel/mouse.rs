@@ -1070,7 +1070,7 @@ impl App {
         // A terminal too small to draw (under 30x5) records no groups: then nothing counts,
         // a peek kept from a bigger frame included.
         (0..self.ui.groups.len()).any(|g| self.ui.groups[g].text.height > 0 && matches!(shown(g), Some(Doc::Text(b)) if b.hl_pending()))
-            || (!self.ui.groups.is_empty() && crate::navui::hl_pending(self))
+            || (!self.ui.groups.is_empty() && crate::nav::goto::hl_pending(self))
             || self.ui.groups.iter().enumerate().any(|(g, gh)| {
                 let key = self.groups.get(g).and_then(|grp| grp.tabs.get(grp.active)).map(|t| &t.key);
                 gh.text.height > 0 && key.and_then(|k| self.diff_syntax.get(k)).and_then(Option::as_ref)

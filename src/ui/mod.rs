@@ -410,7 +410,7 @@ fn draw_frame(app: &mut App, f: &mut Frame) {
         }
     }
     explorer_overlay(app, f, area);
-    crate::navui::draw(app, f);
+    crate::nav::goto::draw(app, f);
     crate::thumb::draw_editor(app, f);
     settings_notice(app, f, area);
     crate::scm::draw_popups(app, f, area);

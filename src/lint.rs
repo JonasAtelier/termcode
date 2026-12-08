@@ -1136,12 +1136,12 @@ mod tests {
             assert_eq!((cell.fg, cell.underline_color), (crate::theme::P.problem[sev as usize], crate::theme::P.problem[sev as usize]));
             assert!(!rows.last().unwrap().contains(crate::theme::icons().problem[1]), "the status bar stays clean: {}", rows.last().unwrap());
             // Rest the pointer on it: the card explains.
-            crate::navui::on_mouse(&mut app, MouseEvent { kind: MouseEventKind::Moved, column: x, row: y, modifiers: KeyModifiers::NONE });
+            crate::nav::goto::on_mouse(&mut app, MouseEvent { kind: MouseEventKind::Moved, column: x, row: y, modifiers: KeyModifiers::NONE });
             app.nav.hover.due = Some(Instant::now());
-            crate::hover::poll(&mut app);
+            crate::nav::hover::poll(&mut app);
             let text = screen(&mut app, &mut t).join("\n");
             assert!(text.contains(msg), "{file}: no card with {msg:?}:\n{text}");
-            crate::hover::dismiss(&mut app);
+            crate::nav::hover::dismiss(&mut app);
         }
         // C/C++ waits for the save: an unsaved edit starts no compiler.
         let (b, tab) = app.ed().unwrap();

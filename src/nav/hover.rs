@@ -2,7 +2,7 @@
 use crate::editor::{self, Buffer, Pos};
 use crate::nav::{self, Kind, Lang, Pending, Query};
 use crate::panel::{App, Doc, Drag};
-use crate::{navui, theme::{self, P}, ui};
+use crate::{nav::goto, theme::{self, P}, ui};
 use ratatui::crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 use ratatui::prelude::*;
 use ratatui::widgets::{Clear, Paragraph, Wrap};
@@ -59,7 +59,7 @@ pub(crate) fn blocked(app: &App) -> bool {
 fn target_at(app: &App, p: Position) -> Option<Target> {
     if blocked(app) { return None; }
     if let Some(t) = problem_at(app, p) { return Some(t); }
-    let (group, pos, range, name) = navui::symbol_under(app, p)?;
+    let (group, pos, range, name) = goto::symbol_under(app, p)?;
     let grp = &app.groups[group];
     let tab = grp.tabs.get(grp.active)?;
     let Some(Doc::Text(b)) = app.docs.get(&tab.key) else { return None };
@@ -77,7 +77,7 @@ fn target_at(app: &App, p: Position) -> Option<Target> {
 
 /// A problem under the pointer, anchored at its start (moving along it keeps the target).
 fn problem_at(app: &App, p: Position) -> Option<Target> {
-    let (group, pos) = navui::pos_under(app, p)?;
+    let (group, pos) = goto::pos_under(app, p)?;
     let tab = app.groups[group].tabs.get(app.groups[group].active)?;
     let Some(Doc::Text(b)) = app.docs.get(&tab.key) else { return None };
     let (start, _) = app.lints.at(&tab.key, pos.line, pos.col)?;
@@ -476,7 +476,7 @@ mod tests {
     }
 
     fn motion(app: &mut App, p: Position, modifiers: KeyModifiers) {
-        navui::on_mouse(app, MouseEvent { kind: MouseEventKind::Moved, column: p.x, row: p.y, modifiers });
+        goto::on_mouse(app, MouseEvent { kind: MouseEventKind::Moved, column: p.x, row: p.y, modifiers });
     }
 
     fn finish_hover(app: &mut App) {
@@ -532,7 +532,7 @@ mod tests {
         poll(&mut app);
         assert!(app.nav.hover.card.is_some(), "moving into the popup keeps it open");
         let before = app.ed().unwrap().1.view.scroll;
-        navui::on_mouse(&mut app, MouseEvent { kind: MouseEventKind::ScrollDown, column: inside.x, row: inside.y, modifiers: KeyModifiers::NONE });
+        goto::on_mouse(&mut app, MouseEvent { kind: MouseEventKind::ScrollDown, column: inside.x, row: inside.y, modifiers: KeyModifiers::NONE });
         assert_eq!(app.nav.hover.card.as_ref().unwrap().scroll, 3);
         assert_eq!(app.ed().unwrap().1.view.scroll, before, "the wheel does not scroll code underneath");
         for (w, h) in [(30, 5), (40, 10), (80, 20)] {
