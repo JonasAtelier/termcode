@@ -686,7 +686,7 @@ pub(super) fn page_serial(app: &mut App, f: &mut Frame, r: Rect) {
     button(app, f, c, (x, c.y + 1), glyph(I_ERASE), "Clear", Look::Secondary, !app.prog.serial_out.is_empty(), Hit::SerialClear, P.editor_bg);
     let tty = app.prog.tty.clone().or_else(|| default_tty(&app.prog));
     let what = tty.as_ref().map_or(String::new(), |p| {
-        let name = crate::serial::ports().into_iter().find(|(q, _)| q == p).map_or_else(|| tty_name(p), |(_, w)| w);
+        let name = crate::programmer::serial::ports().into_iter().find(|(q, _)| q == p).map_or_else(|| tty_name(p), |(_, w)| w);
         format!("{name}  {}", icons().chev_down)
     });
     label(f, c, (c.x, c.y), "Port");

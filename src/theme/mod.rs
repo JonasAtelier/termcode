@@ -4,7 +4,7 @@
 //! (assets/vscode_dark_defaults.json). Token colours become a syntect theme.
 //! A settings reload swaps both at runtime (`install`).
 
-use crate::semantic::{Sem, SEMS};
+use crate::editor::semantic::{Sem, SEMS};
 use ratatui::style::Color;
 use serde_json::{Map, Value};
 use std::ops::Deref;

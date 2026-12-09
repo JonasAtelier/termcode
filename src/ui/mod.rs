@@ -1230,7 +1230,7 @@ fn breadcrumbs(app: &mut App, f: &mut Frame, r: Rect, g: usize, key: &str) {
         b.clamp_view(view);
         let syms = b.symbols();
         let line = b.clamp(view.cursor).line;
-        for s in crate::symbols::path_at(&syms, &b.lines, &view.fold_ends, line) {
+        for s in crate::nav::symbols::path_at(&syms, &b.lines, &view.fold_ends, line) {
             parts.push(vec![Span::styled(s.name.clone(), st)]);
         }
     }

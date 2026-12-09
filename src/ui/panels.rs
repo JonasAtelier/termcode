@@ -34,8 +34,8 @@ pub(super) fn outline_panel(app: &mut App, f: &mut Frame, r: Rect) {
     if syms.is_empty() {
         return note(f, if pdf { " This PDF has no table of contents." } else { " No symbols found in this file." });
     }
-    let depths = crate::symbols::depths(&syms, &b.lines, &folds);
-    let tree = crate::symbols::tree(&syms, &depths);
+    let depths = crate::nav::symbols::depths(&syms, &b.lines, &folds);
+    let tree = crate::nav::symbols::tree(&syms, &depths);
     // The rows shown: a folded row hides the symbols nested in it.
     let mut items: Vec<(usize, crate::panel::OutlineItem)> = Vec::new();
     let mut hide: Option<usize> = None;
@@ -51,7 +51,7 @@ pub(super) fn outline_panel(app: &mut App, f: &mut Frame, r: Rect) {
     }
     // The cursor's symbol, or the row it is folded into.
     let line = if pdf { crate::media::page_now(&app.media, &key) } else { b.clamp(cursor).line };
-    let cur = crate::symbols::path_at(&syms, &b.lines, &folds, line).last().and_then(|s| syms.iter().position(|x| x.line == s.line));
+    let cur = crate::nav::symbols::path_at(&syms, &b.lines, &folds, line).last().and_then(|s| syms.iter().position(|x| x.line == s.line));
     let cur = cur.and_then(|c| {
         let p = &tree[c].0;
         items.iter().rposition(|(i, it)| *i <= c && (*p == it.path || p.starts_with(&format!("{}/", it.path))))
@@ -97,7 +97,7 @@ pub(super) fn outline_panel(app: &mut App, f: &mut Frame, r: Rect) {
             P.sidebar_bg
         };
         // Indent, the chevron of a row with symbols in it, the kind's icon, the name.
-        let kind = crate::symbols::kind_index(s.kind);
+        let kind = crate::nav::symbols::kind_index(s.kind);
         let lead = format!(" {}", "  ".repeat(it.depth));
         let chev = match (it.kids, it.open) {
             (false, _) => " ",

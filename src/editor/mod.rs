@@ -1,7 +1,7 @@
 //! Text buffer with VS Code-style editing. The buffer (model) is shared by every
 //! tab showing the file; each tab keeps its own `View` (cursor, selection, scroll).
 
-use crate::{semantic, theme};
+use crate::theme;
 use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -24,6 +24,7 @@ use unicode_width::UnicodeWidthChar;
 mod backup;
 mod find;
 mod highlight;
+pub mod semantic;
 mod text;
 pub use backup::*;
 pub(crate) use find::*;
@@ -271,7 +272,7 @@ pub struct Buffer {
 struct Derived {
     /// Bracket nesting depth at each line's start.
     brackets: Option<(u64, std::rc::Rc<[u32]>)>,
-    symbols: Option<(u64, std::rc::Rc<[crate::symbols::Symbol]>)>,
+    symbols: Option<(u64, std::rc::Rc<[crate::nav::symbols::Symbol]>)>,
 }
 
 /// The line comment of a language (`(open, "")`), or its block pair where it has none,
@@ -590,12 +591,12 @@ impl Buffer {
     }
 
     /// Go to Symbol's and the breadcrumbs' symbols, for this version.
-    pub fn symbols(&mut self) -> std::rc::Rc<[crate::symbols::Symbol]> {
+    pub fn symbols(&mut self) -> std::rc::Rc<[crate::nav::symbols::Symbol]> {
         if self.derived.symbols.as_ref().is_none_or(|(v, _)| *v != self.version) {
             // readelf's report is Markdown: its parts are the outline.
             // readelf's report, a size report, a PDF's text: Markdown, whatever the file.
             let path = if self.shows == Shows::Elf || self.lang == "Markdown" { "report.md" } else { self.path.as_deref().and_then(Path::to_str).unwrap_or("") };
-            self.derived.symbols = Some((self.version, crate::symbols::symbols(path, &self.lines).into()));
+            self.derived.symbols = Some((self.version, crate::nav::symbols::symbols(path, &self.lines).into()));
         }
         self.derived.symbols.as_ref().unwrap().1.clone()
     }

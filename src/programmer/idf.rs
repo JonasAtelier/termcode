@@ -298,7 +298,7 @@ fn page_project(app: &mut App, f: &mut Frame, r: Rect) {
     let port = flash_port(&app.prog);
     let pw = c.right().saturating_sub(c.x + 11).clamp(10, 60);
     let pt = port.as_ref().map_or(String::new(), |p| {
-        let name = crate::serial::ports().into_iter().find(|(q, _)| q == p).map_or_else(|| tty_name(p), |(_, w)| w);
+        let name = crate::programmer::serial::ports().into_iter().find(|(q, _)| q == p).map_or_else(|| tty_name(p), |(_, w)| w);
         format!("{name}  {}", icons().chev_down)
     });
     field(app, f, c, (c.x + 9, c.y + 2), pw, &pt, "No serial port found: plug the board in", Hit::Tty);

@@ -1289,14 +1289,14 @@ pub fn draw_frame(app: &mut App, f: &mut Frame, g: usize, repo: &str, body: Rect
     let key = tab_key(repo);
     // The outline: the shown file's symbols, nested by its folds. (The buffer has no path
     // of its own: the language comes from the file's.)
-    let outline: Vec<(usize, crate::symbols::Symbol)> = {
+    let outline: Vec<(usize, crate::nav::symbols::Symbol)> = {
         let grp = &app.groups[g];
         let folds = grp.tabs.get(grp.active).map(|t| t.view.fold_ends.clone()).unwrap_or_default();
         let file = app.gh.pages.get(repo).and_then(|p| p.file.clone()).unwrap_or_default();
         match app.docs.get(&key) {
             Some(Doc::Text(b)) => {
-                let syms = crate::symbols::symbols(&file, &b.lines);
-                let depths = crate::symbols::depths(&syms, &b.lines, &folds);
+                let syms = crate::nav::symbols::symbols(&file, &b.lines);
+                let depths = crate::nav::symbols::depths(&syms, &b.lines, &folds);
                 depths.into_iter().zip(syms).collect()
             }
             _ => Vec::new(),
@@ -1437,7 +1437,7 @@ pub fn draw_frame(app: &mut App, f: &mut Frame, g: usize, repo: &str, body: Rect
                 if hover.is_some_and(|p| r.contains(p)) {
                     fill(f, r, P.list_hover_bg);
                 }
-                let kind = crate::symbols::kind_index(s.kind);
+                let kind = crate::nav::symbols::kind_index(s.kind);
                 let lead = " ".repeat(1 + 2 * depth);
                 let used = lead.width() + 2;
                 f.render_widget(

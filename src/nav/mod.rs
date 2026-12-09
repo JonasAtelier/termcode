@@ -20,6 +20,7 @@ use std::time::Duration;
 
 pub mod goto;
 pub mod hover;
+pub mod symbols;
 
 const MAX_DEFS: usize = 200;
 const MAX_REFS: usize = 1000;

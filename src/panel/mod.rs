@@ -340,7 +340,7 @@ pub struct Node {
 /// patch's diff. The file and the look's key prefix.
 pub(crate) fn other_look(key: &str) -> Option<(&str, &'static str)> {
     if let Some(rel) = key.strip_prefix("file:") {
-        return if crate::symbols::is_markdown(rel) {
+        return if crate::nav::symbols::is_markdown(rel) {
             Some((rel, "preview:"))
         } else if crate::look::patch::is_patch(rel) {
             Some((rel, "patch:"))
@@ -2007,7 +2007,7 @@ impl App {
     /// `editor.wordWrap` for document `key`: Alt+Z's choice, else the setting, else on for
     /// Markdown only (VS Code's `[markdown]` default). Files only, not diffs.
     pub fn wraps(&self, key: &str) -> bool {
-        key.starts_with("file:") && self.wrap_on.or(self.settings.word_wrap).unwrap_or_else(|| crate::symbols::is_markdown(key))
+        key.starts_with("file:") && self.wrap_on.or(self.settings.word_wrap).unwrap_or_else(|| crate::nav::symbols::is_markdown(key))
     }
 
     fn active_tab_ref(&self) -> Option<&Tab> {

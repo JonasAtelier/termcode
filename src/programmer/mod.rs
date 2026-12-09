@@ -63,6 +63,7 @@ pub const OPS: crate::ext::Ops = crate::ext::Ops {
 
 mod arduino;
 mod idf;
+mod serial;
 
 /// The tool the Programmer runs (its switch at the top of the view): each takes the
 /// targets it knows, given what it needs (a firmware file, a sketch, a project).
@@ -240,7 +241,7 @@ enum Msg {
     Progress(u8),
     Done(bool),
     /// The serial port's, tagged with its connection.
-    Serial(u64, crate::serial::Event),
+    Serial(u64, crate::programmer::serial::Event),
 }
 
 pub struct Programmer {
@@ -300,7 +301,7 @@ pub struct Programmer {
     /// line still coming).
     pub tty: Option<PathBuf>,
     pub baud: u32,
-    pub serial: Option<crate::serial::Port>,
+    pub serial: Option<crate::programmer::serial::Port>,
     serial_gen: u64,
     pub serial_out: Vec<String>,
     serial_off: usize,
@@ -866,12 +867,12 @@ fn default_tty(s: &Programmer) -> Option<PathBuf> {
     }
     // ESP boards: their USB serial bridges (CP210x, CH34x) or their own USB, not an ST-LINK.
     if s.family == Family::Idf {
-        let ports = crate::serial::ports();
+        let ports = crate::programmer::serial::ports();
         let esp = ["CP210", "CH34", "CH910", "Espressif", "JTAG", "1a86", "Silicon_Labs"];
         let pick = ports.iter().find(|(p, _)| esp.iter().any(|k| p.to_string_lossy().contains(k))).or_else(|| ports.iter().find(|(p, _)| !p.to_string_lossy().contains("STLink")));
         return pick.map(|(p, _)| p.clone());
     }
-    let ports = crate::serial::ports();
+    let ports = crate::programmer::serial::ports();
     let sn = s.probes.as_ref().and_then(|p| p.get(s.probe)).map(|p| p.sn.clone()).filter(|sn| !sn.is_empty());
     let pick = |want: &dyn Fn(&str) -> bool| ports.iter().find(|(p, _)| want(&p.to_string_lossy())).map(|(p, _)| p.clone());
     sn.and_then(|sn| pick(&|p| p.contains(&sn))).or_else(|| pick(&|p| p.contains("STLink"))).or_else(|| ports.first().map(|(p, _)| p.clone()))
@@ -895,7 +896,7 @@ fn serial_toggle(app: &mut App) {
     };
     s.serial_gen += 1;
     let (tx, gen) = (s.tx.clone(), s.serial_gen);
-    match crate::serial::Port::open(&path, s.baud, Box::new(move |e| drop(tx.send(Msg::Serial(gen, e))))) {
+    match crate::programmer::serial::Port::open(&path, s.baud, Box::new(move |e| drop(tx.send(Msg::Serial(gen, e))))) {
         Ok(port) => {
             serial_note(s, &format!("connected to {} at {} baud", tty_name(&path), s.baud));
             (s.tty, s.serial, s.serial_off) = (Some(path), Some(port), 0);
@@ -910,7 +911,7 @@ fn serial_toggle(app: &mut App) {
 }
 
 fn pick_tty(app: &mut App) {
-    let items: Vec<Item> = crate::serial::ports().into_iter().map(|(p, what)| Item { label: what, detail: p.display().to_string(), pick: Pick::Prog(Browse::Port(p)) }).collect();
+    let items: Vec<Item> = crate::programmer::serial::ports().into_iter().map(|(p, what)| Item { label: what, detail: p.display().to_string(), pick: Pick::Prog(Browse::Port(p)) }).collect();
     if items.is_empty() {
         app.msg = "No serial port: plug the board in".into();
         return;
@@ -945,8 +946,8 @@ pub fn tick(app: &mut App) -> bool {
             }
             Msg::Done(ok) => finish(app, ok),
             Msg::Serial(gen, _) if gen != s.serial_gen => {}
-            Msg::Serial(_, crate::serial::Event::Data(t)) => serial_data(s, &t),
-            Msg::Serial(_, crate::serial::Event::End(why)) => {
+            Msg::Serial(_, crate::programmer::serial::Event::Data(t)) => serial_data(s, &t),
+            Msg::Serial(_, crate::programmer::serial::Event::End(why)) => {
                 if let (Some(why), Some(port)) = (why, s.serial.take()) {
                     serial_note(s, &format!("{} closed: {why}", tty_name(&port.path)));
                 }
@@ -1218,7 +1219,7 @@ pub fn entered(app: &mut App, field: Field, text: &str) -> Result<(), String> {
             s.file = Some(p);
         }
         Field::Baud => {
-            let n = num(text).filter(|n| crate::serial::BAUDS.contains(n)).ok_or(format!("Type a rate: {}", crate::serial::BAUDS.map(|b| b.to_string()).join(", ")))?;
+            let n = num(text).filter(|n| crate::programmer::serial::BAUDS.contains(n)).ok_or(format!("Type a rate: {}", crate::programmer::serial::BAUDS.map(|b| b.to_string()).join(", ")))?;
             s.baud = n;
             if s.serial.is_some() {
                 serial_toggle(app);

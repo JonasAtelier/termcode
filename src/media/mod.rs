@@ -9,8 +9,8 @@
 //! the wheel zooms. Pictures go out by the Kitty graphics protocol where the terminal has
 //! it, as half-blocks elsewhere (ui::graphics).
 
+use crate::nav::symbols::Symbol;
 use crate::panel::{App, Doc, Drag, Focus, ScrollTarget};
-use crate::symbols::Symbol;
 use crate::theme::P;
 use crate::ui::{fill, fit, row};
 use image::{imageops, Rgba, RgbaImage};
