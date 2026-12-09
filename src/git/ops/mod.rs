@@ -1283,5 +1283,4 @@ pub fn parse_conflict_markers(text: &str) -> Vec<ConflictRegion> {
 }
 
 #[cfg(test)]
-#[path = "ops_tests.rs"]
 mod tests;
