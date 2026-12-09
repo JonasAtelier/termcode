@@ -128,7 +128,7 @@ pub(super) fn text_editor(
             }
         }
         // Colours written in the text, on their own colour (VS Code's colour decorators).
-        let colors = if matches!(b.shows, Shows::Hex | Shows::Elf) || b.shows.generated() { Vec::new() } else { crate::decor::color_literals(line) };
+        let colors = if matches!(b.shows, Shows::Hex | Shows::Elf) || b.shows.generated() { Vec::new() } else { crate::ui::decor::color_literals(line) };
         for &(s, e, c) in &colors {
             overlays.push((s, e, c.over(bg)));
         }

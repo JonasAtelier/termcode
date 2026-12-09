@@ -791,10 +791,10 @@ pub fn click(app: &mut App, p: Position, double: bool) {
         return;
     }
     if let Some(sb) = d.hits.hscroll.filter(|s| s.track.contains(p)) {
-        match crate::decor::track_hit(p.x - sb.track.x, sb.slider) {
-            crate::decor::TrackHit::PageUp => d.diff_view.hscroll = d.diff_view.hscroll.saturating_sub(sb.page),
-            crate::decor::TrackHit::PageDown => d.diff_view.hscroll = (d.diff_view.hscroll + sb.page).min(sb.max_off),
-            crate::decor::TrackHit::Slider(grab) => d.hdrag = Some((sb, grab)),
+        match crate::ui::decor::track_hit(p.x - sb.track.x, sb.slider) {
+            crate::ui::decor::TrackHit::PageUp => d.diff_view.hscroll = d.diff_view.hscroll.saturating_sub(sb.page),
+            crate::ui::decor::TrackHit::PageDown => d.diff_view.hscroll = (d.diff_view.hscroll + sb.page).min(sb.max_off),
+            crate::ui::decor::TrackHit::Slider(grab) => d.hdrag = Some((sb, grab)),
         }
         return;
     }
@@ -859,7 +859,7 @@ pub fn click(app: &mut App, p: Position, double: bool) {
 pub fn drag(app: &mut App, p: Position) -> bool {
     let Some(d) = app.gitui.dlg.as_mut() else { return false };
     if let Some((sb, grab)) = d.hdrag {
-        d.diff_view.hscroll = crate::decor::drag_offset(p.x as i32 - sb.track.x as i32, grab, sb.track.width, sb.slider.1, sb.max_off);
+        d.diff_view.hscroll = crate::ui::decor::drag_offset(p.x as i32 - sb.track.x as i32, grab, sb.track.width, sb.slider.1, sb.max_off);
         return true;
     }
     if d.msg_drag {

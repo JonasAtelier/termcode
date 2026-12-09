@@ -309,7 +309,7 @@ pub(super) fn validate(key: &str, v: &Value) -> Result<(), String> {
                     return Err(format!("invalid color: {s}"));
                 }
                 if key.ends_with("ignoreLinePatterns") {
-                    crate::decor::js_regex(s).map_err(|e| e.to_string())?;
+                    crate::ui::decor::js_regex(s).map_err(|e| e.to_string())?;
                 }
             }
         } else if key.ends_with("Color")

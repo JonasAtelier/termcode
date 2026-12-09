@@ -3,8 +3,8 @@
 //! Every clickable area is recorded in `app.ui` from the rect actually drawn,
 //! so mouse targets stay exact in both densities.
 
-use crate::decor::{self, Guides, Hunk, Mark, Paint, Rainbow, ScrollGeo};
-use crate::minimap::{self, Mini};
+use decor::{Guides, Hunk, Mark, Paint, Rainbow, ScrollGeo};
+use minimap::Mini;
 use crate::diff::Kind;
 use crate::editor::{self, Buffer, Shows, View};
 use crate::git::Section;
@@ -14,7 +14,7 @@ use crate::panel::{
     base, App, DiffDoc, DiffId, Doc, Drag, Find, FindBtn, Focus, GroupHit, SearchRow, Hits, MiniHit, PeekBtn, ScmAct, ScrollHit,
     ScrollTarget, Side, ScmRow, Zone, COMMANDS,
 };
-use crate::blocks::BlockStyle;
+use crate::ui::blocks::BlockStyle;
 use crate::theme::{git_color, icons, Rgba, P};
 use ratatui::prelude::*;
 use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph};
@@ -46,9 +46,12 @@ mod visual_tests {
     }
 }
 
+pub(crate) mod blocks;
+pub(crate) mod decor;
 mod diffs;
 pub(crate) mod graphics;
 pub(crate) mod kit;
+pub(crate) mod minimap;
 pub(crate) mod panels;
 pub(crate) mod pixels;
 mod popups;
@@ -281,16 +284,16 @@ fn draw_frame(app: &mut App, f: &mut Frame) {
     // Cards touch at their borders beside the sidebar. Lines reserve a shared line;
     // none keeps only the sidebar's divider. Each card draws inside its own frame.
     let st = app.settings.blocks;
-    crate::blocks::begin();
+    crate::ui::blocks::begin();
     // The spacing widths are the content's; a card adds its frame.
-    let fr = crate::blocks::frame(st);
+    let fr = crate::ui::blocks::frame(st);
     let aw = (lay.s.activity_width + fr).min(body.width / 4);
     let act = Rect::new(body.x, body.y, aw, body.height);
-    let inner = crate::blocks::card(st, f, act, P.activity_bg, app.activity_lit);
+    let inner = crate::ui::blocks::card(st, f, act, P.activity_bg, app.activity_lit);
     activity_bar(app, f, inner);
     let mut x = act.right();
     if st == BlockStyle::Lines {
-        crate::blocks::vline(x, body.y, body.bottom() - 1);
+        crate::ui::blocks::vline(x, body.y, body.bottom() - 1);
         x += 1;
     }
     if app.side_visible {
@@ -308,7 +311,7 @@ fn draw_frame(app: &mut App, f: &mut Frame) {
                 let lines: Vec<Line> = (0..d.height).map(|_| Line::raw("│")).collect();
                 f.render_widget(Paragraph::new(lines).style(Style::new().fg(P.group_border).bg(P.sidebar_bg)), d);
             }
-            BlockStyle::Lines => crate::blocks::vline(x, body.y, body.bottom() - 1),
+            BlockStyle::Lines => crate::ui::blocks::vline(x, body.y, body.bottom() - 1),
             BlockStyle::Cards => {}
         }
         x += u16::from(st != BlockStyle::Cards);
@@ -368,7 +371,7 @@ fn draw_frame(app: &mut App, f: &mut Frame) {
             app.ui.drop_preview = r;
         }
     }
-    crate::blocks::finish(f);
+    crate::ui::blocks::finish(f);
     // The line between groups under the pointer (or dragged) lit, all along it.
     let line = match app.drag {
         Drag::Group { vertical, at, .. } => Some((vertical, at)),
@@ -527,7 +530,7 @@ fn activity_bar(app: &mut App, f: &mut Frame, r: Rect) {
     let ic = icons();
     let empty = serde_json::Map::new();
     let theme = app.settings.theme.json.get("colors").and_then(serde_json::Value::as_object).unwrap_or(&empty);
-    let active_bg = crate::blocks::active_bg(theme);
+    let active_bg = crate::ui::blocks::active_bg(theme);
     // Two rows an item: comfortable puts the icon on the second, so one blank row lies
     // between icons and the active block takes half of it on each side.
     let (ih, off): (u16, u16) = if app.settings.compact { (2, 0) } else { (2, 1) };
@@ -734,13 +737,13 @@ fn editor_area(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
         if fr.y1 < 1.0 - 1e-9 {
             app.ui.group_sashes.push((Rect::new(c.x, c.bottom() - 1, c.width, grab).intersection(r), false, fr.y1));
         }
-        let area = crate::blocks::card(st, f, inner, P.editor_bg, focused);
+        let area = crate::ui::blocks::card(st, f, inner, P.editor_bg, focused);
         group(app, f, g, area, lay, (area.y > inner.y).then_some(inner.y));
         if below {
             let y = c.bottom() - 1;
             match st {
                 BlockStyle::None => f.render_widget(Paragraph::new("─".repeat(usize::from(inner.width))).style(Style::new().fg(P.group_border).bg(P.editor_bg)), Rect::new(c.x, y, inner.width, 1)),
-                BlockStyle::Lines => crate::blocks::hline(y, c.x, c.x + inner.width.saturating_sub(1)),
+                BlockStyle::Lines => crate::ui::blocks::hline(y, c.x, c.x + inner.width.saturating_sub(1)),
                 BlockStyle::Cards => {}
             }
         }
@@ -751,7 +754,7 @@ fn editor_area(app: &mut App, f: &mut Frame, r: Rect, lay: Lay) {
                     let lines: Vec<Line> = (0..c.height).map(|_| Line::raw("│")).collect();
                     f.render_widget(Paragraph::new(lines).style(Style::new().fg(P.group_border).bg(P.editor_bg)), Rect::new(x, c.y, 1, c.height));
                 }
-                BlockStyle::Lines => crate::blocks::vline(x, c.y, c.bottom() - 1),
+                BlockStyle::Lines => crate::ui::blocks::vline(x, c.y, c.bottom() - 1),
                 BlockStyle::Cards => {}
             }
         }

@@ -139,7 +139,7 @@ fn tab_accent_uses_the_left_edge_without_an_extra_row() {
     for x in a.x..a.right() {
         let cell = &t.backend().buffer()[(x, bar.y - 1)];
         assert_eq!(cell.symbol(), crate::theme::icons().border[4], "continuous border at column {x}");
-        assert_eq!(cell.fg, crate::blocks::border(true));
+        assert_eq!(cell.fg, crate::ui::blocks::border(true));
     }
     let cell = &t.backend().buffer()[(bar.x, bar.y)];
     assert_eq!(cell.symbol(), accent, "the accent sits at the active tab's left edge");
@@ -313,7 +313,7 @@ fn edit_save_find_split_and_scm_flow() {
 
 #[test]
 fn lines_join_where_a_section_line_meets_the_vertical_ones() {
-    use crate::blocks::BlockStyle;
+    use crate::ui::blocks::BlockStyle;
     let root = repo("join");
     let mut app = App::new(root.clone(), None);
     app.settings.blocks = BlockStyle::Lines;
@@ -334,8 +334,8 @@ fn lines_join_where_a_section_line_meets_the_vertical_ones() {
 /// The CHANGES/GRAPH line is the splitter, lit on hover.
 #[test]
 fn stacked_cards_share_one_border_and_the_graph_line_is_the_sash() {
-    use crate::blocks::BlockStyle;
     use crate::settings::Spacing;
+    use crate::ui::blocks::BlockStyle;
     let root = repo("seam");
     for compact in [false, true] {
         let mut app = App::new(root.clone(), None);
@@ -356,7 +356,7 @@ fn stacked_cards_share_one_border_and_the_graph_line_is_the_sash() {
         // The focused card's colour wins on the shared row.
         app.focus = Focus::Side;
         screen(&mut app, &mut t);
-        assert_eq!(t.backend().buffer()[(l + 1, y)].fg, crate::blocks::border(true), "{compact}");
+        assert_eq!(t.backend().buffer()[(l + 1, y)].fg, crate::ui::blocks::border(true), "{compact}");
 
         app.side = Side::SCM;
         app.focus = Focus::Editor;
@@ -366,7 +366,7 @@ fn stacked_cards_share_one_border_and_the_graph_line_is_the_sash() {
         let b = t.backend().buffer();
         assert_eq!((b[(l, ly)].symbol(), b[(l + 1, ly)].symbol(), b[(r, ly)].symbol()), ("├", "─", "┤"), "{compact}: CHANGES over GRAPH");
         assert_eq!(b[(l, ly - 1)].symbol(), "│", "{compact}: no gutter row");
-        assert_eq!(b[(l + 1, ly)].fg, crate::blocks::border(false));
+        assert_eq!(b[(l + 1, ly)].fg, crate::ui::blocks::border(false));
         // Hovering the line lights it (and asks for a redraw); dragging it resizes.
         assert!(app.on_mouse(MouseEvent { kind: MouseEventKind::Moved, column: l + 3, row: ly, modifiers: KeyModifiers::NONE }));
         screen(&mut app, &mut t);
@@ -408,11 +408,11 @@ fn the_focused_card_is_focus_border_blue() {
     let b = t.backend().buffer();
     let g = app.ui.groups[0].area;
     let (ed, side) = (&b[(g.x - 1, g.y - 1)], &b[(app.ui.sidebar.x, app.ui.side_list.y - 2)]);
-    assert_eq!((ed.symbol(), ed.fg), ("╭", crate::blocks::border(true)), "the focused editor's card");
-    assert_eq!((side.symbol(), side.fg), ("╭", crate::blocks::border(false)), "the Explorer card, not focused");
+    assert_eq!((ed.symbol(), ed.fg), ("╭", crate::ui::blocks::border(true)), "the focused editor's card");
+    assert_eq!((side.symbol(), side.fg), ("╭", crate::ui::blocks::border(false)), "the Explorer card, not focused");
     // vs-dark: #444444, focused in focusBorder (#007FD4).
-    assert_eq!(crate::blocks::border(false), Color::Rgb(0x44, 0x44, 0x44));
-    assert_eq!(crate::blocks::border(true), Color::Rgb(0x00, 0x7F, 0xD4));
+    assert_eq!(crate::ui::blocks::border(false), Color::Rgb(0x44, 0x44, 0x44));
+    assert_eq!(crate::ui::blocks::border(true), Color::Rgb(0x00, 0x7F, 0xD4));
     wait_idle(&mut app);
     fs::remove_dir_all(&root).unwrap();
 }
@@ -440,7 +440,7 @@ fn activity_items_are_tall_with_the_active_one_marked_and_hover_lit() {
         // background, which takes half of each blank row around the icon.
         let (ex, side) = items[0];
         assert_eq!(side, Side::EXPLORER);
-        let lifted = crate::blocks::active_bg(&serde_json::Map::new());
+        let lifted = crate::ui::blocks::active_bg(&serde_json::Map::new());
         let ey = ex.y + off;
         assert_eq!((b[(ex.x, ey)].symbol(), b[(ex.x, ey)].fg), ("▎", crate::theme::P.activity_border));
         assert_eq!(b[(ex.x + 1, ey)].bg, lifted);
@@ -463,7 +463,7 @@ fn activity_items_are_tall_with_the_active_one_marked_and_hover_lit() {
 
 #[test]
 fn widths_are_the_content_and_old_dragged_widths_keep_theirs() {
-    use crate::blocks::BlockStyle;
+    use crate::ui::blocks::BlockStyle;
     let root = repo("widths");
     // Defaults: cards add their 2-cell frame; none keeps the old 36 and 5.
     for (st, side, act) in [(BlockStyle::Cards, 38, 7), (BlockStyle::Lines, 36, 5), (BlockStyle::None, 36, 5)] {
@@ -471,7 +471,7 @@ fn widths_are_the_content_and_old_dragged_widths_keep_theirs() {
         app.settings.blocks = st;
         let mut t = Terminal::new(TestBackend::new(120, 24)).unwrap();
         screen(&mut app, &mut t);
-        assert_eq!((app.ui.divider.x - app.ui.sidebar.x, app.ui.activity[0].0.width + crate::blocks::frame(st)), (side, act), "{st:?}");
+        assert_eq!((app.ui.divider.x - app.ui.sidebar.x, app.ui.activity[0].0.width + crate::ui::blocks::frame(st)), (side, act), "{st:?}");
     }
     // A width dragged before layout_version 2 was the content's: a card adds its frame,
     // and saving writes the outer width with the version.
@@ -494,7 +494,7 @@ fn widths_are_the_content_and_old_dragged_widths_keep_theirs() {
 
 #[test]
 fn sidebar_divider_stays_in_one_column() {
-    use crate::blocks::BlockStyle;
+    use crate::ui::blocks::BlockStyle;
     let root = repo("div");
     for st in [BlockStyle::None, BlockStyle::Lines, BlockStyle::Cards] {
         let mut app = App::new(root.clone(), None);
@@ -690,8 +690,8 @@ fn settings_hot_reload_keeps_the_last_good_and_f1_opens_them() {
 
 #[test]
 fn sidebar_titles_share_the_top_frame_without_header_actions() {
-    use crate::blocks::BlockStyle;
     use crate::settings::Spacing;
+    use crate::ui::blocks::BlockStyle;
     let root = repo("aligned-sidebar");
     let custom = Spacing::parse(Spacing::COMFORTABLE, &serde_json::json!({"sidebarPadding":3,"iconGap":3}));
     for (compact, spacing) in [(false, Spacing::COMFORTABLE), (true, Spacing::COMPACT), (false, custom)] {
@@ -706,8 +706,8 @@ fn sidebar_titles_share_the_top_frame_without_header_actions() {
             // The title, section chevrons and field text share a left edge.
             let title = cell_of(&t, "EXPLORER", 0).0;
             let section = cell_of(&t, "DEMO", 0).0;
-            let lead = 1 + crate::blocks::icon_gap(spacing.icon_gap) / 2; // chevron, gap
-            let icon = cell_of(&t, "README.md", 0).0 - crate::blocks::icon_gap(spacing.icon_gap) / 2 - 1;
+            let lead = 1 + crate::ui::blocks::icon_gap(spacing.icon_gap) / 2; // chevron, gap
+            let icon = cell_of(&t, "README.md", 0).0 - crate::ui::blocks::icon_gap(spacing.icon_gap) / 2 - 1;
             assert_eq!(title, section - lead, "{compact}/{style:?}: view title on the chevrons' edge");
             assert_eq!(section, icon, "{compact}/{style:?}: root label aligns with file icons");
             assert_eq!(cell_of(&t, "TIMELINE", 0).0, section, "{compact}/{style:?}: Timeline and Explorer headers align");
@@ -778,7 +778,7 @@ fn hit_testing_matches_the_drawing_for_every_spacing() {
                               "editorPadding": 4, "tabPadding": 3, "activityBarWidth": 7, "statusBarGap": 5,
                               "iconGap": 3, "treeIndent": 4, "titleBarPadding": 3, "buttonPadding": 3 }),
     );
-    use crate::blocks::BlockStyle;
+    use crate::ui::blocks::BlockStyle;
     let styles = [BlockStyle::Cards, BlockStyle::Lines, BlockStyle::None];
     let runs = [("hitf", false, Spacing::COMFORTABLE), ("hitc", true, Spacing::COMPACT), ("hitx", false, custom)];
     for (tag, compact, sp, st) in runs.into_iter().flat_map(|r| styles.map(move |st| (r.0, r.1, r.2, st))) {
@@ -789,8 +789,8 @@ fn hit_testing_matches_the_drawing_for_every_spacing() {
         app.settings.compact = compact;
         app.settings.spacing = sp;
         app.settings.blocks = st;
-        let gap = crate::blocks::icon_gap(sp.icon_gap) / 2;
-        let fr = crate::blocks::frame(st);
+        let gap = crate::ui::blocks::icon_gap(sp.icon_gap) / 2;
+        let fr = crate::ui::blocks::frame(st);
         let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
         screen(&mut app, &mut t);
         assert_eq!(app.ui.divider.x - app.ui.sidebar.x, sp.sidebar_width + fr, "{tag}: default width (and frame) until dragged");
@@ -868,7 +868,7 @@ fn tiny_terminals_never_panic() {
             "iconGap": 4, "treeIndent": 8, "titleBarPadding": 6, "buttonPadding": 4, "findWidgetPadding": 3,
             "statusBarPadding": 6 }),
     );
-    use crate::blocks::BlockStyle;
+    use crate::ui::blocks::BlockStyle;
     let looks = [BlockStyle::Cards, BlockStyle::Lines, BlockStyle::None];
     let runs = [(false, Spacing::COMFORTABLE), (true, Spacing::COMPACT), (false, max), (true, max)];
     for (compact, sp, st) in runs.into_iter().flat_map(|r| looks.map(move |l| (r.0, r.1, l))) {
@@ -1491,7 +1491,7 @@ fn buttons_badges_and_the_search_field_are_pills() {
     pill_on_row(&t, hx, app.ui.divider.x, hy, row_bg);
     let (scm, _) = app.ui.activity[2];
     let by = (scm.y..scm.bottom()).find(|&y| (scm.x..scm.right()).any(|x| t.backend().buffer()[(x, y)].symbol() == "1")).expect("the badge");
-    pill_on_row(&t, scm.x, scm.right(), by, crate::blocks::active_bg(&serde_json::Map::new()));
+    pill_on_row(&t, scm.x, scm.right(), by, crate::ui::blocks::active_bg(&serde_json::Map::new()));
     assert_ne!(t.backend().buffer()[(scm.x, by)].symbol(), "\u{e0b6}", "the indicator column stays");
     // The Search field: caps at its ends, a click on one focuses it.
     app.show_side(Side::SEARCH, false);
@@ -1969,7 +1969,7 @@ fn a_split_stops_where_a_half_would_be_too_small() {
     fs::write(root.join("a.txt"), "alpha\n").unwrap();
     for (w, h) in [(90, 24), (140, 40), (200, 60), (400, 100)] {
         let (mut app, mut t) = split_app_in(&root, w, h);
-        let sep = u16::from(app.settings.blocks != crate::blocks::BlockStyle::Cards);
+        let sep = u16::from(app.settings.blocks != crate::ui::blocks::BlockStyle::Cards);
         // Its right half split again and again: until a half would be under the minimum.
         for _ in 0..12 {
             let g = app.ag;
@@ -2236,7 +2236,7 @@ fn every_pane_resizes_from_either_side_of_its_edge_and_groups_from_the_line_betw
     app.toggle_terminal();
     let mut t = Terminal::new(TestBackend::new(140, 40)).unwrap();
     screen(&mut app, &mut t);
-    assert_eq!(app.settings.blocks, crate::blocks::BlockStyle::Cards, "cards: two borders meet at each edge");
+    assert_eq!(app.settings.blocks, crate::ui::blocks::BlockStyle::Cards, "cards: two borders meet at each edge");
     let drag = |app: &mut App, t: &mut Terminal<TestBackend>, from: (u16, u16), to: (u16, u16)| {
         mouse(app, MouseEventKind::Down(MouseButton::Left), from.0, from.1);
         mouse(app, MouseEventKind::Drag(MouseButton::Left), to.0, to.1);

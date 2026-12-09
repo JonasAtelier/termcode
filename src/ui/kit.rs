@@ -27,7 +27,7 @@ thread_local! {
 
 /// A frame starts: where the pointer is, the button held down, the density and block style.
 pub(crate) fn begin(app: &App) {
-    let cards = app.settings.blocks == crate::blocks::BlockStyle::Cards;
+    let cards = app.settings.blocks == crate::ui::blocks::BlockStyle::Cards;
     PTR.set(Ptr { hover: app.hover, held: app.pressed, s: app.settings.spacing, cards });
     BTNS.with_borrow_mut(Vec::clear);
 }
@@ -462,7 +462,7 @@ pub(crate) fn head(f: &mut Frame, r: Rect, title: &str, open: bool, extra: &str,
     let chev = if open { ic.chev_down } else { ic.chev_right };
     let fg = if focused && !cards { P.focus_border } else { P.section_fg };
     let pad = s.sidebar_padding.saturating_sub(1) / 2;
-    let gap = crate::blocks::icon_gap(s.icon_gap) / 2;
+    let gap = crate::ui::blocks::icon_gap(s.icon_gap) / 2;
     let ir = inset(r, pad);
     // As in the rows: cut once with "…"; the dim file name only while the title is whole.
     let head = format!(" {chev}{}{title}", spaces(gap));

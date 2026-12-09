@@ -330,7 +330,7 @@ fn keyboard_cycles_panes_and_end_reaches_view_more() {
     let (cx, cy) = at(&tm, "WORKING TREE");
     let sx = app.ui.sidebar.x;
     let edge = |tm: &Terminal<TestBackend>, y: u16| tm.backend().buffer()[(sx, y)].fg;
-    assert_eq!(edge(&tm, cy), crate::blocks::border(true), "the focused pane's card");
+    assert_eq!(edge(&tm, cy), crate::ui::blocks::border(true), "the focused pane's card");
     assert_eq!(tm.backend().buffer()[(cx, cy)].fg, P.section_fg, "no second focus colour");
     key(&mut app, KeyCode::End, KeyModifiers::NONE);
     assert_eq!(app.sel[Side::SCM.idx()], app.scm_rows().len() - 1, "End in CHANGES");
@@ -338,7 +338,7 @@ fn keyboard_cycles_panes_and_end_reaches_view_more() {
     assert!(app.gitui.graph_focus && app.focus == Focus::Side, "Shift+Tab cycles too");
     screen(&mut app, &mut tm);
     let (_, gy) = at(&tm, "GRAPH");
-    assert_eq!((edge(&tm, gy), edge(&tm, cy)), (crate::blocks::border(true), crate::blocks::border(false)));
+    assert_eq!((edge(&tm, gy), edge(&tm, cy)), (crate::ui::blocks::border(true), crate::ui::blocks::border(false)));
     key(&mut app, KeyCode::PageDown, KeyModifiers::NONE);
     assert!(app.gitui.graph.list.sel > 1);
     key(&mut app, KeyCode::Home, KeyModifiers::NONE);
@@ -424,7 +424,7 @@ fn the_focused_card_has_the_blue_border() {
     let (t, r) = repo("focus-border", "echo a > a.txt; git add .; git commit -qm one");
     let mut app = app(&t, &r);
     let mut tm = term();
-    app.settings.blocks = crate::blocks::BlockStyle::Cards;
+    app.settings.blocks = crate::ui::blocks::BlockStyle::Cards;
     app.open_file(0, "a.txt", false);
     app.show_side(Side::EXPLORER, false);
     settle(&mut app);
@@ -692,7 +692,7 @@ fn hover_card_after_a_rest_and_with_i_and_the_info_button() {
 
 #[test]
 fn timeline_border_resizes_and_remembers_its_height() {
-    use crate::blocks::BlockStyle;
+    use crate::ui::blocks::BlockStyle;
     let (t, r) = repo("timeline-resize", "echo 1 > f.txt; echo 2 > g.txt; git add .; git commit -qm one");
     for (st, compact) in [(BlockStyle::Cards, false), (BlockStyle::Lines, true)] {
         let state = t.0.join(format!("state-{st:?}/layout.json"));

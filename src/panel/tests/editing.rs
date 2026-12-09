@@ -246,7 +246,7 @@ fn a_far_jump_highlights_in_slices_and_settles_to_the_unbudgeted_frame() {
 fn minimap_colours_finish_without_scrolling_or_input() {
     let root = repo("minimap-first-colours");
     fs::write(root.join("colours.c"), (0..320).map(|i| format!("// coloured minimap line {i}\n")).collect::<String>()).unwrap();
-    for size in [crate::minimap::Size::Proportional, crate::minimap::Size::Fill] {
+    for size in [crate::ui::minimap::Size::Proportional, crate::ui::minimap::Size::Fill] {
         for characters in [true, false] {
             let mut app = App::new(root.clone(), None);
             app.open_file(0, "colours.c", false);
@@ -471,7 +471,7 @@ fn foldable_file(tag: &str) -> (PathBuf, App, Terminal<TestBackend>) {
     app.breadcrumbs_on = false;
     app.open_file(0, "f.c", false);
     wait(&mut app);
-    app.settings.minimap.size = crate::minimap::Size::Proportional;
+    app.settings.minimap.size = crate::ui::minimap::Size::Proportional;
     let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
     screen(&mut app, &mut t);
     let v = &mut app.groups[0].tabs[0].view;
@@ -522,7 +522,7 @@ fn a_find_match_shows_in_a_squeezed_minimap_wherever_it_falls() {
     let mut app = App::new(root.clone(), None);
     app.open_file(0, "big.c", false);
     wait(&mut app);
-    app.settings.minimap.size = crate::minimap::Size::Fill;
+    app.settings.minimap.size = crate::ui::minimap::Size::Fill;
     app.settings.minimap.slider_always = false;
     let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
     app.open_find(false);
@@ -561,7 +561,7 @@ fn minimap_draws_git_lane_find_and_slider_and_scrolls() {
     };
     let mut raw: Vec<Color> = b.segs(0).unwrap().iter().map(|(_, st)| Color::Rgb(st.foreground.r, st.foreground.g, st.foreground.b)).collect();
     raw.push(p.editor_fg);
-    let inked = |c: Color| raw.iter().any(|&r| crate::minimap::ink(r, p.mini_fg_opacity, p.mini_bg) == c);
+    let inked = |c: Color| raw.iter().any(|&r| crate::ui::minimap::ink(r, p.mini_fg_opacity, p.mini_bg) == c);
     assert!(inked(first.fg), "{:?} from {raw:?}", first.fg);
     assert!(!raw.contains(&first.fg));
     assert_eq!(first.bg, p.mini_bg);
@@ -600,7 +600,7 @@ fn minimap_draws_git_lane_find_and_slider_and_scrolls() {
     let lit = t.backend().buffer()[(m.area.x + 1, m.area.y)].clone();
     assert_eq!((lit.fg, lit.bg), (sc.over(half.fg), sc.over(half.bg)), "the slider over both halves");
     app.hover = None;
-    app.settings.minimap = crate::minimap::Cfg::default();
+    app.settings.minimap = crate::ui::minimap::Cfg::default();
     // Click below the slider: the clicked line is centred.
     let m = app.ui.minimaps[0];
     let y = m.area.bottom() - 1;
@@ -627,7 +627,7 @@ fn minimap_draws_git_lane_find_and_slider_and_scrolls() {
     assert!(app.ui.groups[0].marks_x.unwrap() > m.area.right(), "gutter right of the minimap");
     let c = t.backend().buffer()[(m.area.x + 1, m.area.y)].symbol().chars().next().unwrap();
     assert!(('\u{2800}'..='\u{28ff}').contains(&c), "braille {c:?}");
-    app.settings.minimap = crate::minimap::Cfg::default();
+    app.settings.minimap = crate::ui::minimap::Cfg::default();
     // Toggle from the palette; too narrow an editor hides it.
     app.run_command(Cmd::ToggleMinimap);
     screen(&mut app, &mut t);
@@ -1056,7 +1056,7 @@ fn code_horizontal_wheel_and_drag_reveal_long_lines_without_moving_the_cursor() 
     assert_eq!(app.groups[0].tabs[0].view.hscroll, 1, "the caret after an exactly full line still needs a visible cell");
     let (b, tab) = app.editor().unwrap();
     b.replace_lines(&mut tab.view, 0, 1, &["x".repeat(240)]);
-    for style in [crate::blocks::BlockStyle::Lines, crate::blocks::BlockStyle::None] {
+    for style in [crate::ui::blocks::BlockStyle::Lines, crate::ui::blocks::BlockStyle::None] {
         app.settings.blocks = style;
         screen(&mut app, &mut t);
         let sb = app.ui.scrollbars.iter().find(|s| s.track.width > 1).unwrap();
@@ -1644,7 +1644,7 @@ fn ghosttys_22_px_cells_keep_every_minimap_line_a_glyph_6_px_apart() {
     app.focus = Focus::Editor;
     let mut t = Terminal::new(TestBackend::new(140, 40)).unwrap();
     let img = frames(&mut app, &mut t).pop().expect("the minimap's picture");
-    if crate::minimap::glyphs(3).is_none() {
+    if crate::ui::minimap::glyphs(3).is_none() {
         return; // no font here: blocks by design
     }
     // Every line the same: 6 px apart, its glyph's pixels not all lit (no block).
@@ -1707,7 +1707,7 @@ fn minimap_git_lane_lights_only_the_dot_rows_of_changed_lines() {
     fs::write(root.join("f.rs"), lines.join("\n") + "\n").unwrap();
     let mut app = App::new(root.clone(), None);
     // The whole file in the minimap ("fill"): all three changes in view.
-    app.settings.minimap.size = crate::minimap::Size::Fill;
+    app.settings.minimap.size = crate::ui::minimap::Size::Fill;
     app.open_file(0, "f.rs", false);
     wait(&mut app);
     app.update_qdiff();

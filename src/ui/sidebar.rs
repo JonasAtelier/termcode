@@ -5,7 +5,7 @@ use super::*;
 
 /// The view name sits in the card's top border, or on its own row without cards.
 fn side_title(app: &App, f: &mut Frame, r: Rect, title: &str, lay: Lay, bg: Color) {
-    let frame = crate::blocks::frame(app.settings.blocks) / 2;
+    let frame = crate::ui::blocks::frame(app.settings.blocks) / 2;
     if frame == 0 {
         fill(f, r, bg);
     }
@@ -22,7 +22,7 @@ pub(super) fn sidebar(app: &mut App, f: &mut Frame, col: Rect, mut lay: Lay) {
     lay.pad = lay.pad.saturating_sub(1) / 2;
     // Cards start on the same row as the activity bar and editor frames.
     let st = app.settings.blocks;
-    let bg = if st == BlockStyle::Cards { crate::blocks::gutter() } else { P.sidebar_bg };
+    let bg = if st == BlockStyle::Cards { crate::ui::blocks::gutter() } else { P.sidebar_bg };
     fill(f, col, bg);
     let title_row = Rect::new(col.x, col.y, col.width, 1);
     let top = col.y + if st == BlockStyle::Cards { 0 } else { 1 + lay.s.section_gap };
@@ -51,9 +51,9 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
     };
     let main = Rect::new(col.x, top, col.width, main.bottom().saturating_sub(top));
     // A line between sections runs from the vertical line left of the sidebar to the right one.
-    let (main, timeline) = crate::blocks::stack(st, main, timeline, col.x.saturating_sub(1), col.right());
+    let (main, timeline) = crate::ui::blocks::stack(st, main, timeline, col.x.saturating_sub(1), col.right());
     let focused = matches!(app.focus, Focus::Side | Focus::SearchInput) && !app.activity_lit;
-    let r = crate::blocks::card(st, f, main, P.sidebar_bg, focused);
+    let r = crate::ui::blocks::card(st, f, main, P.sidebar_bg, focused);
     let mut y = r.y;
     let ic = icons();
     // Inputs and buttons line up with the rows' padding (at least one cell).
@@ -63,7 +63,7 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
         Side::EXPLORER => {
             let hr = Rect::new(r.x, y, r.width, 1);
             fill(f, hr, P.section_bg);
-            let hdr = format!(" {}{}{}", ic.chev_down, spaces(crate::blocks::icon_gap(lay.s.icon_gap) / 2), app.repo.to_uppercase());
+            let hdr = format!(" {}{}{}", ic.chev_down, spaces(crate::ui::blocks::icon_gap(lay.s.icon_gap) / 2), app.repo.to_uppercase());
             row(f, inset(hr, lay.pad), P.section_bg, vec![Span::styled(hdr, Style::new().fg(P.section_fg).bold())]);
             y += 1;
         }
@@ -169,8 +169,8 @@ pub(crate) fn list_side(app: &mut App, f: &mut Frame, r: Rect) {
         scrollbar(app, f, track, ScrollTarget::Side, geo);
     }
     if !timeline.is_empty() {
-        let inner = crate::blocks::card(st, f, timeline, P.sidebar_bg, false);
-        crate::blocks::seam(st, f, main, timeline, focused);
+        let inner = crate::ui::blocks::card(st, f, timeline, P.sidebar_bg, false);
+        crate::ui::blocks::seam(st, f, main, timeline, focused);
         if app.side == Side::EXPLORER {
             crate::scm::draw_timeline(app, f, inner);
         } else {
@@ -259,7 +259,7 @@ pub(crate) fn sticky_rows(app: &mut App, f: &mut Frame, list: Rect, pad: u16, ga
 fn breadcrumb_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, p: usize) {
     const SEP: &str = " › ";
     const MORE: &str = "… › ";
-    let lead = format!(" {}{}", icons().chev_down, spaces(crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2));
+    let lead = format!(" {}{}", icons().chev_down, spaces(crate::ui::blocks::icon_gap(app.settings.spacing.icon_gap) / 2));
     let names: Vec<(usize, String, Color)> = app
         .tree_path(p)
         .into_iter()
@@ -319,7 +319,7 @@ fn explorer_row(app: &App, f: &mut Frame, r: Rect, bg: Color, i: usize) -> RowEx
     };
     let s = app.settings.spacing;
     let indent = spaces(s.tree_indent * n.depth as u16);
-    let gap = spaces(crate::blocks::icon_gap(s.icon_gap) / 2);
+    let gap = spaces(crate::ui::blocks::icon_gap(s.icon_gap) / 2);
     // VS Code: a folder holding changes gets the colour and a dot; a file its letter.
     let right_spans = match mark {
         Some(c) if n.dir => vec![Span::styled(format!("{} ", ic.folder_dot), Style::new().fg(git_color(c)))],
@@ -454,7 +454,7 @@ pub(super) fn explorer_overlay(app: &mut App, f: &mut Frame, area: Rect) {
 
 fn search_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, hr: &SearchRow, i: usize) {
     let ic = icons();
-    let g = crate::blocks::icon_gap(app.settings.spacing.icon_gap);
+    let g = crate::ui::blocks::icon_gap(app.settings.spacing.icon_gap);
     match hr {
         SearchRow::File(p, n) => {
             let chev = if app.search.closed.contains(p) { ic.chev_right } else { ic.chev_down };
@@ -505,7 +505,7 @@ pub(crate) fn match_spans(t: &str, col: usize, len: usize) -> Vec<Span<'static>>
 
 pub(crate) fn scm_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, sr: &ScmRow, hot: bool) {
     let ic = icons();
-    let g = crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2;
+    let g = crate::ui::blocks::icon_gap(app.settings.spacing.icon_gap) / 2;
     match sr {
         ScmRow::Gap => {}
         ScmRow::MergeHead(n) => {

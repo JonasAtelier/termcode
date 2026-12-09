@@ -582,8 +582,8 @@ fn a_click_on_or_beside_a_change_mark_on_the_diffs_scrollbar_goes_to_that_change
     let h = app.ui.groups[0].text.height as usize;
     let view = |app: &App| app.groups[0].tabs[app.groups[0].active].view.clone();
     // Where the five inserted lines' mark is (below the slider: the view is at the top).
-    let geo = crate::decor::ScrollGeo::past_end(rows.len(), sb.track.height as usize, 0);
-    let mark = crate::decor::mark_row(sb.track.height, geo, ins);
+    let geo = crate::ui::decor::ScrollGeo::past_end(rows.len(), sb.track.height as usize, 0);
+    let mark = crate::ui::decor::mark_row(sb.track.height, geo, ins);
     assert!(mark > sb.slider.0 + sb.slider.1 + 2, "off the slider");
     let click = |app: &mut App, y: u16| {
         mouse(app, MouseEventKind::Down(MouseButton::Left), sb.track.x, sb.track.y + y);

@@ -215,7 +215,7 @@ impl App {
         v["layout_version"] = 2.into();
         if let Some(w) = self.side_w {
             // Written as the sidebar's outer width, as it is drawn.
-            let w = w + if self.side_w_legacy { crate::blocks::frame(self.settings.blocks) } else { 0 };
+            let w = w + if self.side_w_legacy { crate::ui::blocks::frame(self.settings.blocks) } else { 0 };
             v["sidebar_width"] = w.into();
             v["sidebar_dragged"] = true.into();
         }
@@ -310,7 +310,7 @@ impl App {
         }
         let c = self.group_cells(g);
         // Cards sit border to border; the other styles draw a line between groups.
-        let sep = u16::from(self.settings.blocks != crate::blocks::BlockStyle::Cards);
+        let sep = u16::from(self.settings.blocks != crate::ui::blocks::BlockStyle::Cards);
         if down { c.height.saturating_sub(sep) / 2 >= MIN_GROUP_H } else { c.width.saturating_sub(sep) / 2 >= MIN_GROUP_W }
     }
 

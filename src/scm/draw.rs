@@ -19,7 +19,7 @@ pub fn draw_scm(app: &mut App, f: &mut Frame, r: Rect) {
     let s = app.settings.spacing;
     if let Some((_, risky)) = app.untrusted.clone() {
         // VS Code's Restricted Mode: what would run, and the way to allow it.
-        let r = crate::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, app.focus == Focus::Side && !app.activity_lit);
+        let r = crate::ui::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, app.focus == Focus::Side && !app.activity_lit);
         let area = inset(r, (s.sidebar_padding.saturating_sub(1) / 2).max(1));
         let mut lines = vec![
             Line::raw("Git is off in this repository. Its own git settings run these programs, which git would start as soon as it looks at the files:"),
@@ -40,7 +40,7 @@ pub fn draw_scm(app: &mut App, f: &mut Frame, r: Rect) {
     if app.git_root.is_none() {
         // VS Code's Source Control view for a folder without a repository.
         let msg = "The folder currently open doesn't have a git repository.";
-        let r = crate::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, app.focus == Focus::Side && !app.activity_lit);
+        let r = crate::ui::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, app.focus == Focus::Side && !app.activity_lit);
         let area = inset(r, (s.sidebar_padding.saturating_sub(1) / 2).max(1));
         let p = ratatui::widgets::Paragraph::new(msg).wrap(ratatui::widgets::Wrap { trim: true });
         f.render_widget(p.style(Style::new().fg(P.sidebar_fg)), area);
@@ -51,7 +51,7 @@ pub fn draw_scm(app: &mut App, f: &mut Frame, r: Rect) {
     // CHANGES and GRAPH are two blocks: cards (sharing one border row), or a shared line.
     let st = app.settings.blocks;
     let between = between(st);
-    let frame = if st == crate::blocks::BlockStyle::Cards { 2 } else { 0 };
+    let frame = if st == crate::ui::blocks::BlockStyle::Cards { 2 } else { 0 };
     let body = r.height.saturating_sub(2 + between + if frame > 0 { 2 } else { 0 });
     let ch = match (co, go) {
         (true, true) => {
@@ -68,21 +68,21 @@ pub fn draw_scm(app: &mut App, f: &mut Frame, r: Rect) {
     let gf = app.gitui.graph_focus;
     // CHANGES block (with its top frame), the line row (lines), then the GRAPH block; cards
     // `stack` onto the GRAPH card's top edge.
-    let (h1, sep) = (1 + ch + frame / 2, u16::from(st == crate::blocks::BlockStyle::Lines));
+    let (h1, sep) = (1 + ch + frame / 2, u16::from(st == crate::ui::blocks::BlockStyle::Lines));
     let gy = (r.y + h1 + sep).min(r.bottom());
     let gbot = Rect::new(r.x, gy, r.width, r.bottom() - gy);
     let ctop = Rect::new(r.x, r.y, r.width, (h1 + sep).min(r.height));
-    let (ctop, gbot) = crate::blocks::stack(st, ctop, gbot, r.x.saturating_sub(1), r.right());
-    let ci = crate::blocks::card(st, f, ctop, P.sidebar_bg, keys && !gf);
-    let gi = crate::blocks::card(st, f, gbot, P.sidebar_bg, keys && gf);
-    crate::blocks::seam(st, f, ctop, gbot, keys && !gf);
+    let (ctop, gbot) = crate::ui::blocks::stack(st, ctop, gbot, r.x.saturating_sub(1), r.right());
+    let ci = crate::ui::blocks::card(st, f, ctop, P.sidebar_bg, keys && !gf);
+    let gi = crate::ui::blocks::card(st, f, gbot, P.sidebar_bg, keys && gf);
+    crate::ui::blocks::seam(st, f, ctop, gbot, keys && !gf);
     // The line between is the splitter, lit while hovered or dragged.
     // Cards: only above a framed GRAPH card (a tiny one falls back to unframed).
-    if co && go && (st == crate::blocks::BlockStyle::Lines || gi.y > gbot.y) && gi.y > r.y {
+    if co && go && (st == crate::ui::blocks::BlockStyle::Lines || gi.y > gbot.y) && gi.y > r.y {
         let sash = Rect::new(gi.x, gi.y - 1, gi.width, 1);
         app.gitui.hits.areas.push((sash, Hit::GraphSash));
         if app.gitui.drag.is_some_and(|d| d.2 == 0) || app.hover.is_some_and(|p| sash.contains(p)) {
-            crate::blocks::hot(sash);
+            crate::ui::blocks::hot(sash);
         }
     }
     let chdr = Rect::new(ci.x, ci.y, ci.width, 1).intersection(ci);
@@ -95,7 +95,7 @@ pub fn draw_scm(app: &mut App, f: &mut Frame, r: Rect) {
     if crect.height > 0 {
         let m = (s.sidebar_padding.saturating_sub(1) / 2).min(crect.width / 2);
         let btn = Rect::new(crect.x + m, crect.y, crect.width.saturating_sub(2 * m), 1);
-        let label = format!("{}{}Add commit", icons().check, spaces(crate::blocks::icon_gap(s.icon_gap) / 2));
+        let label = format!("{}{}Add commit", icons().check, spaces(crate::ui::blocks::icon_gap(s.icon_gap) / 2));
         crate::ui::kit::button(f, btn, &label, Look::Primary, P.sidebar_bg, false);
         app.ui.commit_btn = btn;
         // The list starts right under the button, no blank row between them.
@@ -250,7 +250,7 @@ fn commit_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, ci: usize, hot: 
         let glyph = if crate::theme::ascii() && matches!(glyph, '●' | '○') { if head { '*' } else { 'o' } } else { glyph };
         spans.push(Span::styled(glyph.to_string(), Style::new().fg(pal.lane(cell.color))));
     }
-    spans.push(Span::raw(spaces(crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2)));
+    spans.push(Span::raw(spaces(crate::ui::blocks::icon_gap(app.settings.spacing.icon_gap) / 2)));
     // The subject keeps at least ~20 cells and 2 blank ones after it; the badges get the
     // rest before they collapse into +N, then go.
     let info = if hot { 3 } else { 0 };
@@ -282,7 +282,7 @@ fn commit_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, ci: usize, hot: 
 
 fn file_row(app: &App, f: &mut Frame, r: Rect, bg: Color, indent: usize, fc: &FileChange) {
     let (glyph, gfg) = crate::theme::file_icons::file_icon(base(&fc.path), &app.settings.file_icons);
-    let g = crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2;
+    let g = crate::ui::blocks::icon_gap(app.settings.spacing.icon_gap) / 2;
     let dir = fc.path.rsplit_once('/').map_or(String::new(), |(d, _)| format!(" {d}"));
     let letter = vec![Span::styled(format!(" {} ", fc.status), Style::new().fg(git_color(fc.status)))];
     let room = room_before(&letter, (r.width as usize).saturating_sub(indent + 1 + g as usize));
@@ -320,7 +320,7 @@ pub fn split_refs(app: &App, r: Rect) -> (Rect, Rect) {
 /// (a third of the sidebar by default).
 fn split_bottom(app: &App, r: Rect, open: bool, height: Option<u16>) -> (Rect, Rect) {
     // A card's frame takes 2 rows: the pane keeps its rows inside it.
-    let frame = if app.settings.blocks == crate::blocks::BlockStyle::Cards { 2 } else { 0 };
+    let frame = if app.settings.blocks == crate::ui::blocks::BlockStyle::Cards { 2 } else { 0 };
     let min = if open { 4 } else { 1 };
     if r.height < frame + min + 8 {
         return (r, Rect::default());
@@ -359,7 +359,7 @@ pub fn draw_refs(app: &mut App, f: &mut Frame, r: Rect) {
     let (sel, off) = (l.sel, l.off);
     let scroll = n > h;
     let hover = app.hover.filter(|p| list.contains(*p)).map(|p| off + (p.y - list.y) as usize);
-    let g = crate::blocks::icon_gap(s.icon_gap);
+    let g = crate::ui::blocks::icon_gap(s.icon_gap);
     for (k, rw) in rows.iter().enumerate().skip(off).take(h) {
         let rr = Rect::new(list.x, list.y + (k - off) as u16, list.width.saturating_sub(u16::from(scroll)), 1);
         let bg = list_bg(k == sel, false, hover == Some(k));
@@ -404,7 +404,7 @@ pub fn draw_timeline(app: &mut App, f: &mut Frame, r: Rect) {
         let sash = Rect::new(r.x, r.y - 1, r.width, 1);
         app.gitui.hits.areas.push((sash, Hit::TimelineSash));
         if app.gitui.timeline_drag.is_some() || app.hover.is_some_and(|p| sash.contains(p)) {
-            crate::blocks::hot(sash);
+            crate::ui::blocks::hot(sash);
         }
     }
     pane_header(app, f, Rect::new(r.x, r.y, r.width, 1), "TIMELINE", open, Hit::TimelineHead, &name, false);
@@ -415,7 +415,7 @@ pub fn draw_timeline(app: &mut App, f: &mut Frame, r: Rect) {
     }
     let s = app.settings.spacing;
     let pad = s.sidebar_padding.saturating_sub(1) / 2;
-    let gap = spaces(crate::blocks::icon_gap(s.icon_gap) / 2);
+    let gap = spaces(crate::ui::blocks::icon_gap(s.icon_gap) / 2);
     let dot = match crate::theme::icon_set() {
         crate::theme::IconSet::Nerd => "\u{eafc}",
         crate::theme::IconSet::Unicode => "•",

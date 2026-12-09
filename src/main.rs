@@ -5,12 +5,9 @@
 //!   termcode --tab [PATH[:LINE[:COL]]]   launcher: a Code tab (also the plugin action)
 //!   termcode panel                       the TUI, the plugin's `[[panes]]` entrypoint
 
-mod blocks;
-mod decor;
 mod diff;
 mod editor;
 mod git;
-mod minimap;
 mod github;
 mod nav;
 mod lint;

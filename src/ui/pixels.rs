@@ -146,7 +146,7 @@ fn text_face() -> Option<&'static Face> {
         let (family, size, adj) = cfg.map_or((None, None, None), |(t, c)| (font::font(&c, t), Some(font::size(&c, t).unwrap_or(t.default_size())), font::cell_height(&c, t)));
         let set = family.and_then(|fam| font::parse_mono(&font::fc_mono(), &font::root()).into_iter().find(|m| m.family.eq_ignore_ascii_case(&fam)));
         let own = set.and_then(|m| Some((font::read(&m.file, font::FONT_CAP).ok()?, m.index)));
-        let (bytes, index) = own.or_else(|| Some((crate::minimap::font_bytes()?, 0)))?;
+        let (bytes, index) = own.or_else(|| Some((crate::ui::minimap::font_bytes()?, 0)))?;
         let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings { collection_index: index, ..Default::default() }).ok()?;
         Some((font, size, adj.unwrap_or((1.0, 0.0))))
     })

@@ -9,8 +9,8 @@ pub(super) fn outline_panel(app: &mut App, f: &mut Frame, r: Rect) {
     let focused = app.focus == Focus::Outline;
     let hot = matches!(app.drag, Drag::OutlineSash) || app.hover.is_some_and(|p| super::grab(app, app.ui.outline_sash, false).contains(p));
     let block = Block::bordered()
-        .border_set(crate::blocks::border_set())
-        .border_style(Style::new().fg(crate::blocks::border(focused)).bg(P.editor_bg))
+        .border_set(crate::ui::blocks::border_set())
+        .border_style(Style::new().fg(crate::ui::blocks::border(focused)).bg(P.editor_bg))
         .title(Span::styled(" Outline ", Style::new().fg(P.sidebar_title).bold()))
         .style(Style::new().bg(P.sidebar_bg).fg(P.sidebar_fg));
     let inner = block.inner(r);
@@ -129,8 +129,8 @@ pub(super) fn terminal_panel(app: &mut App, f: &mut Frame, r: Rect) {
     // With the STM32 Programmer's log, two tabs on the border instead of the title.
     let tabs = app.prog.has_log();
     let mut block = Block::bordered()
-        .border_set(crate::blocks::border_set())
-        .border_style(Style::new().fg(crate::blocks::border(focused)).bg(P.editor_bg))
+        .border_set(crate::ui::blocks::border_set())
+        .border_style(Style::new().fg(crate::ui::blocks::border(focused)).bg(P.editor_bg))
         .style(Style::new().bg(P.editor_bg).fg(P.editor_fg));
     if !tabs {
         block = block.title(Span::styled(" Terminal ", Style::new().fg(P.editor_fg).bold()));
@@ -140,7 +140,7 @@ pub(super) fn terminal_panel(app: &mut App, f: &mut Frame, r: Rect) {
     if hot {
         let buf = f.buffer_mut();
         for x in r.x..r.right() {
-            if buf[(x, r.y)].fg == crate::blocks::border(focused) {
+            if buf[(x, r.y)].fg == crate::ui::blocks::border(focused) {
                 buf[(x, r.y)].set_fg(P.sash_hover);
             }
         }

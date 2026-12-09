@@ -117,7 +117,7 @@ fn item_rows(it: &Item, w: usize, picked: bool) -> Vec<Row> {
 
 fn draw(app: &mut App, f: &mut Frame, r: Rect) {
     let focused = app.focus == Focus::Side && !app.activity_lit;
-    let card = crate::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, focused);
+    let card = crate::ui::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, focused);
     let r = crate::ui::inset(card, (app.settings.spacing.sidebar_padding.saturating_sub(1) / 2).max(1));
     // The search box, as Search's: it filters the list; a URL or a folder installs.
     let inp = Rect::new(r.x, r.y, r.width, 1.min(r.height));

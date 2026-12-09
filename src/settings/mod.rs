@@ -2,9 +2,9 @@
 //! ~/.config/termcode (`data_dir`). A missing file means the defaults; a bad one is
 //! an error the panel shows while it keeps the last good settings.
 
-use crate::decor::{js_regex, Rainbow};
 use crate::theme::file_icons::FileIcons;
 use crate::theme::{self, jsonc_to_json, Rgba};
+use crate::ui::decor::{js_regex, Rainbow};
 use serde_json::{Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -165,14 +165,14 @@ pub struct Settings {
     /// `editor.rulers`: display columns, each with an optional own colour.
     pub rulers: Vec<(usize, Option<Rgba>)>,
     pub follow_vscode: bool,
-    pub minimap: crate::minimap::Cfg,
+    pub minimap: crate::ui::minimap::Cfg,
     /// `editor.gotoLocation.multipleDefinitions`.
     pub goto_multiple: crate::nav::goto::GotoMode,
     pub theme: ThemeData,
     /// `git.blame.statusBarItem.enabled`: the cursor line's blame in the status bar.
     pub blame_status: bool,
     /// `termcode.blocks.style`: cards, lines or none between the blocks.
-    pub blocks: crate::blocks::BlockStyle,
+    pub blocks: crate::ui::blocks::BlockStyle,
     /// `git.blame.editorDecoration.enabled`: the same as ghost text after the cursor line.
     pub blame_decoration: bool,
     /// `git.confirmSync`: ask before Sync pulls and pushes.
@@ -249,11 +249,11 @@ impl Default for Settings {
             final_newline: true,
             rulers: vec![(90, None)],
             follow_vscode: false,
-            minimap: crate::minimap::Cfg::default(),
+            minimap: crate::ui::minimap::Cfg::default(),
             goto_multiple: Default::default(),
             theme: ThemeData { json: theme::embedded_theme().clone(), extra_rules: Vec::new() },
             blame_status: true,
-            blocks: crate::blocks::BlockStyle::Cards,
+            blocks: crate::ui::blocks::BlockStyle::Cards,
             blame_decoration: false,
             confirm_sync: true,
             restore_view_state: true,
@@ -484,11 +484,11 @@ pub fn from_maps(user: &Map<String, Value>, vscode: Option<&Map<String, Value>>,
         tab_size: g("editor.tabSize").and_then(Value::as_u64).filter(|n| (1..=16).contains(n)).map_or(d.tab_size, |n| n as usize),
         rulers: g("editor.rulers").and_then(Value::as_array).map_or(d.rulers, |a| rulers(a)),
         follow_vscode: vscode.is_some(),
-        minimap: crate::minimap::Cfg::parse(user),
+        minimap: crate::ui::minimap::Cfg::parse(user),
         goto_multiple: crate::nav::goto::goto_mode(g("editor.gotoLocation.multipleDefinitions")),
         theme: ThemeData { json, extra_rules },
         blame_status: g("git.blame.statusBarItem.enabled").and_then(Value::as_bool).unwrap_or(d.blame_status),
-        blocks: crate::blocks::parse(g("termcode.blocks.style"), compact),
+        blocks: crate::ui::blocks::parse(g("termcode.blocks.style"), compact),
         blame_decoration: g("git.blame.editorDecoration.enabled").and_then(Value::as_bool).unwrap_or(d.blame_decoration),
         confirm_sync: g("git.confirmSync").and_then(Value::as_bool).unwrap_or(d.confirm_sync),
         restore_view_state: g("workbench.editor.restoreViewState").and_then(Value::as_bool).unwrap_or(d.restore_view_state),

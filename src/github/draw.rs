@@ -76,7 +76,7 @@ pub(super) fn qr(f: &mut Frame, at: Rect, text: &str) -> Option<u16> {
 pub fn draw(app: &mut App, f: &mut Frame, r: Rect) {
     app.gh.hits.area = r;
     let focused = app.focus == Focus::Side && !app.activity_lit;
-    let card = crate::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, focused);
+    let card = crate::ui::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, focused);
     let pad = (app.settings.spacing.sidebar_padding.saturating_sub(1) / 2).max(1);
     let area = inset(card, pad);
     if area.width < 8 || area.height < 3 {
@@ -752,7 +752,7 @@ pub(super) fn list(app: &mut App, f: &mut Frame, r: Rect, pane: usize, focused: 
     }
     if all.len() > h {
         let track = Rect::new(r.right().saturating_sub(1), r.y, 1, r.height);
-        crate::ui::scrollbar(app, f, track, crate::panel::ScrollTarget::Gh(pane), crate::decor::ScrollGeo::new(all.len(), h, off));
+        crate::ui::scrollbar(app, f, track, crate::panel::ScrollTarget::Gh(pane), crate::ui::decor::ScrollGeo::new(all.len(), h, off));
     }
 }
 

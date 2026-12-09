@@ -2,8 +2,8 @@
 //! (Explorer with Timeline / Search / Source Control with Graph), editor groups with preview
 //! tabs, find widget, prompts. Drawing lives in ui.rs.
 
-use crate::decor::{self, Hunk, Mark, TrackHit};
-use crate::minimap::Mini;
+use crate::ui::decor::{self, Hunk, Mark, TrackHit};
+use crate::ui::minimap::Mini;
 use crate::diff;
 use crate::editor::{self, Buffer, Pos, View};
 use crate::git::{self, ScmFile, Section};

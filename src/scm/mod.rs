@@ -10,7 +10,7 @@
 
 use crate::ui::kit::Look;
 use commit::CommitDlg;
-use crate::decor::ScrollGeo;
+use crate::ui::decor::ScrollGeo;
 use crate::diff;
 use crate::git::{self, ScmFile, Section};
 use crate::git::ops::{Commit, FileChange, FileCommit, Hover, Page, RefLabel, PAGE};
@@ -1010,7 +1010,7 @@ pub fn change_at_mark(rows: &[diff::Row], scroll: usize, track: u16, y: u16, nea
     if n == 0 || th == 0 {
         return None;
     }
-    let row_of = |i: usize| crate::decor::mark_row(track, ScrollGeo::past_end(n, th, scroll), i).min(track - 1);
+    let row_of = |i: usize| crate::ui::decor::mark_row(track, ScrollGeo::past_end(n, th, scroll), i).min(track - 1);
     let mut best: Option<(u16, usize)> = None;
     let mut i = 0;
     while i < n {
@@ -1256,8 +1256,8 @@ pub fn drop_drags(app: &mut App) {
 
 /// Rows between the CHANGES list and the GRAPH header: the cards' shared border (cards),
 /// the shared line (lines), none (none).
-fn between(st: crate::blocks::BlockStyle) -> u16 {
-    u16::from(st != crate::blocks::BlockStyle::None)
+fn between(st: crate::ui::blocks::BlockStyle) -> u16 {
+    u16::from(st != crate::ui::blocks::BlockStyle::None)
 }
 
 /// Dragging a sidebar splitter resizes its panes. True while that drag is on.

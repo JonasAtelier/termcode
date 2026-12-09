@@ -228,7 +228,7 @@ pub fn draw(app: &mut App, f: &mut Frame, g: usize, key: &str, path: &Path, kind
             }
             // The scrollbar, in points.
             let track = Rect::new(area.right(), area.y, 1, area.height);
-            let geo = crate::decor::ScrollGeo { total: total.ceil() as usize, view: view_h as usize, off: scroll as usize, max_off: max_scroll as usize };
+            let geo = crate::ui::decor::ScrollGeo { total: total.ceil() as usize, view: view_h as usize, off: scroll as usize, max_off: max_scroll as usize };
             crate::ui::scrollbar(app, f, track, ScrollTarget::Media(g), geo);
         }
         (Kind::Stl, ..) if model.is_some() => {

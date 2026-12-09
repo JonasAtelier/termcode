@@ -966,7 +966,7 @@ pub fn title(app: &App, n: u16) -> String {
 pub fn draw_side(app: &mut App, f: &mut Frame, r: Rect, n: u16) {
     let Some(i) = app.exts.by_num(n) else { return };
     let focused = app.focus == Focus::Side && !app.activity_lit;
-    let card = crate::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, focused);
+    let card = crate::ui::blocks::card(app.settings.blocks, f, r, P.sidebar_bg, focused);
     let r = crate::ui::inset(card, (app.settings.spacing.sidebar_padding.saturating_sub(1) / 2).max(1));
     let (hover, drag) = (app.hover, app.exts.drag);
     let Exts { list, hits, panes, sashes, folds, hint, .. } = &mut app.exts;
@@ -1146,7 +1146,7 @@ fn draw_hint(app: &mut App, f: &mut Frame) {
     let y = at.y.min(area.bottom().saturating_sub(h));
     let r = Rect::new(x, y, w, h);
     f.render_widget(Clear, r);
-    let block = Block::bordered().border_set(crate::blocks::border_set()).border_style(Style::new().fg(P.widget_border).bg(P.widget_bg)).style(Style::new().bg(P.widget_bg).fg(P.widget_fg));
+    let block = Block::bordered().border_set(crate::ui::blocks::border_set()).border_style(Style::new().fg(P.widget_border).bg(P.widget_bg)).style(Style::new().bg(P.widget_bg).fg(P.widget_fg));
     let inner = block.inner(r);
     f.render_widget(block, r);
     f.render_widget(Paragraph::new(lines.iter().map(|l| Line::raw(*l)).collect::<Vec<_>>()), inner);
@@ -1212,9 +1212,9 @@ pub fn draw_panel(app: &mut App, f: &mut Frame, r: Rect, slot: Slot) -> bool {
         Slot::Bottom => matches!(app.drag, crate::panel::Drag::TermSash) || hover.is_some_and(|q| term_edge.contains(q)),
         _ => matches!(app.drag, crate::panel::Drag::OutlineSash) || hover.is_some_and(|q| right_edge.contains(q)),
     };
-    let edge = if hot && slot == Slot::Bottom { P.sash_hover } else { crate::blocks::border(false) };
+    let edge = if hot && slot == Slot::Bottom { P.sash_hover } else { crate::ui::blocks::border(false) };
     let block = Block::bordered()
-        .border_set(crate::blocks::border_set())
+        .border_set(crate::ui::blocks::border_set())
         .border_style(Style::new().fg(edge).bg(P.editor_bg))
         .style(Style::new().bg(P.editor_bg).fg(P.editor_fg))
         .title(Span::styled(format!(" {} ", if p.title.is_empty() { e.m.name.as_str() } else { p.title.as_str() }), Style::new().fg(P.editor_fg).bold()));
