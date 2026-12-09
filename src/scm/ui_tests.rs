@@ -406,7 +406,7 @@ fn a_branch_colours_its_line_from_its_commit_down() {
     app.show_side(Side::SCM, false);
     settle(&mut app);
     screen(&mut app, &mut tm);
-    let pal = pal(&app);
+    let pal = colors(&app);
     let dot = |tm: &Terminal<TestBackend>, subject: &str| {
         let (x, y) = at(tm, subject);
         let b = tm.backend().buffer();

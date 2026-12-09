@@ -261,7 +261,7 @@ pub struct Buffer {
     batch: bool,
     last_edit: Option<Instant>,
     /// Boxed: a far jump's state makes it big, and every `Doc::Text` carries one.
-    hl: Option<Box<Hl>>,
+    hl: Option<Box<HighlightCache>>,
     width_cache: Option<(u64, usize, usize)>,
     /// Boxed: every `Doc::Text` carries one.
     derived: Box<Derived>,

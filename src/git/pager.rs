@@ -736,9 +736,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let command = args.iter().position(|a| a == "--command").and_then(|i| args.get(i + 1)).cloned();
     // The user's own pager.<command> wins: false pages not at all, a program (delta…) is theirs.
     match command.as_deref().and_then(|c| own_git(&["config", "--get", &format!("pager.{c}")], &|k| std::env::var(k).ok(), None)).as_deref().map(choice) {
-        Some(Own::AsIs) => return std::io::copy(&mut std::io::stdin(), &mut std::io::stdout()).map(|_| ()).map_err(|e| e.to_string()),
-        Some(Own::Run(p)) => return std::process::Command::new("sh").args(["-c", &p]).status().map(|_| ()).map_err(|e| e.to_string()),
-        Some(Own::Window) | None => {}
+        Some(PagerChoice::AsIs) => return std::io::copy(&mut std::io::stdin(), &mut std::io::stdout()).map(|_| ()).map_err(|e| e.to_string()),
+        Some(PagerChoice::Run(p)) => return std::process::Command::new("sh").args(["-c", &p]).status().map(|_| ()).map_err(|e| e.to_string()),
+        Some(PagerChoice::Window) | None => {}
     }
     let sock = std::env::var_os(crate::api::ENV).filter(|s| !s.is_empty()).map(std::path::PathBuf::from);
     let feed = |sock: &std::path::Path, p: Value| -> Result<Value, String> {
@@ -846,7 +846,7 @@ pub(crate) fn where_git_runs() -> (String, String) {
 
 /// What the user's own pager.<command> asks for.
 #[derive(Debug, PartialEq)]
-enum Own {
+enum PagerChoice {
     Window,
     AsIs,
     Run(String),
@@ -854,13 +854,13 @@ enum Own {
 
 /// git's reading of a pager.<command> value: a boolean (true: the usual pager, here the
 /// window), else the program to page with.
-fn choice(v: &str) -> Own {
+fn choice(v: &str) -> PagerChoice {
     match v.trim().to_ascii_lowercase().as_str() {
-        "false" | "no" | "off" | "0" => Own::AsIs,
-        "" | "true" | "yes" | "on" | "1" => Own::Window,
+        "false" | "no" | "off" | "0" => PagerChoice::AsIs,
+        "" | "true" | "yes" | "on" | "1" => PagerChoice::Window,
         // termcode's own (never run it again from here: it would call itself).
-        _ if v.contains(" pager --command ") => Own::Window,
-        _ => Own::Run(v.trim().to_string()),
+        _ if v.contains(" pager --command ") => PagerChoice::Window,
+        _ => PagerChoice::Run(v.trim().to_string()),
     }
 }
 

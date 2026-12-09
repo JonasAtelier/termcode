@@ -55,7 +55,7 @@ pub fn set_frame_budget(b: Option<Duration>) {
     BUDGET.with(|c| c.set(b));
 }
 
-pub(super) struct Hl {
+pub(super) struct HighlightCache {
     syntax: &'static SyntaxReference,
     /// `states[c]` is the parser state at the start of line `c * HL_CHECKPOINT` (valid prefix).
     pub(super) states: Vec<(ParseState, HighlightState, semantic::Ctx)>,
@@ -120,7 +120,7 @@ impl Buffer {
             HighlightState::new(&Highlighter::new(&look.theme), ScopeStack::new()),
             semantic::Ctx::default(),
         );
-        self.hl = Some(Box::new(Hl { syntax: syn, states: vec![start], front: None, segs: Vec::new(), gen: look.gen, want: 0, spec: Vec::new(), stale_view: false }));
+        self.hl = Some(Box::new(HighlightCache { syntax: syn, states: vec![start], front: None, segs: Vec::new(), gen: look.gen, want: 0, spec: Vec::new(), stale_view: false }));
     }
 
     pub(super) fn invalidate(&mut self, line: usize) {

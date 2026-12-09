@@ -309,7 +309,7 @@ pub struct Exts {
     pub(super) hits: Vec<Hit>,
     pub(super) panes: Vec<(Rect, usize, Slot, usize)>,
     /// Text selected in an extension's tab; the card of the row or cell under the pointer.
-    sel: Option<Sel>,
+    sel: Option<Selection>,
     hint: Option<(Rect, String)>,
     /// The Extensions view's rows (built each frame), its scroll; the sections folded; the
     /// extension whose page shows, and that page.
@@ -336,7 +336,7 @@ pub(super) struct Hit {
 /// A selection in tab `tab` (its index) of extension `ext`: (row of its rows, column)
 /// where the drag started, where it is.
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Sel {
+struct Selection {
     ext: usize,
     tab: usize,
     a: (usize, u16),
@@ -967,7 +967,7 @@ fn mouse(app: &mut App, m: ratatui::crossterm::event::MouseEvent) -> Option<bool
                 return None;
             }
             let a = at(app, r, i, k, p);
-            app.exts.sel = Some(Sel { ext: i, tab: k, a, b: a, dragging: true });
+            app.exts.sel = Some(Selection { ext: i, tab: k, a, b: a, dragging: true });
             if let Some(g) = app.ui.groups.iter().position(|gh| gh.text.contains(p)) {
                 app.ag = g;
             }
@@ -978,12 +978,12 @@ fn mouse(app: &mut App, m: ratatui::crossterm::event::MouseEvent) -> Option<bool
             let s = app.exts.sel.filter(|s| s.dragging)?;
             let &(r, ..) = app.exts.panes.iter().find(|(_, i, slot, k)| *slot == Slot::Main && *i == s.ext && *k == s.tab)?;
             let b = at(app, r, s.ext, s.tab, p);
-            app.exts.sel = Some(Sel { b, ..s });
+            app.exts.sel = Some(Selection { b, ..s });
             Some(true)
         }
         MouseEventKind::Up(MouseButton::Left) => {
             let s = app.exts.sel.filter(|s| s.dragging)?;
-            app.exts.sel = (s.a != s.b).then_some(Sel { dragging: false, ..s });
+            app.exts.sel = (s.a != s.b).then_some(Selection { dragging: false, ..s });
             Some(true)
         }
         _ => None,
@@ -1417,7 +1417,7 @@ while read line; do echo "$line" >> "$TERMCODE_EXTENSION_DIR/got"; done
         e.main.push(Pane { id: "t".into(), rows: rows(&json!(["hello world", ["ab", {"text": "cd", "hint": "a card\nof two lines"}]])).unwrap(), ..Pane::default() });
         app.exts.list.push(e);
         // From "world" on the first row to "ab" on the second, as shown.
-        app.exts.sel = Some(Sel { ext: 0, tab: 0, a: (0, 6), b: (1, 1), dragging: false });
+        app.exts.sel = Some(Selection { ext: 0, tab: 0, a: (0, 6), b: (1, 1), dragging: false });
         assert_eq!(selected(&app).as_deref(), Some("world\nab"));
         // The pointer on "cd": its card.
         let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(30, 4)).unwrap();

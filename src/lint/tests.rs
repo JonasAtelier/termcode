@@ -23,7 +23,7 @@ fn cargo_checks_messages_land_on_their_files_lines() {
     assert_eq!(found.len(), 1);
     let (path, d) = &found[0];
     assert_eq!(path, &dir.join("app/src/main.rs"));
-    assert_eq!((d.line, &d.text[d.start..d.end], d.sev), (1, "\"x\"", Sev::Error));
+    assert_eq!((d.line, &d.text[d.start..d.end], d.sev), (1, "\"x\"", Severity::Error));
     assert_eq!(d.msg, "mismatched types: expected `u8`, found `&str`");
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -35,7 +35,7 @@ fn rust_syntax_errors_show_while_typing_where_rustc_would_put_them() {
     let found = rust_syntax(text, &lines);
     assert_eq!(found.diags.len(), 1, "{found:?}");
     let d = &found.diags[0];
-    assert_eq!((d.line, &lines[d.line][d.start..d.end], d.sev), (1, ";", Sev::Error), "{d:?}");
+    assert_eq!((d.line, &lines[d.line][d.start..d.end], d.sev), (1, ";", Severity::Error), "{d:?}");
     assert!(!d.msg.is_empty());
     assert!(rust_syntax("fn ok() -> u8 { 1 }\n", &["fn ok() -> u8 { 1 }"]).diags.is_empty());
 }
@@ -50,10 +50,10 @@ fn shellcheck_columns_are_characters_and_a_tab_counts_once() {
             {"line":3,"endLine":4,"column":12,"endColumn":2,"level":"error","code":1,"message":"x"}]}"#;
     let d = parse_shellcheck(json, &lines);
     assert_eq!(d.len(), 4);
-    assert_eq!((&lines[1][d[0].start..d[0].end], d[0].sev), ("$foo", Sev::Warning));
+    assert_eq!((&lines[1][d[0].start..d[0].end], d[0].sev), ("$foo", Severity::Warning));
     assert_eq!(d[0].msg, "foo is referenced but not assigned. shellcheck(SC2154)");
-    assert_eq!((&lines[2][d[2].start..d[2].end], d[2].sev), ("`pwd`", Sev::Info));
-    assert_eq!((&lines[2][d[3].start..d[3].end], d[3].sev), ("é", Sev::Error), "to the line's end, by characters");
+    assert_eq!((&lines[2][d[2].start..d[2].end], d[2].sev), ("`pwd`", Severity::Info));
+    assert_eq!((&lines[2][d[3].start..d[3].end], d[3].sev), ("é", Severity::Error), "to the line's end, by characters");
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn compiler_output_becomes_problems_and_a_missing_header_a_hint() {
     assert_eq!(f.diags.len(), 2);
     assert_eq!(&lines[1][f.diags[0].start..f.diags[0].end], "y");
     assert_eq!(f.diags[0].msg, "'y' undeclared (first use in this function) gcc\nnote: each undeclared identifier is reported only once");
-    assert_eq!((&lines[3][f.diags[1].start..f.diags[1].end], f.diags[1].sev), ("}", Sev::Error));
+    assert_eq!((&lines[3][f.diags[1].start..f.diags[1].end], f.diags[1].sev), ("}", Severity::Error));
     assert_eq!(f.hint, None);
     let clang = "<stdin>:1:10: fatal error: 'linux/module.h' file not found\n    1 | #include <linux/module.h>\n1 error generated.\n";
     let f = parse_compiler(clang, &["#include <linux/module.h>"], false, "clang");
@@ -131,15 +131,15 @@ fn problems_are_underlined_counted_and_explained_on_hover() {
     app.lints.on = true;
     let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 24)).unwrap();
     for (file, word, sev, count, msg) in [
-        ("s.sh", "$foo", Sev::Warning, (0, 1), "foo is referenced but not assigned."),
-        ("c.c", "y;", Sev::Error, (1, 0), "use of undeclared identifier"),
+        ("s.sh", "$foo", Severity::Warning, (0, 1), "foo is referenced but not assigned."),
+        ("c.c", "y;", Severity::Error, (1, 0), "use of undeclared identifier"),
     ] {
         app.open_file(0, file, false);
         screen(&mut app, &mut t);
         let key = settle(&mut app);
         let shown = app.lints.shown(&key);
         let n = |s| shown.iter().filter(|p| p.3 == s).count();
-        assert_eq!((n(Sev::Error), n(Sev::Warning)), count, "{file}");
+        assert_eq!((n(Severity::Error), n(Severity::Warning)), count, "{file}");
         let rows = screen(&mut app, &mut t);
         let y = rows.iter().position(|r| r.contains(word)).unwrap() as u16;
         let x = rows[y as usize].split(word).next().unwrap().chars().count() as u16;
@@ -270,7 +270,7 @@ fn a_compile_database_never_runs_its_own_programs_or_writes_files() {
 #[test]
 fn a_problem_follows_its_line_and_hides_once_that_line_changes() {
     let lines = ["a", "bad line", "c"];
-    let d = diag(&lines, 1, 0, 3, Sev::Error, "x".into()).unwrap();
+    let d = diag(&lines, 1, 0, 3, Severity::Error, "x".into()).unwrap();
     let now = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     assert_eq!(place(&d, &now(&lines)), Some(1));
     assert_eq!(place(&d, &now(&["new", "a", "bad line", "c"])), Some(2), "a line added above");
@@ -299,7 +299,7 @@ fn a_check_past_its_time_frees_the_slot_shows_its_late_answer_and_is_not_run_aga
     assert!(app.msg.contains("Still checking"), "{}", app.msg);
     tick(&mut app);
     assert!(app.lints.job.is_none(), "the same text is not checked again meanwhile");
-    let d = Diag { line: 1, start: 5, end: 7, sev: Sev::Warning, msg: "late".into(), text: "echo $1".into() };
+    let d = Diag { line: 1, start: 5, end: 7, sev: Severity::Warning, msg: "late".into(), text: "echo $1".into() };
     tx.send(Found { diags: vec![d], hint: None }).unwrap();
     assert!(tick(&mut app), "a redraw");
     assert_eq!(app.lints.shown(&key).len(), 1, "its late answer shown");

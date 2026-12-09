@@ -200,9 +200,9 @@ fn call_as(app: &mut App, method: &str, p: &Value, headless: bool) -> Result<Out
                 let line = m["line"].as_u64().ok_or("a mark needs its \"line\" (from 1)")? as usize;
                 let Some(text) = b.lines.get(line.saturating_sub(1)) else { continue };
                 let sev = match m["severity"].as_str().unwrap_or("info") {
-                    "error" => crate::lint::Sev::Error,
-                    "warning" => crate::lint::Sev::Warning,
-                    _ => crate::lint::Sev::Info,
+                    "error" => crate::lint::Severity::Error,
+                    "warning" => crate::lint::Severity::Warning,
+                    _ => crate::lint::Severity::Info,
                 };
                 let note = m["note"].as_str().unwrap_or_default().chars().take(300).collect();
                 // The whole line's text, its indentation left out.

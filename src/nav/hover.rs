@@ -32,7 +32,7 @@ pub struct Card {
     scroll: usize,
     max_scroll: usize,
     /// A problem card: these messages instead of a signature and documentation.
-    problems: Vec<(crate::lint::Sev, String)>,
+    problems: Vec<(crate::lint::Severity, String)>,
 }
 
 #[derive(Default)]

@@ -35,7 +35,7 @@ const GIVE_UP: Duration = Duration::from_secs(30);
 const DRIFT: usize = 200;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Sev {
+pub enum Severity {
     Info,
     Warning,
     Error,
@@ -47,7 +47,7 @@ pub struct Diag {
     /// Byte range in the line; empty at a line's end.
     pub start: usize,
     pub end: usize,
-    pub sev: Sev,
+    pub sev: Severity,
     pub msg: String,
     /// The line as checked, to find it again after edits elsewhere.
     text: String,
@@ -130,7 +130,7 @@ impl Default for Lints {
 
 impl Diag {
     /// A mark of an API client's: bytes `start..end` of `line`, its severity and note.
-    pub fn mark(line: usize, start: usize, end: usize, sev: Sev, msg: String) -> Diag {
+    pub fn mark(line: usize, start: usize, end: usize, sev: Severity, msg: String) -> Diag {
         Diag { line, start, end, sev, msg, text: String::new() }
     }
 }
@@ -145,12 +145,12 @@ impl Lints {
     }
 
     /// The problems shown in `key`'s editor: (line, start, end, severity).
-    pub fn shown(&self, key: &str) -> Vec<(usize, usize, usize, Sev)> {
+    pub fn shown(&self, key: &str) -> Vec<(usize, usize, usize, Severity)> {
         self.all(key).into_iter().map(|(l, s, e, sev, _)| (l, s, e, sev)).collect()
     }
 
     /// Every problem shown in `key`'s editor: (line, start, end, severity, message).
-    pub fn all(&self, key: &str) -> Vec<(usize, usize, usize, Sev, &str)> {
+    pub fn all(&self, key: &str) -> Vec<(usize, usize, usize, Severity, &str)> {
         let checked = self.files.get(key).into_iter().chain(self.saved.get(key)).flat_map(|c| c.diags.iter().zip(&c.placed)).filter_map(|(d, l)| Some(((*l)?, d.start, d.end, d.sev, d.msg.as_str())));
         let marks = self.marks.get(key).into_iter().flatten().map(|d| (d.line, d.start, d.end, d.sev, d.msg.as_str()));
         checked.chain(marks).collect()
@@ -158,7 +158,7 @@ impl Lints {
 
     /// The problems covering byte `col` of `line`: where the worst starts, and every
     /// message, worst first.
-    pub fn at(&self, key: &str, line: usize, col: usize) -> Option<(usize, Vec<(Sev, String)>)> {
+    pub fn at(&self, key: &str, line: usize, col: usize) -> Option<(usize, Vec<(Severity, String)>)> {
         let covers = |d: &Diag| d.start <= col && col < d.end.max(d.start + 1);
         let mut hits: Vec<&Diag> = self.files.get(key).into_iter().chain(self.saved.get(key)).flat_map(|c| c.diags.iter().zip(&c.placed))
             .filter(|(d, l)| **l == Some(line) && covers(d))
@@ -330,7 +330,7 @@ fn rust_syntax(text: &str, lines: &[&str]) -> Found {
             let l = lines.get(line).copied().unwrap_or("");
             let start = byte(l, a.column);
             let end = if z.line == a.line { byte(l, z.column) } else { l.len() };
-            Diag { line, start, end: end.max(start + 1), sev: Sev::Error, msg: e.to_string(), text: l.to_string() }
+            Diag { line, start, end: end.max(start + 1), sev: Severity::Error, msg: e.to_string(), text: l.to_string() }
         })
         .collect();
     Found { diags, hint: None }
@@ -364,7 +364,7 @@ fn exec(prog: &str, args: &[String], dir: &Path, input: &str) -> Result<(String,
     Ok((String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned()))
 }
 
-fn diag(lines: &[&str], line: usize, start: usize, end: usize, sev: Sev, msg: String) -> Option<Diag> {
+fn diag(lines: &[&str], line: usize, start: usize, end: usize, sev: Severity, msg: String) -> Option<Diag> {
     let text = *lines.get(line)?;
     let fix = |b: usize| {
         let mut b = b.min(text.len());
@@ -391,9 +391,9 @@ fn parse_shellcheck(json: &str, lines: &[&str]) -> Vec<Diag> {
         let start = char_byte(text, num(c, "column"));
         let end = if num(c, "endLine") - 1 == line { char_byte(text, num(c, "endColumn")) } else { text.len() };
         let sev = match c["level"].as_str() {
-            Some("error") => Sev::Error,
-            Some("warning") => Sev::Warning,
-            _ => Sev::Info,
+            Some("error") => Severity::Error,
+            Some("warning") => Severity::Warning,
+            _ => Severity::Info,
         };
         let msg = format!("{} shellcheck(SC{})", c["message"].as_str().unwrap_or(""), num(c, "code"));
         diag(lines, line, start, end, sev, msg)

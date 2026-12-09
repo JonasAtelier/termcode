@@ -264,10 +264,10 @@ fn a_terminals_shell_pages_the_git_commands_turned_on_here_after_any_configurati
 
 #[test]
 fn the_users_own_pager_setting_for_a_command_wins_over_termcodes() {
-    assert_eq!((choice("false"), choice("Off"), choice("0")), (Own::AsIs, Own::AsIs, Own::AsIs), "no paging");
-    assert_eq!((choice("true"), choice("1")), (Own::Window, Own::Window), "the usual pager: the window");
-    assert_eq!(choice("delta --side-by-side"), Own::Run("delta --side-by-side".into()), "their program");
-    assert_eq!(choice("'/t/termcode' pager --command log"), Own::Window, "termcode's own, never run again");
+    assert_eq!((choice("false"), choice("Off"), choice("0")), (PagerChoice::AsIs, PagerChoice::AsIs, PagerChoice::AsIs), "no paging");
+    assert_eq!((choice("true"), choice("1")), (PagerChoice::Window, PagerChoice::Window), "the usual pager: the window");
+    assert_eq!(choice("delta --side-by-side"), PagerChoice::Run("delta --side-by-side".into()), "their program");
+    assert_eq!(choice("'/t/termcode' pager --command log"), PagerChoice::Window, "termcode's own, never run again");
     // Read from git, with termcode's own entries (the last ones) left out.
     let dir = std::env::temp_dir().join(format!("termcode-ownpager-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

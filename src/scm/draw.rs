@@ -157,7 +157,7 @@ fn changes_list(app: &mut App, f: &mut Frame, list: Rect) {
 }
 
 fn graph_list(app: &mut App, f: &mut Frame, list: Rect) {
-    let pal = pal(app);
+    let pal = colors(app);
     // Where the terminal shows Kitty pictures the graph is drawn in pixels (git::graph::pixels).
     let px = crate::media::pixel_cell(app);
     let rows = graph_rows(&app.gitui.graph);
@@ -535,7 +535,7 @@ fn card_layout(app: &App, area: Rect) -> Option<(Rect, Vec<Line<'static>>, bool)
     if w < 20 || area.height < 6 {
         return None;
     }
-    let (lines, btns) = card_lines(c, &pal(app), (w - 4) as usize);
+    let (lines, btns) = card_lines(c, &colors(app), (w - 4) as usize);
     let rows = card_text(lines.clone()).line_count(w - 4) + usize::from(btns);
     let h = (rows.min(u16::MAX as usize) as u16).saturating_add(2).min(area.height.saturating_sub(2));
     let y = c.anchor.y.min(area.bottom().saturating_sub(h + 1)).max(area.y + 1);
@@ -550,7 +550,7 @@ pub fn card_rect(app: &App, area: Rect) -> Option<Rect> {
 
 fn draw_card(app: &mut App, f: &mut Frame, area: Rect) {
     let Some((r, lines, btns)) = card_layout(app, area) else { return };
-    let pal = pal(app);
+    let pal = colors(app);
     let Some(c) = app.gitui.card.as_mut() else { return };
     f.render_widget(Clear, r);
     let block = popup_block(P.widget_bg, P.widget_fg, (1, 0));

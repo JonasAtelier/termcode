@@ -110,9 +110,9 @@ pub(super) fn parse_compiler(err: &str, lines: &[&str], db: bool, cc: &str) -> F
         let (Some(Ok(line)), Some(Ok(col)), Some(body)) = (it.next().map(str::parse::<usize>), it.next().map(str::parse::<usize>), it.next()) else { continue };
         let body = body.trim_start();
         let (sev, msg) = if let Some(m) = body.strip_prefix("fatal error: ").or_else(|| body.strip_prefix("error: ")) {
-            (Some(Sev::Error), m)
+            (Some(Severity::Error), m)
         } else if let Some(m) = body.strip_prefix("warning: ") {
-            (Some(Sev::Warning), m)
+            (Some(Severity::Warning), m)
         } else if let Some(m) = body.strip_prefix("note: ") {
             (None, m)
         } else {

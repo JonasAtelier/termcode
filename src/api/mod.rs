@@ -192,7 +192,7 @@ fn snapshot(app: &App) -> Snapshot {
     let cursor = tab.filter(|t| t.key.starts_with("file:")).map(|t| (t.key.clone(), t.view.cursor.line + 1, t.view.cursor.col + 1));
     let diags = app.docs.keys().filter(|k| k.starts_with("file:")).map(|k| {
         let all = app.lints.all(k);
-        let errors = all.iter().filter(|d| d.3 == crate::lint::Sev::Error).count();
+        let errors = all.iter().filter(|d| d.3 == crate::lint::Severity::Error).count();
         (k.clone(), (errors, all.len() - errors))
     });
     Snapshot {

@@ -557,7 +557,7 @@ impl ScmColors {
     }
 }
 
-pub fn pal(app: &App) -> ScmColors {
+pub fn colors(app: &App) -> ScmColors {
     let empty = serde_json::Map::new();
     let t = app.settings.theme.json["colors"].as_object().unwrap_or(&empty);
     let get = |k: &str, d: &str, bg: Color| crate::theme::lookup(t, k).or_else(|| Rgba::parse(d)).map_or(P.sidebar_fg, |c| c.over(bg));

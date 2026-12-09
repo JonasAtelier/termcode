@@ -1365,7 +1365,7 @@ struct Deco<'a> {
     peek: Option<PeekDraw<'a>>,
     rulers: &'a [(usize, Color)],
     /// Problems (`lint`): line, byte range, severity; mildest first, so the worst draws last.
-    problems: &'a [(usize, usize, usize, crate::lint::Sev)],
+    problems: &'a [(usize, usize, usize, crate::lint::Severity)],
 }
 
 /// editor.rulers on one row: the cell at display column N (0-based), so the

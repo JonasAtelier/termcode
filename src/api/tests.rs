@@ -153,7 +153,7 @@ fn clients_notify_ask_the_user_and_mark_lines() {
     assert!(r.is_ok());
     let marks = app.lints.all("file:a.c");
     assert_eq!(marks.len(), 1);
-    assert_eq!((marks[0].0, marks[0].1, marks[0].3, marks[0].4), (1, 4, crate::lint::Sev::Warning, "always 0"), "the line's text, past its indent");
+    assert_eq!((marks[0].0, marks[0].1, marks[0].3, marks[0].4), (1, 4, crate::lint::Severity::Warning, "always 0"), "the line's text, past its indent");
     assert_eq!(app.lints.at("file:a.c", 1, 6).map(|h| h.1[0].1.clone()).as_deref(), Some("always 0"), "its note on hover");
     assert!(methods::call(&mut app, "ui.clear", &json!({})).is_ok());
     assert!(app.lints.all("file:a.c").is_empty());

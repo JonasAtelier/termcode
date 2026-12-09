@@ -194,7 +194,7 @@ pub struct Pal {
     pub badge_bg: Color,
     pub badge_fg: Color,
     pub error_fg: Color,
-    /// `editorInfo/Warning/Error.foreground`, by `lint::Sev`: problem underlines and marks.
+    /// `editorInfo/Warning/Error.foreground`, by `lint::Severity`: problem underlines and marks.
     pub problem: [Color; 3],
     pub git_added: Color,
     pub git_modified: Color,
@@ -633,7 +633,7 @@ pub struct Icons {
     /// Quick-diff gutter: added/modified bar, deleted marker.
     pub gutter_bar: &'static str,
     pub gutter_del: &'static str,
-    /// Info, warning, error (`lint::Sev`).
+    /// Info, warning, error (`lint::Severity`).
     pub problem: [&'static str; 3],
     pub guide: &'static str,
     pub ws_space: &'static str,

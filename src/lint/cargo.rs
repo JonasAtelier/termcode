@@ -195,8 +195,8 @@ pub(super) fn parse_cargo(root: &Path, out: &str) -> Vec<(PathBuf, Diag)> {
         }
         let m = &v["message"];
         let sev = match m["level"].as_str() {
-            Some("error") => Sev::Error,
-            Some("warning") => Sev::Warning,
+            Some("error") => Severity::Error,
+            Some("warning") => Severity::Warning,
             _ => continue,
         };
         let Some(span) = m["spans"].as_array().into_iter().flatten().find(|s| s["is_primary"] == true) else { continue };
