@@ -2,7 +2,7 @@
 //! the Extensions view (manager.rs): fetch (a folder, or a git clone), show what it is
 //! and may do, place it once the user agreed. Nothing here prints but the CLI.
 
-use super::process::{installed, root, Manifest, MANIFEST};
+use super::manifest::{installed, root, Manifest, MANIFEST};
 use crate::api::Tier;
 use serde_json::json;
 use std::path::{Path, PathBuf};

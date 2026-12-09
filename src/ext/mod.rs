@@ -13,6 +13,7 @@
 mod core;
 mod install;
 mod manager;
+mod manifest;
 mod process;
 
 pub use install::{cli, confirm};

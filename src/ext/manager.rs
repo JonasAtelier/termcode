@@ -4,7 +4,8 @@
 //! driver of the subsystem it manages.
 
 use super::install;
-use super::process::{draw_rows, root, Cell, Ext, Manifest, Row, Shared, Slot, MANAGER};
+use super::manifest::{root, Manifest};
+use super::process::{draw_rows, Cell, Ext, Row, Shared, Slot, MANAGER};
 use super::{Ops, DRIVERS, EXTENSIONS};
 use crate::panel::{App, Focus, Prompt, PromptAction, Side};
 use crate::theme::P;
@@ -610,7 +611,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("termcode-ext-manager-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("src")).unwrap();
-        std::fs::write(d.join("src").join(super::super::process::MANIFEST), r#"{"id": "mgr-demo", "name": "Demo", "version": "2", "run": ["./x.sh"], "permissions": ["edit"]}"#).unwrap();
+        std::fs::write(d.join("src").join(super::super::manifest::MANIFEST), r#"{"id": "mgr-demo", "name": "Demo", "version": "2", "run": ["./x.sh"], "permissions": ["edit"]}"#).unwrap();
         std::env::set_var("TERMCODE_EXTENSIONS", d.join("root"));
         let mut app = App::new(std::fs::canonicalize(&d).unwrap(), None);
         app.show_side(Side::View(EXTENSIONS), false);
