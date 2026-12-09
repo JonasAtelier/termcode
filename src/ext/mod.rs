@@ -54,6 +54,14 @@ pub fn num(id: &str) -> u16 {
     n as u16
 }
 
+/// The characters a text from an extension keeps (a row's, a title's, a command's).
+const MAX_TEXT: usize = 2_000;
+
+/// Text as termcode shows it: no control characters (no escape reaches the terminal), cut long.
+fn clean(s: &str) -> String {
+    s.chars().take(MAX_TEXT).map(|c| if c == '\t' { ' ' } else if c.is_control() { '\u{fffd}' } else { c }).collect()
+}
+
 /// How a driver drew its tab: all of it, a page (its text area, preview rows), or only its
 /// frame (the rest: the tab's document, drawn as an editor).
 pub enum Drawn {

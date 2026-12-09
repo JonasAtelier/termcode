@@ -2,7 +2,7 @@
 //! may do, offers (commands, API methods) and shows as its icon; read and checked before
 //! anything runs. Where extensions are installed, and the ones that are.
 
-use super::process::clean;
+use super::clean;
 use crate::api::Tier;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -91,15 +91,15 @@ impl Manifest {
 /// a Nerd Font glyph, a Unicode symbol, an ASCII letter.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Icon {
-    pub(super) nerd: String,
-    pub(super) unicode: String,
-    pub(super) ascii: String,
+    nerd: String,
+    unicode: String,
+    ascii: String,
 }
 
 impl Icon {
     /// `"⇄"` for every set (ASCII: its name's first letter unless it is ASCII), or
     /// `{"nerd", "unicode", "ascii"}`, each falling back to the plainer one.
-    pub(super) fn read(v: &Value, name: &str) -> Icon {
+    fn read(v: &Value, name: &str) -> Icon {
         let one = |k: &str| v[k].as_str().or(v.as_str()).and_then(|s| s.chars().next()).map(String::from);
         let letter = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
         let ascii = one("ascii").filter(|c| c.is_ascii() && !c.trim().is_empty()).unwrap_or(letter);
@@ -151,4 +151,39 @@ pub fn installed(root: &Path) -> (Vec<Manifest>, Vec<String>) {
         }
     }
     (ok, bad)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_icon_has_a_glyph_for_each_icon_set() {
+        // A manifest's "icon" as one string: its first character, ASCII its name's first letter.
+        let d = std::env::temp_dir().join(format!("termcode-ext-icon-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join(MANIFEST), json!({"id": "hello", "run": ["python3", "main.py"], "permissions": ["edit"], "icon": "◆x"}).to_string()).unwrap();
+        let m = Manifest::read(&d).unwrap();
+        assert_eq!(
+            (&m.icon.unicode, &m.icon.ascii),
+            (&"◆".to_string(), &"H".to_string())
+        );
+        std::fs::remove_dir_all(&d).unwrap();
+        // One per icon set: a Nerd Font plug, ⇄, S; a private-use glyph never stands for Unicode.
+        let i = Icon::read(
+            &json!({"nerd": "\u{f1e6}", "unicode": "⇄", "ascii": "S"}),
+            "Serial",
+        );
+        assert_eq!(
+            (i.nerd.as_str(), i.unicode.as_str(), i.ascii.as_str()),
+            ("\u{f1e6}", "⇄", "S")
+        );
+        let i = Icon::read(&json!({"nerd": "\u{f1e6}"}), "serial");
+        assert_eq!(
+            (i.nerd.as_str(), i.unicode.as_str(), i.ascii.as_str()),
+            ("\u{f1e6}", "S", "S")
+        );
+    }
 }

@@ -28,13 +28,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use super::manifest::*;
-use super::{num, Drawn, Ops};
+use super::{clean, num, Drawn, Ops};
 
 /// A main tab's key: `ext:<id>`.
 pub const PREFIX: &str = "ext:";
-/// Rows a pane keeps (`view.append` drops the oldest past it), and a row's text.
+/// Rows a pane keeps (`view.append` drops the oldest past it).
 const MAX_ROWS: usize = 10_000;
-const MAX_TEXT: usize = 2_000;
 /// The click that restarts an extension that ended (its side bar's button).
 const RESTART: &str = "\u{0}restart";
 
@@ -638,11 +637,6 @@ pub fn call(app: &mut App, client: &Client, method: &str, p: &Value) -> Result<V
 /// A card's text: its lines kept, each cleaned.
 fn hint_text(s: &str) -> String {
     s.lines().take(20).map(clean).collect::<Vec<_>>().join("\n")
-}
-
-/// Text as termcode shows it: no control characters (no escape reaches the terminal), cut long.
-pub(super) fn clean(s: &str) -> String {
-    s.chars().take(MAX_TEXT).map(|c| if c == '\t' { ' ' } else if c.is_control() { '\u{fffd}' } else { c }).collect()
 }
 
 pub(super) fn rows(v: &Value) -> Result<Vec<Row>, String> {
@@ -1294,12 +1288,7 @@ mod tests {
         let put = |v: Value| std::fs::write(d.join(MANIFEST), v.to_string()).unwrap();
         put(json!({"id": "hello", "run": ["python3", "main.py"], "permissions": ["edit"], "icon": "◆x"}));
         let m = Manifest::read(&d).unwrap();
-        assert_eq!((m.name.as_str(), &m.icon.unicode, &m.icon.ascii, m.permissions.as_slice()), ("hello", &"◆".to_string(), &"H".to_string(), &[Tier::Edit][..]));
-        // One per icon set: a Nerd Font plug, ⇄, S; a private-use glyph never stands for Unicode.
-        let i = Icon::read(&json!({"nerd": "\u{f1e6}", "unicode": "⇄", "ascii": "S"}), "Serial");
-        assert_eq!((i.nerd.as_str(), i.unicode.as_str(), i.ascii.as_str()), ("\u{f1e6}", "⇄", "S"));
-        let i = Icon::read(&json!({"nerd": "\u{f1e6}"}), "serial");
-        assert_eq!((i.nerd.as_str(), i.unicode.as_str(), i.ascii.as_str()), ("\u{f1e6}", "S", "S"));
+        assert_eq!((m.name.as_str(), m.permissions.as_slice()), ("hello", &[Tier::Edit][..]));
         put(json!({"id": "x", "run": ["./x"], "build": ["make"], "commands": [{"id": "open", "title": "Open…"}]}));
         let m = Manifest::read(&d).unwrap();
         assert_eq!((m.build, m.commands), (vec!["make".to_string()], vec![("open".to_string(), "Open…".to_string())]));
