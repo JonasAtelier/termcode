@@ -110,7 +110,7 @@ pub(crate) fn diff_view(
         let y = area.y + k as u16;
         // A patch's heads across both sides: a file's name, a hunk's @@ line, its message.
         if let Some(head) = d.patch.as_ref().and_then(|p| p.heads.get(&(v.scroll + k))) {
-            use crate::patch::Head;
+            use crate::look::patch::Head;
             let bar = Rect::new(area.x, y, text_area.width, 1);
             let (text, st) = match head {
                 Head::File(name) => (format!(" {name}"), Style::new().fg(P.editor_fg).bg(P.widget_bg).bold()),

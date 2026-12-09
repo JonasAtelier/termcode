@@ -342,11 +342,11 @@ pub(crate) fn other_look(key: &str) -> Option<(&str, &'static str)> {
     if let Some(rel) = key.strip_prefix("file:") {
         return if crate::symbols::is_markdown(rel) {
             Some((rel, "preview:"))
-        } else if crate::patch::is_patch(rel) {
+        } else if crate::look::patch::is_patch(rel) {
             Some((rel, "patch:"))
         } else if rel.to_ascii_lowercase().ends_with(".map") {
             Some((rel, "usage:"))
-        } else if crate::logview::is_log(rel) {
+        } else if crate::look::log::is_log(rel) {
             Some((rel, "log:"))
         } else {
             None
@@ -363,7 +363,7 @@ pub struct DiffDoc {
     /// Keys this diff's syntax and minimap buffers in the panel.
     pub id: DiffId,
     /// A patch file's view: its files' and hunks' heads, its own line numbers.
-    pub patch: Option<Box<crate::patch::PatchRows>>,
+    pub patch: Option<Box<crate::look::patch::PatchRows>>,
 }
 
 /// One DiffDoc, unique per construction (`Default` draws the next number): the
@@ -1142,10 +1142,10 @@ pub struct App {
     /// The Explorer's selected items beyond the cursor's (Ctrl+click, Shift+click, Shift+↑↓).
     pub tree_marks: Vec<String>,
     /// Markdown previews as last rendered, by file: (what they were rendered from, lines).
-    pub(crate) md_cache: HashMap<String, (u64, crate::mdpreview::Rendered)>,
+    pub(crate) md_cache: HashMap<String, (u64, crate::look::markdown::Rendered)>,
     /// A Markdown tab's other look (source or preview), its view as it was, by its key.
     pub(crate) md_views: HashMap<String, View>,
-    /// A patch's diff, by key: what it was made from (patch.rs).
+    /// A patch's diff, by key: what it was made from (look/patch.rs).
     pub(crate) patch_stamps: HashMap<String, u64>,
     /// Where a Shift+click or Shift+↑↓ range starts.
     pub tree_anchor: Option<String>,
@@ -1185,8 +1185,8 @@ pub struct App {
     revealed: Option<String>,
     /// Pictures and PDFs in editor tabs: their zoom, pages, pixels.
     pub media: crate::media::State,
-    /// Log files' log looks: their lines' index, filters (logview.rs).
-    pub logs: crate::logview::State,
+    /// Log files' log looks: their lines' index, filters (look/log.rs).
+    pub logs: crate::look::log::State,
     pub outline_open: bool,
     pub outline_w: Option<u16>,
     pub outline_off: usize,
@@ -2043,8 +2043,8 @@ impl App {
         let Some((rel, look)) = other_look(&key).map(|(r, l)| (r.to_string(), l)) else { return };
         let to = if rendered { format!("{look}{rel}") } else { self.file_doc(&rel) };
         match look {
-            "patch:" if rendered => crate::patch::ensure(self, &to, &rel),
-            "usage:" if rendered => crate::size::ensure(self, &to, &rel),
+            "patch:" if rendered => crate::look::patch::ensure(self, &to, &rel),
+            "usage:" if rendered => crate::look::size::ensure(self, &to, &rel),
             _ => {}
         }
         let grp = &mut self.groups[g];

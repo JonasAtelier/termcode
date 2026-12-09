@@ -71,7 +71,7 @@ pub fn card(app: &mut App, f: &mut Frame, path: &Path, anchor: Rect, beside: boo
     let pic = Rect::new(inner.x + inner.width.saturating_sub(cols) / 2, inner.y, cols.min(inner.width), rows.min(inner.height));
     let mut hk = std::collections::hash_map::DefaultHasher::new();
     (path, std::fs::metadata(path).and_then(|m| m.modified()).ok(), cols, rows, cell, P.editor_bg).hash(&mut hk);
-    if let Some((id, seq)) = crate::media::kept(app, hk.finish(), (cols, rows), |wh| crate::mdpreview::pixels(path, wh)) {
+    if let Some((id, seq)) = crate::media::kept(app, hk.finish(), (cols, rows), |wh| crate::look::markdown::pixels(path, wh)) {
         let buf = f.buffer_mut();
         for y in 0..pic.height {
             for x in 0..pic.width {
@@ -85,7 +85,7 @@ pub fn card(app: &mut App, f: &mut Frame, path: &Path, anchor: Rect, beside: boo
             c.set_symbol(&sym);
         }
         crate::ui::graphics::mark_drawn(pic);
-    } else if let Some(lines) = crate::mdpreview::half_blocks(path, cols, rows) {
+    } else if let Some(lines) = crate::look::markdown::half_blocks(path, cols, rows) {
         f.render_widget(Paragraph::new(lines), pic);
     }
 }

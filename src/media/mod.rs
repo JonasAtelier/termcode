@@ -78,7 +78,7 @@ pub enum As {
     Main,
     Text,
     Hex,
-    /// An ELF file's size (size.rs).
+    /// An ELF file's size (look/size.rs).
     Size,
 }
 

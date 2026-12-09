@@ -212,7 +212,7 @@ pub enum Shows {
     Hex,
     /// An ELF file as readelf's report.
     Elf,
-    /// An ELF file as where its bytes go (size.rs).
+    /// An ELF file as where its bytes go (look/size.rs).
     Size,
     /// A PDF as its text (pdftotext).
     PdfText,
@@ -405,10 +405,10 @@ impl Buffer {
         b
     }
 
-    /// ELF file `path` as where its bytes go (size.rs); None without readelf.
+    /// ELF file `path` as where its bytes go (look/size.rs); None without readelf.
     pub fn elf_size(path: &Path) -> Option<Buffer> {
         let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let mut b = Buffer::from_lines("size.md", crate::size::elf_report(path, &name)?, "ELF file: where its bytes go");
+        let mut b = Buffer::from_lines("size.md", crate::look::size::elf_report(path, &name)?, "ELF file: where its bytes go");
         b.path = Some(path.to_path_buf());
         b.mtime = fs::metadata(path).and_then(|m| m.modified()).ok();
         (b.elf_file, b.shows) = (true, Shows::Size);
@@ -463,11 +463,11 @@ impl Buffer {
             return b;
         }
         // An ELF file: what readelf says about it (its bytes: View: Toggle Hexdump).
-        b.elf_file = crate::elf::is_elf(&buf);
+        b.elf_file = crate::look::elf::is_elf(&buf);
         if b.elf_file && hex != Some(true) {
-            if let Some(report) = crate::elf::report(path) {
+            if let Some(report) = crate::look::elf::report(path) {
                 let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                let mut lines = crate::elf::view(&name, &report);
+                let mut lines = crate::look::elf::view(&name, &report);
                 lines.truncate(MAX_LINES);
                 b.lines = lines;
                 b.line_ids = fresh_line_ids(b.lines.len()).collect();

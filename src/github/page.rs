@@ -66,7 +66,7 @@ pub struct Page {
     pub stats: Option<Result<Stats, String>>,
     pub stats_asked: bool,
     /// A README rendered for a width: (folder, width, its lines and pictures).
-    readme: Option<(String, u16, crate::mdpreview::Rendered)>,
+    readme: Option<(String, u16, crate::look::markdown::Rendered)>,
     /// Its pictures asked for (fetched or failed: never asked again).
     pics_asked: HashSet<PathBuf>,
     /// The main page's About, lists and traffic (of a revision), and the revision asked.
@@ -937,7 +937,7 @@ fn about_lines(a: &About, open: (u64, u64), w: usize, link: Color, now: i64) -> 
     if !a.license.is_empty() {
         facts.push(format!("{} license", a.license));
     }
-    facts.push(crate::size::human(a.size_kb * 1024));
+    facts.push(crate::look::size::human(a.size_kb * 1024));
     facts.push(format!("created {}", crate::scm::ago(a.created, now)));
     facts.push(format!("pushed {}", crate::scm::ago(a.pushed, now)));
     v.push((Line::styled(format!("  {}", facts.join(" · ")), dim), None));
@@ -1472,7 +1472,7 @@ pub fn draw_main(app: &mut App, f: &mut Frame, g: usize, repo: &str, area: Rect)
     let cell = crate::media::cell(app);
     let pictures = app.gh.pictures.clone();
     let mut wanted: Vec<PicSource> = Vec::new();
-    let mut readme_pics: Option<(usize, Vec<crate::mdpreview::Pic>)> = None;
+    let mut readme_pics: Option<(usize, Vec<crate::look::markdown::Pic>)> = None;
     want_dir(app, repo, &folder);
     if folder.is_empty() {
         want_stats(app, repo);
@@ -1574,7 +1574,7 @@ pub fn draw_main(app: &mut App, f: &mut Frame, g: usize, repo: &str, area: Rect)
                         missing.borrow_mut().push(s);
                         None
                     };
-                    let doc = crate::mdpreview::render_doc(&src, width as usize, link, Some((&find, cell)));
+                    let doc = crate::look::markdown::render_doc(&src, width as usize, link, Some((&find, cell)));
                     wanted = missing.into_inner();
                     page.readme = Some((page.folder.clone(), width, doc));
                 }
@@ -1610,7 +1610,7 @@ pub fn draw_main(app: &mut App, f: &mut Frame, g: usize, repo: &str, area: Rect)
     }
     // The README's pictures (two columns in, as its lines), in pixels where they can be.
     if let Some((first, pics)) = readme_pics {
-        let pics: Vec<_> = pics.into_iter().map(|p| crate::mdpreview::Pic { row: p.row + first, ..p }).collect();
+        let pics: Vec<_> = pics.into_iter().map(|p| crate::look::markdown::Pic { row: p.row + first, ..p }).collect();
         crate::ui::panels::md_pictures(app, f, &pics, Rect { x: area.x + 2, width: area.width.saturating_sub(2), ..area }, scroll, cell);
     }
     // With Kitty graphics, the traffic bars again in pixels over their cells: the rows

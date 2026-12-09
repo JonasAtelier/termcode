@@ -1476,7 +1476,7 @@ fn a_log_reads_by_level_filters_jumps_to_problems_and_follows_its_end() {
     assert_eq!(app.groups[0].tabs[0].key, "log:app.log");
     let settle = |app: &mut App, t: &mut Terminal<TestBackend>, want: &str| {
         for _ in 0..200 {
-            crate::logview::tick(app);
+            crate::look::log::tick(app);
             let s = screen(app, t);
             if s.contains(want) {
                 return s;
@@ -1983,7 +1983,7 @@ fn a_logs_filter_box_moves_its_caret() {
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), r.x + 1, r.y);
     mouse(&mut app, MouseEventKind::Up(MouseButton::Left), r.x + 1, r.y);
     for _ in 0..200 {
-        crate::logview::tick(&mut app);
+        crate::look::log::tick(&mut app);
         if screen(&mut app, &mut t).contains("Filter (/)") {
             break;
         }

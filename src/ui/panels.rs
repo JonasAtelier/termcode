@@ -234,7 +234,7 @@ pub(super) fn markdown_preview(app: &mut App, f: &mut Frame, g: usize, rel: &str
             },
         };
         let dir = app.root.join(rel).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-        let doc = crate::mdpreview::render_doc(&src, text.width as usize, link, Some((&crate::mdpreview::beside(&dir), cell)));
+        let doc = crate::look::markdown::render_doc(&src, text.width as usize, link, Some((&crate::look::markdown::beside(&dir), cell)));
         if app.md_cache.len() >= 8 {
             app.md_cache.clear();
         }
@@ -263,7 +263,7 @@ pub(super) fn markdown_preview(app: &mut App, f: &mut Frame, g: usize, rel: &str
 /// A Markdown preview's pictures in view in `text` (showing its lines from `off`): their
 /// real pixels over the half-blocks, where the terminal has Kitty graphics (sent once;
 /// scrolling moves the cells pointing into them).
-pub(crate) fn md_pictures(app: &mut App, f: &mut Frame, pics: &[crate::mdpreview::Pic], text: Rect, off: usize, cell: (u16, u16)) {
+pub(crate) fn md_pictures(app: &mut App, f: &mut Frame, pics: &[crate::look::markdown::Pic], text: Rect, off: usize, cell: (u16, u16)) {
     use std::hash::{Hash, Hasher};
     let h = text.height as usize;
     for pic in pics.iter().filter(|p| p.row < off + h && p.row + p.rows as usize > off) {
@@ -272,14 +272,14 @@ pub(crate) fn md_pictures(app: &mut App, f: &mut Frame, pics: &[crate::mdpreview
         let x0 = text.x + pic.col;
         // A moving picture (an animated GIF): this moment's frame, and a frame drawn again
         // when the next is due. Its half blocks over the first frame's, then its pixels.
-        let moving = crate::mdpreview::frames(&pic.path).map(|fr| {
-            let (i, left) = crate::mdpreview::frame_now(&fr);
+        let moving = crate::look::markdown::frames(&pic.path).map(|fr| {
+            let (i, left) = crate::look::markdown::frame_now(&fr);
             let at = std::time::Instant::now() + left;
             app.anim_due = Some(app.anim_due.map_or(at, |d| d.min(at)));
             (fr, i)
         });
         if let Some((fr, i)) = &moving {
-            let lines = crate::mdpreview::half_block_lines(&fr[*i].0, pic.cols, pic.rows);
+            let lines = crate::look::markdown::half_block_lines(&fr[*i].0, pic.cols, pic.rows);
             for row in first..last {
                 let r = Rect::new(x0, text.y + (row - off) as u16, pic.cols.min(text.right().saturating_sub(x0)), 1);
                 f.render_widget(lines[row - pic.row].clone(), r);
@@ -288,8 +288,8 @@ pub(crate) fn md_pictures(app: &mut App, f: &mut Frame, pics: &[crate::mdpreview
         let mut hk = std::collections::hash_map::DefaultHasher::new();
         (&pic.path, std::fs::metadata(&pic.path).and_then(|m| m.modified()).ok(), pic.cols, pic.rows, cell, P.editor_bg, moving.as_ref().map(|m| m.1)).hash(&mut hk);
         let shown = match &moving {
-            Some((fr, i)) => crate::media::kept_frame(app, hk.finish(), (pic.cols, pic.rows), |wh| Some(crate::mdpreview::pixels_of(&fr[*i].0, wh))),
-            None => crate::media::kept(app, hk.finish(), (pic.cols, pic.rows), |wh| crate::mdpreview::pixels(&pic.path, wh)),
+            Some((fr, i)) => crate::media::kept_frame(app, hk.finish(), (pic.cols, pic.rows), |wh| Some(crate::look::markdown::pixels_of(&fr[*i].0, wh))),
+            None => crate::media::kept(app, hk.finish(), (pic.cols, pic.rows), |wh| crate::look::markdown::pixels(&pic.path, wh)),
         };
         let Some((id, seq)) = shown else { continue };
         let buf = f.buffer_mut();

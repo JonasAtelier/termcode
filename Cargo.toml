@@ -50,7 +50,7 @@ libc = "0.2"
 ratatui = { version = "0.30", default-features = false, features = ["crossterm", "layout-cache", "underline-color", "unstable-rendered-line-info"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "ico"] }
 serde_json = "1"
-# Newlines and filter text found fast in big logs (logview.rs).
+# Newlines and filter text found fast in big logs (look/log.rs).
 memchr = "2"
 # The minimap's glyphs: the monospace font's characters shrunk to a few pixels (minimap.rs).
 fontdue = "0.9"

@@ -977,17 +977,17 @@ fn group(app: &mut App, f: &mut Frame, g: usize, area: Rect, lay: Lay, border_y:
         return;
     }
     if let Some(rel) = key.strip_prefix("log:") {
-        crate::logview::draw(app, f, g, &key, rel, body, &mut gh);
+        crate::look::log::draw(app, f, g, &key, rel, body, &mut gh);
         put_hit(app, g, gh);
         return;
     }
     // A patch as a diff: made again as the patch changes.
     if let Some(rel) = key.strip_prefix("patch:") {
-        crate::patch::ensure(app, &key, rel);
+        crate::look::patch::ensure(app, &key, rel);
     }
     // A map file's memory use, as its source changes.
     if let Some(rel) = key.strip_prefix("usage:") {
-        crate::size::ensure(app, &key, rel);
+        crate::look::size::ensure(app, &key, rel);
     }
     // A driver's tab (ext.rs): drawn whole (a serial stream, the Programmer's page, an
     // extension's), a page (a repository's README), or its frame around the tab's

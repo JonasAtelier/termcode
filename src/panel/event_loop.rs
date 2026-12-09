@@ -577,7 +577,7 @@ impl App {
         *dirty |= crate::ext::tick(self);
         *dirty |= self.auto_reveal();
         *dirty |= crate::media::tick(self);
-        *dirty |= crate::logview::tick(self);
+        *dirty |= crate::look::log::tick(self);
         *dirty |= self.minimap_auto();
         *dirty |= crate::api::tick(self);
         *dirty |= self.file_job_tick();

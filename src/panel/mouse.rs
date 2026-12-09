@@ -204,7 +204,7 @@ impl App {
         if let Some(sb) = self.ui.scrollbars.iter().find(|s| matches!(s.target, ScrollTarget::Card | ScrollTarget::Gh(_) | ScrollTarget::Prog) && s.track.contains(p)).copied() {
             return self.scrollbar_click(sb, p);
         }
-        if crate::ext::click(self, p, double) || crate::scm::click(self, p, double) || crate::media::click(self, p) || crate::logview::click(self, p) {
+        if crate::ext::click(self, p, double) || crate::scm::click(self, p, double) || crate::media::click(self, p) || crate::look::log::click(self, p) {
             return;
         }
         if self.ui.close.contains(p) {
