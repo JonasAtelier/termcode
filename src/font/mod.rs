@@ -24,8 +24,8 @@ type Files = &'static [(&'static str, &'static [u8])];
 const BUILT_IN: &[(&str, Files)] = &[(
     "termcode-mono",
     &[
-        ("TermcodeMonoDraft-Regular.ttf", include_bytes!("../assets/fonts/TermcodeMonoDraft-Regular.ttf")),
-        ("OFL.txt", include_bytes!("../assets/fonts/OFL.txt")),
+        ("TermcodeMonoDraft-Regular.ttf", include_bytes!("../../assets/fonts/TermcodeMonoDraft-Regular.ttf")),
+        ("OFL.txt", include_bytes!("../../assets/fonts/OFL.txt")),
     ],
 )];
 
@@ -1076,7 +1076,7 @@ pub(crate) fn reload_size_for(term: Term, linux: bool) -> &'static str {
 mod tests {
     use super::*;
 
-    const MONO: &[u8] = include_bytes!("../assets/fonts/TermcodeMonoDraft-Regular.ttf");
+    const MONO: &[u8] = include_bytes!("../../assets/fonts/TermcodeMonoDraft-Regular.ttf");
 
     #[test]
     fn font_options_abbreviate() {
