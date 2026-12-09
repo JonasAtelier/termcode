@@ -3,7 +3,7 @@
 //! an error the panel shows while it keeps the last good settings.
 
 use crate::decor::{js_regex, Rainbow};
-use crate::icons::FileIcons;
+use crate::theme::file_icons::FileIcons;
 use crate::theme::{self, jsonc_to_json, Rgba};
 use serde_json::{Map, Value};
 use std::fs;
@@ -124,8 +124,8 @@ pub struct Settings {
     pub spacing: Spacing,
     /// `termcode.icons`: a fixed set, or None for "auto" (`theme::auto_icons`).
     pub icons: Option<crate::theme::IconSet>,
-    /// `termcode.colors`: a fixed colour depth, or None for auto (`colors::detect`).
-    pub colors: Option<crate::colors::Depth>,
+    /// `termcode.colors`: a fixed colour depth, or None for auto (`depth::detect`).
+    pub colors: Option<crate::theme::depth::Depth>,
     /// `termcode.keybindings`: key -> F1 command name ("" turns the key off).
     pub keybindings: Vec<(crate::parse::Chord, String)>,
     /// `termcode.prefix` (Ctrl+T): the key before a quick key; None when "" (off).
@@ -444,7 +444,7 @@ pub fn from_maps(user: &Map<String, Value>, vscode: Option<&Map<String, Value>>,
             Some(Some(m @ ("ask" | "read-only" | "off"))) => m.into(),
             Some(_) => return Err("termcode.api: \"ask\", \"read-only\" or \"off\"".into()),
         },
-        colors: g("termcode.colors").and_then(Value::as_str).and_then(crate::colors::parse),
+        colors: g("termcode.colors").and_then(Value::as_str).and_then(crate::theme::depth::parse),
         keybindings: keybindings(g("termcode.keybindings"))?,
         prefix: match g("termcode.prefix").map(|v| v.as_str().ok_or("termcode.prefix: a key, as \"ctrl+t\"")) {
             None => crate::parse::parse_chord(DEFAULT_PREFIX).ok(),

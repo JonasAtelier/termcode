@@ -1684,7 +1684,7 @@ impl App {
 
     pub fn apply_settings(&mut self, s: Settings) {
         theme::set_icons(s.icons.unwrap_or_else(theme::auto_icons));
-        crate::colors::set(s.colors);
+        crate::theme::depth::set(s.colors);
         // Tests run no checker unless one turns it on (`lint::Lints`).
         self.lints.on = s.error_checking && !cfg!(test);
         editor::set_tab(s.tab_size);
@@ -1742,7 +1742,7 @@ impl App {
             env("TERM_PROGRAM"),
             env("TERM_PROGRAM_VERSION"),
             if inside.is_empty() { "a plain terminal".to_string() } else { inside.join(", ") },
-            crate::colors::depth(),
+            crate::theme::depth::depth(),
             if s.compact { "compact" } else { "comfortable" },
             s.blocks,
             if s.error_checking { "on" } else { "off" },

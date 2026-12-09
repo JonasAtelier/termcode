@@ -14,7 +14,7 @@
 - `src/api/`: termcode's API (`mod.rs` the socket, its clients and waits; `methods.rs` the JSON-RPC methods; `mcp.rs` `termcode mcp`), doc/api.md.
 - `src/term.rs`: the integrated terminals; `src/github/` (`mod.rs` data and events, `draw.rs`): the GitHub view.
 - `src/git/`: Git. The backend never draws (`mod.rs` status and stage writes, `ops.rs` history, refs, stash, remotes, hunks, blame, `graph.rs` History lanes, `trust.rs` repository trust); its UI: `actions.rs` (the operation runner, the Git: commands, pickers, status bar items), `edit.rs` (`termcode git-editor`), `pager.rs` (`termcode pager`). `src/scm/`: the Source Control view (`mod.rs` its state, git work and input, `draw.rs` its drawing), `commit.rs` its commit dialog, its UI tests in `ui_tests.rs`.
-- `src/parse.rs`: pure parsers; `src/settings/` (`mod.rs` settings.json, `dialog/` the Settings dialog: `mod.rs` its state and input, `fields.rs` the settings it lists and the settings.json template, `draw.rs` its drawing; `fonts.rs` Settings › Fonts), `src/theme.rs`, `src/session.rs`: configuration, appearance, and persistence.
+- `src/parse.rs`: pure parsers; `src/settings/` (`mod.rs` settings.json, `dialog/` the Settings dialog: `mod.rs` its state and input, `fields.rs` the settings it lists and the settings.json template, `draw.rs` its drawing; `fonts.rs` Settings › Fonts), `src/theme/` (`mod.rs` the palette, token colours and UI icon sets, `file_icons.rs` the Explorer's file icons, `depth.rs` colours fitted to the terminal's colour depth), `src/session.rs`: configuration, appearance, and persistence.
 - `assets/`: embedded themes, icon data, and upstream licenses.
 - `examples/gen_seti.rs`: icon-data generator; `herdr-plugin.toml`: plugin integration.
 

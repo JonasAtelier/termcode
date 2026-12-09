@@ -17,6 +17,9 @@ use syntect::highlighting::{
 };
 use syntect::parsing::Scope;
 
+pub mod depth;
+pub mod file_icons;
+
 /// A VS Code colour with alpha.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Rgba(pub u8, pub u8, pub u8, pub u8);
@@ -72,7 +75,7 @@ impl Rgba {
 
 fn defaults() -> &'static Map<String, Value> {
     static D: OnceLock<Map<String, Value>> = OnceLock::new();
-    D.get_or_init(|| serde_json::from_str(include_str!("../assets/vscode_dark_defaults.json")).unwrap_or_default())
+    D.get_or_init(|| serde_json::from_str(include_str!("../../assets/vscode_dark_defaults.json")).unwrap_or_default())
 }
 
 /// Resolve a colour key: theme (with customizations) first, then the registry
@@ -408,7 +411,7 @@ pub fn build_pal(t: &Map<String, Value>) -> Pal {
 pub fn embedded_theme() -> &'static Value {
     static T: OnceLock<Value> = OnceLock::new();
     T.get_or_init(|| {
-        let mut theme: Value = serde_json::from_str(&jsonc_to_json(include_str!("../assets/cpptools_dark_vs_new.json"))).unwrap_or_default();
+        let mut theme: Value = serde_json::from_str(&jsonc_to_json(include_str!("../../assets/cpptools_dark_vs_new.json"))).unwrap_or_default();
         // Workbench surfaces for herdr; user colour customizations are applied later.
         if let Some(colors) = theme["colors"].as_object_mut() {
             for (key, value) in [

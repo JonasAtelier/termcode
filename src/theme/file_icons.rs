@@ -69,7 +69,7 @@ struct Seti {
 fn seti() -> &'static Seti {
     static S: OnceLock<Seti> = OnceLock::new();
     S.get_or_init(|| {
-        let v: Value = serde_json::from_str(include_str!("../assets/seti.json")).unwrap_or_default();
+        let v: Value = serde_json::from_str(include_str!("../../assets/seti.json")).unwrap_or_default();
         let map = |k: &str| {
             v[k].as_object()
                 .into_iter()

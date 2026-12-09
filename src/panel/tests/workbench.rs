@@ -1220,7 +1220,7 @@ fn report_issue_copies_the_setup_and_names_where_to_report() {
 
 #[test]
 fn a_256_or_16_colour_terminal_gets_no_24_bit_colour() {
-    use crate::colors::{test_depth, Depth};
+    use crate::theme::depth::{test_depth, Depth};
     let (root, mut app) = changed_file("depth");
     let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
     for (d, ok) in [(Depth::C256, &(|c: Color| matches!(c, Color::Indexed(16..)) || c == Color::Reset) as &dyn Fn(Color) -> bool),

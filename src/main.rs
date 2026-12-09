@@ -6,13 +6,11 @@
 //!   termcode panel                       the TUI, the plugin's `[[panes]]` entrypoint
 
 mod blocks;
-mod colors;
 mod decor;
 mod diff;
 mod editor;
 mod git;
 mod minimap;
-mod icons;
 mod github;
 mod nav;
 mod lint;

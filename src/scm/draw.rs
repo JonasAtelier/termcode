@@ -281,7 +281,7 @@ fn commit_row(app: &mut App, f: &mut Frame, r: Rect, bg: Color, ci: usize, hot: 
 }
 
 fn file_row(app: &App, f: &mut Frame, r: Rect, bg: Color, indent: usize, fc: &FileChange) {
-    let (glyph, gfg) = crate::icons::file_icon(base(&fc.path), &app.settings.file_icons);
+    let (glyph, gfg) = crate::theme::file_icons::file_icon(base(&fc.path), &app.settings.file_icons);
     let g = crate::blocks::icon_gap(app.settings.spacing.icon_gap) / 2;
     let dir = fc.path.rsplit_once('/').map_or(String::new(), |(d, _)| format!(" {d}"));
     let letter = vec![Span::styled(format!(" {} ", fc.status), Style::new().fg(git_color(fc.status)))];
@@ -371,7 +371,7 @@ pub fn draw_refs(app: &mut App, f: &mut Frame, r: Rect) {
             RefRow::File(i, cnt) => {
                 let p = app.gitui.refs.items[i].path.clone();
                 let dir = p.rsplit_once('/').map_or(String::new(), |(d, _)| format!(" {d}"));
-                let (glyph, gfg) = crate::icons::file_icon(base(&p), &app.settings.file_icons);
+                let (glyph, gfg) = crate::theme::file_icons::file_icon(base(&p), &app.settings.file_icons);
                 let count = crate::ui::badge(cnt, bg);
                 let room = room_before(&count, (ir.width as usize).saturating_sub(3 + 2 * g as usize));
                 let (name, dir) = fit_pair(base(&p), &dir, room);

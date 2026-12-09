@@ -95,7 +95,7 @@ impl Graphics {
             mode,
             cell,
             tmux: std::env::var_os("TMUX").is_some(),
-            truecolor: crate::colors::depth() == crate::colors::Depth::True,
+            truecolor: crate::theme::depth::depth() == crate::theme::depth::Depth::True,
             cache: std::array::from_fn(|_| None),
         }
     }

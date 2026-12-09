@@ -8,7 +8,7 @@ use crate::minimap::{self, Mini};
 use crate::diff::Kind;
 use crate::editor::{self, Buffer, Shows, View};
 use crate::git::Section;
-use crate::icons::{file_icon, folder_icon};
+use crate::theme::file_icons::{file_icon, folder_icon};
 use crate::settings::Spacing;
 use crate::panel::{
     base, App, DiffDoc, DiffId, Doc, Drag, Find, FindBtn, Focus, GroupHit, SearchRow, Hits, MiniHit, PeekBtn, ScmAct, ScrollHit,
@@ -234,7 +234,7 @@ pub fn draw(app: &mut App, f: &mut Frame) {
     app.ui.btns = kit::end();
     scrub(f.buffer_mut(), &crate::ui::graphics::take_drawn());
     // A terminal without 24-bit colour gets the nearest it has (`colors`).
-    crate::colors::fit(f.buffer_mut());
+    crate::theme::depth::fit(f.buffer_mut());
 }
 
 /// Text from outside (commit messages, titles, file names) never reaches the terminal with
