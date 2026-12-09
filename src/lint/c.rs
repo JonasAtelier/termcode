@@ -208,7 +208,7 @@ pub(super) fn find_entry(json: &str, path: &Path) -> Option<Entry> {
             (None, Some(c)) => split_command(c),
             _ => continue,
         };
-        let Some((cc, args)) = compile_args(&args, &file, &dir) else { continue };
+        let Some((cc, args)) = compile_args(&args) else { continue };
         let cpp = file.extension().is_some_and(|x| ["C", "cc", "cpp", "cxx"].contains(&x.to_string_lossy().as_ref()));
         let entry = Entry { cc, args, dir, cpp };
         if exact {
@@ -239,7 +239,7 @@ pub(super) fn kbuild(path: &Path) -> Option<Entry> {
     let (dir, obj, command) = compile(&own).or_else(near)?;
     let depth = Path::new(&obj).parent()?.components().count();
     let top = dir.ancestors().nth(depth)?.to_path_buf();
-    let (cc, args) = compile_args(&split_command(&command), path, &top)?;
+    let (cc, args) = compile_args(&split_command(&command))?;
     let cpp = matches!(path.extension().and_then(|e| e.to_str()), Some("cc" | "cpp" | "cxx"));
     Some(Entry { cc, args, dir: top, cpp })
 }
@@ -340,11 +340,7 @@ pub(super) fn split_command(s: &str) -> Vec<String> {
 /// that loads or runs a program (-fplugin, -B, -wrapper, -specs, -Xclang, -mllvm, @file)
 /// or writes a file (-o, dependency files, -aux-info, dumps, -save-temps) is left out, and
 /// so is every input file.
-pub(super) fn compile_args(
-    args: &[String],
-    _file: &Path,
-    _dir: &Path,
-) -> Option<(String, Vec<String>)> {
+pub(super) fn compile_args(args: &[String]) -> Option<(String, Vec<String>)> {
     let mut it = args.iter();
     let mut cc = it.next()?;
     if ["ccache", "sccache", "distcc"].contains(&cc.rsplit('/').next().unwrap_or(cc)) {

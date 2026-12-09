@@ -84,7 +84,7 @@ fn compile_commands_give_the_flags_without_outputs_or_dependency_files() {
     let args = split_command(cmd);
     assert_eq!(args[5], "-DKBUILD_MODNAME=\"a\"");
     assert_eq!(args[7], "X=a b");
-    let (cc, out) = compile_args(&args, Path::new("/k/drivers/net/a.c"), Path::new("/k")).unwrap();
+    let (cc, out) = compile_args(&args).unwrap();
     assert_eq!((cc.as_str(), out), ("gcc", ["-nostdinc", "-I./include", "-DKBUILD_MODNAME=\"a\"", "-D", "X=a b"].map(String::from).to_vec()));
     let json = r#"[{"directory":"/k","command":"gcc -O2 -c -o b.o drivers/b.c","file":"drivers/b.c"},
                        {"directory":"/k","arguments":["clang","-DA","-c","drivers/net/./a.c"],"file":"/k/drivers/net/a.c"}]"#;
@@ -260,7 +260,7 @@ fn a_compile_database_never_runs_its_own_programs_or_writes_files() {
         "-Xclang", "-load", "-mllvm", "-x", "-fdump-tree-all", "-ftime-trace", "-Wl,-z", "-Wp,-MD,d", "-save-temps",
         "-Iinc", "-I", "inc2", "-DX=1", "-D", "Y", "-include", "k.h", "-std=gnu11", "-O2", "-fno-common", "-mlittle-endian",
         "-Wall", "-nostdinc", "-isystem", "sys", "--target=aarch64-linux-gnu", "-c", "-o", "a.o", "a.c"].map(String::from).to_vec();
-    let (_, kept) = compile_args(&args, &root.join("a.c"), &root).unwrap();
+    let (_, kept) = compile_args(&args).unwrap();
     let want = ["-Iinc", "-I", "inc2", "-DX=1", "-D", "Y", "-include", "k.h", "-std=gnu11", "-O2", "-fno-common", "-mlittle-endian",
         "-Wall", "-nostdinc", "-isystem", "sys", "--target=aarch64-linux-gnu"];
     assert_eq!(kept, want);
