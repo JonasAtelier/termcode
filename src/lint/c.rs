@@ -3,6 +3,9 @@
 //! compiler not installed), and the compiler's messages read as problems.
 
 use super::*;
+use std::path::Component;
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
 
 pub(super) fn check_c(path: &Path, dir: &Path, top: &Path, text: &str, lines: &[&str]) -> Found {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");

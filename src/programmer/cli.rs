@@ -4,6 +4,12 @@
 //! time a job took).
 
 use super::*;
+use std::io::Read;
+use std::os::unix::process::CommandExt;
+use std::process::{Command, Stdio};
+
+/// Files the tool programs (its -d).
+const FIRMWARE: [&str; 5] = ["bin", "hex", "elf", "srec", "s19"];
 
 pub(super) fn is_exe(p: &Path) -> bool {
     p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)

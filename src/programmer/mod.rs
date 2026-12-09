@@ -23,11 +23,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use ratatui::Frame;
 use std::fs;
-use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use unicode_width::UnicodeWidthStr;
@@ -91,8 +88,6 @@ const DOWNLOAD: &str = "https://www.st.com/en/development-tools/stm32cubeprog.ht
 const LOG_MAX: usize = 5000;
 /// A job keeps this many of its lines to read when it ends.
 const JOB_MAX: usize = 50_000;
-/// Files the tool programs (its -d).
-const FIRMWARE: [&str; 5] = ["bin", "hex", "elf", "srec", "s19"];
 /// The most Memory reads at once (its hex dump is an editor's text).
 const MAX_READ: u32 = 4 << 20;
 

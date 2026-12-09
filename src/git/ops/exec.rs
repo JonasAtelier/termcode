@@ -4,6 +4,19 @@
 //! cancel switch is set (`with_cancel`). `rev` refuses a revision that would read as an option.
 
 use super::*;
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::io::{self, Write};
+use std::os::fd::AsRawFd;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Outputs with many records (history pages, big commits, refs).
+const LIST_CAP: usize = 16 << 20;
+const ERR_CAP: u64 = 64 << 10;
 
 // ---------------------------------------------------------------- runner
 

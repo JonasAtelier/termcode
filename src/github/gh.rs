@@ -2,6 +2,7 @@
 //! keeps the token; termcode never holds one), and its JSON read into the view's data.
 
 use super::*;
+use std::os::unix::process::CommandExt;
 
 // ---------------------------------------------------------------- the remote
 

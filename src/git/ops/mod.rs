@@ -19,17 +19,11 @@
 
 use crate::git;
 use similar::{capture_diff_slices_deadline, Algorithm, DiffTag};
-use std::cell::RefCell;
-use std::collections::VecDeque;
-use std::io::{self, Read, Write};
+use std::io::Read;
 use std::ops::Range;
-use std::os::fd::AsRawFd;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 mod exec;
 pub use exec::*;
@@ -40,9 +34,6 @@ pub type Res<T> = Result<T, String>;
 pub const PAGE: usize = 100;
 /// Largest file or blob kept, as in the editor.
 const CAP: usize = 1 << 20;
-/// Outputs with many records (history pages, big commits, refs).
-const LIST_CAP: usize = 16 << 20;
-const ERR_CAP: u64 = 64 << 10;
 /// ssh for network calls when the user has not chosen one: no password or
 /// host-key prompt, and a dead connection is dropped within about 30 s.
 const SSH: &str = "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=2";
