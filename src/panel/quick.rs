@@ -112,7 +112,7 @@ impl App {
             self.recent_cmds.insert(0, item.clone());
             self.recent_cmds.truncate(MAX_RECENT);
             self.save_layout();
-            // termcode's, else an extension's (ext.rs).
+            // termcode's, else an extension's (ext/process.rs).
             match all_commands().find(|c| c.0 == item) {
                 Some(c) => self.run_command(c.1),
                 None => {

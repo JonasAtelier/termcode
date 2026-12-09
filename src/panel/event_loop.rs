@@ -573,7 +573,7 @@ impl App {
         *dirty |= crate::session::tick(self);
         *dirty |= self.drain();
         *dirty |= self.term_pump();
-        // Every view's driver (ext.rs): GitHub, the Programmer, Serial, extensions.
+        // Every view's driver (ext/mod.rs): GitHub, the Programmer, the + view, extensions.
         *dirty |= crate::ext::tick(self);
         *dirty |= self.auto_reveal();
         *dirty |= crate::media::tick(self);

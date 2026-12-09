@@ -992,9 +992,9 @@ fn group(app: &mut App, f: &mut Frame, g: usize, area: Rect, lay: Lay, border_y:
     if let Some(rel) = key.strip_prefix("usage:") {
         crate::look::size::ensure(app, &key, rel);
     }
-    // A driver's tab (ext.rs): drawn whole (a serial stream, the Programmer's page, an
-    // extension's), a page (a repository's README), or its frame around the tab's
-    // document, drawn below as an editor (a repository's file).
+    // A driver's tab (ext/mod.rs): drawn whole (the Programmer's page, an extension's), a
+    // page (a repository's README), or its frame around the tab's document, drawn below as
+    // an editor (a repository's file).
     match crate::ext::tab(app, f, g, body, &key, focused_group && app.focus == Focus::Editor) {
         Some(crate::ext::Drawn::Whole) => {
             gh.text = body;

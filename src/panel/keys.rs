@@ -71,10 +71,9 @@ impl App {
         if self.focus == Focus::Term && !self.replaying {
             return self.term_key(k);
         }
-        // So does a serial channel's tab (its board's line editing needs Ctrl+W, Ctrl+H,
-        // Ctrl+K…): all but F1, Ctrl+Q, the terminal's key and the tab keys.
-        // A driver's keys before termcode's (ext.rs): a serial channel's tab takes all
-        // but F1, Ctrl+Q, the terminal's key and the tab keys; an extension its own.
+        // A driver's keys before termcode's (ext/mod.rs): an extension's tab or side bar takes
+        // all but F1, Ctrl+Q, the terminal's key and the tab keys (a serial console's line
+        // editing needs Ctrl+W, Ctrl+H, Ctrl+K…).
         if !self.replaying && crate::ext::takes(self, k) {
             return;
         }

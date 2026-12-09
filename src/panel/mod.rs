@@ -1,6 +1,6 @@
 //! App state and input for the VS Code-like panel: activity bar, sidebar
 //! (Explorer with Timeline / Search / Source Control with Graph), editor groups with preview
-//! tabs, find widget, prompts. Drawing lives in ui.rs.
+//! tabs, find widget, prompts. Drawing lives in ui/.
 
 use crate::ui::decor::{self, Hunk, Mark, TrackHit};
 use crate::ui::minimap::Mini;
@@ -412,7 +412,7 @@ pub struct Group {
 pub enum Space {
     #[default]
     Code,
-    /// A driver's view's (ext.rs).
+    /// A driver's view's (ext/mod.rs).
     View(u16),
 }
 
@@ -1168,8 +1168,7 @@ pub struct App {
     pub gh: crate::github::GitHub,
     /// The STM32 Programmer view, its page and its log.
     pub prog: crate::programmer::Programmer,
-    /// The Serial view's ports and open channels.
-    /// The extensions installed (ext.rs).
+    /// The extensions installed (ext/process.rs).
     pub exts: crate::ext::Exts,
     /// This termcode's socket (`termcode PATH` from its terminals); a herdr tab's pane.
     pub api: Option<crate::api::Server>,

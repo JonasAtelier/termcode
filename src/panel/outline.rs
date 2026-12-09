@@ -1,4 +1,4 @@
-//! `App`: the Outline's keys and clicks (ui.rs draws it, from the active editor's
+//! `App`: the Outline's keys and clicks (ui/panels.rs draws it, from the active editor's
 //! symbols, and leaves its rows in `ui.outline_items`).
 
 use super::*;

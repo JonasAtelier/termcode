@@ -693,7 +693,7 @@ impl App {
         if crate::scm::drag(self, p) {
             return;
         }
-        // A line in a driver's view (ext.rs): its own drag.
+        // A line in a driver's view (ext/mod.rs): its own drag.
         if let Drag::View(n) = self.drag {
             return crate::ext::drag_to(self, n, p.y);
         }
@@ -712,7 +712,7 @@ impl App {
                 self.side_w = Some((p.x + self.grab).saturating_sub(start).clamp(12, max));
                 self.side_w_legacy = false;
             }
-            // The panel's bottom stays; its top border follows the pointer (ui.rs clamps it).
+            // The panel's bottom stays; its top border follows the pointer (ui/mod.rs clamps it).
             Drag::TermSash => self.term_h = Some((self.ui.term.bottom() + 1).saturating_sub(p.y + self.grab).max(3)),
             // The panel's right edge stays; its left border follows the pointer.
             Drag::OutlineSash => self.outline_w = Some(self.ui.right_panel.right().saturating_sub(p.x + self.grab).max(16)),

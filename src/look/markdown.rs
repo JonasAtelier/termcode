@@ -2,11 +2,11 @@
 //! list items reflowed to the pane with hanging indents (ordered lists numbered), quotes
 //! and alerts (`> [!NOTE]`) with their bar, fenced code highlighted like the editor,
 //! tables in a grid (aligned, cells wrapped, rows striped), rules, pictures (a local
-//! image as half-blocks here; ui.rs puts the real pixels over them where the terminal
+//! image as half-blocks here; ui/panels.rs puts the real pixels over them where the terminal
 //! has Kitty graphics), and the HTML READMEs use (`<p align="center">`, `<img>`, `<br>`,
 //! `<details>`, `<b>`, `<kbd>`…). Entities and `:emoji:` read as their characters. Links
 //! are never followed and nothing is fetched: a picture from the web shows as its name.
-//! ui.rs keeps the result until the source, the width or the colours change.
+//! ui/panels.rs keeps the result until the source, the width or the colours change.
 
 use crate::editor::Buffer;
 use crate::theme::{self, P};
